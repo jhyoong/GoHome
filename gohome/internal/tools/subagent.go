@@ -50,10 +50,10 @@ type subagentInput struct {
 func (t *subagentTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp subagentInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("subagent: invalid input: %v", err)}, nil
+		return failf("subagent: invalid input: %v", err)
 	}
 	if inp.Task == "" {
-		return Result{IsError: true, Content: "subagent: task must not be empty"}, nil
+		return failf("subagent: task must not be empty")
 	}
 
 	resultText, isError, err := t.spawner.Spawn(ctx, inp.Task, inp.SystemPrompt, inp.ResumeID)

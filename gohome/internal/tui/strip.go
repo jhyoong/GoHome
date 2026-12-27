@@ -70,7 +70,7 @@ func (m *Model) stripHeight() int {
 }
 
 func (m *Model) childActive(id string) bool {
-	if id == m.mainID || m.sessions[id] == nil {
+	if id == m.mainID {
 		return false
 	}
 	st := m.childStripState(id)
@@ -78,17 +78,14 @@ func (m *Model) childActive(id string) bool {
 }
 
 func (m *Model) waitingCalls() []*TimelineEntry {
-	main := m.sessions[m.mainID]
-	if main == nil {
-		return nil
-	}
+	main := m.mainSession()
 	var out []*TimelineEntry
 	for i := range main.Timeline {
 		e := &main.Timeline[i]
-		if e.Kind != KindTool || e.ToolName != "subagent" {
+		if !isSubagentCall(e) {
 			continue
 		}
-		if st, _ := m.subagentStateOf(m.mainID, e); st == stateWaiting {
+		if st, _ := m.subagentStateOf(e); st == stateWaiting {
 			out = append(out, e)
 		}
 	}
@@ -96,17 +93,14 @@ func (m *Model) waitingCalls() []*TimelineEntry {
 }
 
 func (m *Model) childStripState(id string) subagentState {
-	sv := m.sessions[id]
-	if parent := m.sessions[m.childToParent[id]]; parent != nil {
-		for i := len(parent.Timeline) - 1; i >= 0; i-- {
-			e := &parent.Timeline[i]
-			if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == id {
-				st, _ := m.subagentStateOf(m.childToParent[id], e)
-				return st
-			}
+	calls := m.mainSession().Timeline
+	for i := range slices.Backward(calls) {
+		if e := &calls[i]; isSubagentCall(e) && e.ChildSessionID == id {
+			st, _ := m.subagentStateOf(e)
+			return st
 		}
 	}
-	if sv != nil && sv.ChildRunning {
+	if m.sessions[id].ChildRunning {
 		return stateRunning
 	}
 	return stateDone
@@ -119,9 +113,6 @@ func (m *Model) childChipLabel(id string, width int) string {
 		return unknown
 	}
 	if l := cutLabel(sv.Task, width); l != "" {
-		return l
-	}
-	if l := cutLabel(sv.Title, width); l != "" && sv.Title != id {
 		return l
 	}
 	return unknown
@@ -189,7 +180,7 @@ func (m *Model) stripTabs() []tabItem {
 	var finished []string
 	failed := 0
 	for _, id := range m.order {
-		if id == m.mainID || m.sessions[id] == nil {
+		if id == m.mainID {
 			continue
 		}
 		st := m.childStripState(id)

@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"image/color"
+	"maps"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -164,23 +164,21 @@ func (w *ConfigWizard) selectStep(prompt string, items []SelectItem, apply func(
 	if hasKeep {
 		items = append([]SelectItem{{Value: wizardKeep, Label: "Keep current: " + showLine(display)}}, items...)
 	}
-	w.selectList = newWizardSelectList(items, func(item SelectItem) {
-		if item.Value == wizardKeep {
-			keep()
-			w.advance()
-			return
-		}
-		if item.Value == wizardInput {
+	w.showList(items, w.back, func(value string) {
+		switch value {
+		case wizardInput:
 			w.openInput(textPrompt, textApply, true)
 			return
-		}
-		if err := apply(item.Value); err != nil {
-			w.errMsg = err.Error()
-			return
+		case wizardKeep:
+			keep()
+		default:
+			if err := apply(value); err != nil {
+				w.errMsg = err.Error()
+				return
+			}
 		}
 		w.advance()
 	})
-	w.selectList.onCancel = w.back
 }
 
 func (w *ConfigWizard) openInput(prompt string, apply func(string) error, fromList bool) {
@@ -225,16 +223,11 @@ func (w *ConfigWizard) checkBudget(n int) error {
 }
 
 func presetItems(def string) []SelectItem {
-	names := make([]string, 0, len(style.Presets))
-	for name := range style.Presets {
-		if name != def {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
 	items := []SelectItem{{Value: wizardUnset, Label: def + " (default)", Description: hexColor(style.Presets[def])}}
-	for _, n := range names {
-		items = append(items, SelectItem{Value: n, Label: n, Description: hexColor(style.Presets[n])})
+	for _, n := range slices.Sorted(maps.Keys(style.Presets)) {
+		if n != def {
+			items = append(items, SelectItem{Value: n, Label: n, Description: hexColor(style.Presets[n])})
+		}
 	}
 	return items
 }
@@ -420,29 +413,22 @@ func (w *ConfigWizard) buildStep() {
 
 	case wizardStepDenylistOffer:
 		w.prompt = "Would you like to configure a shell command denylist?"
-		w.selectList = newWizardSelectList([]SelectItem{
+		w.showList([]SelectItem{
 			{Value: "yes", Label: "Yes", Description: "add the default patterns to ~/.gohome/denylist.json"},
 			{Value: "no", Label: "No", Description: "skip denylist setup"},
-		}, func(item SelectItem) {
-			if item.Value == "yes" {
-				if err := w.scaffoldDenylist(); err != nil {
-					w.errMsg = "Denylist setup failed: " + err.Error()
-					return
-				}
-				w.step = wizardStepDenylistDone
-				w.buildStep()
-				return
+		}, w.onCancel, func(value string) {
+			if value == "no" {
+				w.onCancel()
+			} else if err := w.scaffoldDenylist(); err != nil {
+				w.errMsg = "Denylist setup failed: " + err.Error()
+			} else {
+				w.advance()
 			}
-			w.onCancel()
 		})
-		w.selectList.onCancel = w.onCancel
 
 	case wizardStepDenylistDone:
 		w.prompt = "Wrote " + w.denylistPath()
-		w.selectList = newWizardSelectList([]SelectItem{{Value: "close", Label: "Close"}}, func(SelectItem) {
-			w.onCancel()
-		})
-		w.selectList.onCancel = w.onCancel
+		w.showList([]SelectItem{{Value: "close", Label: "Close"}}, w.onCancel, func(string) { w.onCancel() })
 	}
 }
 
@@ -477,19 +463,15 @@ func (w *ConfigWizard) rebuildConfirmStep() {
 		{Value: "save", Label: "Save", Description: "write " + w.opts.Path},
 		{Value: "cancel", Label: "Cancel", Description: "close the wizard without saving"},
 	}
-	w.selectList = newWizardSelectList(items, func(item SelectItem) {
-		if item.Value == "save" {
-			if err := w.save(); err != nil {
-				w.errMsg = "Save failed: " + err.Error()
-				return
-			}
-			w.step = wizardStepDenylistOffer
-			w.buildStep()
-		} else {
+	w.showList(items, w.back, func(value string) {
+		if value == "cancel" {
 			w.onCancel()
+		} else if err := w.save(); err != nil {
+			w.errMsg = "Save failed: " + err.Error()
+		} else {
+			w.advance()
 		}
 	})
-	w.selectList.onCancel = w.back
 }
 
 func onOff(b bool) string {
@@ -573,12 +555,8 @@ func (w *ConfigWizard) scaffoldDenylist() error {
 			return fmt.Errorf("shell in %s is not a list of strings: %w", path, err)
 		}
 	}
-	have := make(map[string]bool, len(shell))
-	for _, p := range shell {
-		have[p] = true
-	}
 	for _, p := range guard.DefaultDenyPatterns {
-		if !have[p] {
+		if !slices.Contains(shell, p) {
 			shell = append(shell, p)
 		}
 	}
@@ -692,8 +670,7 @@ func (w *ConfigWizard) HandlePaste(text string) {
 	w.input.add(text)
 }
 
-func newWizardSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListComponent {
-	sl := NewSelectList(items, onSelect)
-	sl.WrapDescriptions = true
-	return sl
+func (w *ConfigWizard) showList(items []SelectItem, onCancel func(), onSelect func(value string)) {
+	w.selectList = NewSelectList(items, func(it SelectItem) { onSelect(it.Value) })
+	w.selectList.WrapDescriptions, w.selectList.onCancel = true, onCancel
 }

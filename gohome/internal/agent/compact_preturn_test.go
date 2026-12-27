@@ -7,7 +7,6 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func textMsg(role common.Role, text string) common.Message {
@@ -69,28 +68,19 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "big", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use", Usage: &common.Usage{InputTokens: 100}},
 	}
-	summary := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	summary := finalTurn("summary")
 	reply := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 200}},
 	}
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn, summary, reply}}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 4000)})
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), &fakeTool{name: "big", content: strings.Repeat("x", 4000)})
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.25}
-	ms := a.State.ModelSettings()
-	ms.ContextWindow = 2000
-	a.State.SetModelSettings(ms)
+	setWindow(a, 2000)
 	sess.History = longRunHistory()
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	if len(client.Requests()) != 3 {
 		t.Fatalf("Stream calls = %d, want 3 (turn, compaction, turn)", len(client.Requests()))
 	}
@@ -109,10 +99,7 @@ func TestRun_PreTurnCompactsAfterLargeToolResult(t *testing.T) {
 }
 
 func TestCompactNow(t *testing.T) {
-	summary := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	summary := finalTurn("summary")
 
 	t.Run("compacts below the threshold and ignores the wait", func(t *testing.T) {
 		client := &llmtest.Client{Turns: [][]common.StreamEvent{summary}}
@@ -214,13 +201,9 @@ func TestRun_ReplyWithoutInputCountsKeepsMark(t *testing.T) {
 					{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: tc.second},
 				},
 			}}
-			reg := tools.NewRegistry()
-			reg.Register(&fakeTool{name: "big", content: strings.Repeat("x", 400_000)})
-			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), &fakeTool{name: "big", content: strings.Repeat("x", 400_000)})
 			a.AddUserMessage(sess, UserInput{Text: "go"})
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 
 			want := tc.want
 			if want == whole {
@@ -234,10 +217,7 @@ func TestRun_ReplyWithoutInputCountsKeepsMark(t *testing.T) {
 }
 
 func TestRetryEventSaysWhatIsRetried(t *testing.T) {
-	reply := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "text"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	reply := finalTurn("text")
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{reply, reply}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
@@ -245,9 +225,7 @@ func TestRetryEventSaysWhatIsRetried(t *testing.T) {
 	if err := a.CompactNow(context.Background(), sess); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.Turn(context.Background(), sess); err != nil {
-		t.Fatal(err)
-	}
+	mustTurn(t, a, sess)
 	for i, compacting := range []bool{true, false} {
 		fe.events = nil
 		client.Requests()[i].OnRetry(common.RetryInfo{Retry: 1})

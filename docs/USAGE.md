@@ -14,7 +14,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | Flag | Description |
 |---|---|
 | `--model <name>` | Select a configured model config by name |
-| `--yolo` | Start with all approval prompts disabled. With `--prompt`, shorthand for `--approve=yolo` |
+| `--yolo` | Start in yolo mode: no approval prompts, except for writes to config files and skill folders and for a `sudo` password (see [Yolo and auto mode](APPROVALS.md#yolo-and-auto-mode)). With `--prompt`, shorthand for `--approve=yolo` |
 | `--auto` | Start in auto mode: an LLM classifier allows safe tool calls and prompts only for destructive ones. Cannot be combined with `--yolo` or `--prompt` (use `--approve=auto` for headless runs) |
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](HEADLESS.md) |
 | `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one. A session with no messages that another gohome has open is skipped |
@@ -57,11 +57,11 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `PgUp` / `PgDn` | Scroll viewport |
 | `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With `fd` installed, hidden and ignored files are left out; without it, only `.git` is. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
-| `Tab` | Confirm file search selection |
+| `Tab` | Confirm file search selection. In the sudo password dialog: show the full command |
 | `v` | Show the full command, all arguments and the full change in an approval prompt, or less of it |
 | `1`–`5` | Pick option in approval prompt |
 | `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
-| `e` | Edit suggested shell pattern in approval prompt |
+| `e` | Edit the rule for "Allow always" in an approval prompt: the shell pattern, or the host of a `web_fetch` call |
 | `Esc` | Deny and stop / close overlay / dismiss file search |
 | `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active). The status line says when it fails, or when the clipboard does not answer in 5 seconds |
 | `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
@@ -112,7 +112,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 
 | Command | Status |
 |---|---|
-| `/yolo` | Toggles yolo mode (skip all approval prompts). Turning it on turns auto off |
+| `/yolo` | Toggles yolo mode (no approval prompts, except for config writes and `sudo` passwords). Turning it on turns auto off |
 | `/auto` | Toggles auto mode (an LLM classifier approves safe tool calls). Turning it on turns yolo off |
 | `/tokens` | Opens token usage detail overlay |
 | `/systemprompt` | Shows the system prompt sent to the model, with the state of each section, such as default or custom. Control and invisible characters show as codes such as `\x1b` |

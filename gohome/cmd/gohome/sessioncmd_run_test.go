@@ -3,30 +3,19 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 func (w *ptyWorld) run(t *testing.T, args ...string) (code int, stdout, stderr string) {
 	t.Helper()
-	cmd := w.command(args...)
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := cmd.Start(); err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
-	defer timer.Stop()
-	_ = cmd.Wait()
-	return cmd.ProcessState.ExitCode(), out.String(), errOut.String()
+	return runToEnd(t, w.command(args...))
 }
 
 func (w *ptyWorld) printed(t *testing.T, args ...string) map[string]any {

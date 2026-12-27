@@ -34,3 +34,7 @@ The endpoint answered with status 200, but not with a stream. The error shows th
 
 - An HTML page: `baseURL` points to a web page or a login page, not to the API. Check the address, the path (often `/v1` on the OpenAI wire) and the API key.
 - A JSON reply: the server ignores `stream: true`, or it reports an error with status 200. gohome needs a server that streams.
+
+## Getting a Debug Log
+
+gohome writes a log to `~/.gohome/logs/<YYYY-MM-DD>.log`. Start it with `GOHOME_DEBUG=1` to add debug messages.

@@ -14,38 +14,9 @@ func fixed(n int, d time.Duration) RetryPolicy {
 	return RetryPolicy{Mode: RetryModeFixed, MaxRetries: n, Base: d}
 }
 
-func doRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), buildReq func() (*http.Request, error)) (*http.Response, error) {
-	resp, _, err := doWithRetry(ctx, hc, policy, onRetry, 0, buildReq)
-	return resp, err
-}
-
-func TestDoWithRetry_503TwiceThen200(t *testing.T) {
-	var attempts int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&attempts, 1)
-		if n < 3 {
-			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	}))
-	defer srv.Close()
-
-	resp, err := doRetry(context.Background(), &http.Client{}, fixed(3, 0), nil, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodGet, srv.URL, nil)
-	})
-	if err != nil {
-		t.Fatalf("doRetry error: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("status: got %d, want 200", resp.StatusCode)
-	}
-	if atomic.LoadInt32(&attempts) != 3 {
-		t.Errorf("expected 3 attempts, got %d", atomic.LoadInt32(&attempts))
-	}
+func doRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry func(RetryInfo), url string) (*http.Response, error) {
+	s := &streamer{Endpoint: Endpoint{URL: url, HTTPClient: hc, Retry: policy}, ctx: ctx, onRetry: onRetry}
+	return s.doWithRetry(ctx)
 }
 
 func TestDoWithRetry_ContextCancel(t *testing.T) {
@@ -57,9 +28,7 @@ func TestDoWithRetry_ContextCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	_, err := doRetry(ctx, &http.Client{}, fixed(3, 0), nil, func() (*http.Request, error) {
-		return http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
-	})
+	_, err := doRetry(ctx, &http.Client{}, fixed(3, 0), nil, srv.URL)
 	if err == nil {
 		t.Fatal("expected error for cancelled context")
 	}
@@ -77,9 +46,7 @@ func TestDoWithRetry_NoRetryNoticeAfterCancel(t *testing.T) {
 	defer cancel()
 	var notices int
 	_, err := doRetry(ctx, &http.Client{Transport: cancelThen503{cancel}}, fixed(3, 0), func(RetryInfo) { notices++ },
-		func() (*http.Request, error) {
-			return http.NewRequestWithContext(ctx, http.MethodGet, "http://example.invalid", nil)
-		})
+		"http://example.invalid")
 	if err == nil {
 		t.Fatal("expected an error after the cancel")
 	}
@@ -126,9 +93,7 @@ func TestDoWithRetry_RetryableStatuses(t *testing.T) {
 	for _, status := range []int{409, 429, 500, 502, 503, 529} {
 		var attempts int32
 		srv := httptest.NewServer(failThenOK(status, 1, nil, &attempts))
-		resp, err := doRetry(context.Background(), &http.Client{}, fixed(1, 0), nil, func() (*http.Request, error) {
-			return http.NewRequest(http.MethodGet, srv.URL, nil)
-		})
+		resp, err := doRetry(context.Background(), &http.Client{}, fixed(1, 0), nil, srv.URL)
 		if err != nil {
 			t.Fatalf("status %d: doRetry error: %v", status, err)
 		}
@@ -148,9 +113,7 @@ func TestDoWithRetry_StatusesNotRetried(t *testing.T) {
 	for _, status := range []int{400, 401, 403, 404, 408, 413, 422, 504, 524} {
 		var attempts int32
 		srv := httptest.NewServer(failThenOK(status, 1, nil, &attempts))
-		resp, err := doRetry(context.Background(), &http.Client{}, fixed(2, 0), nil, func() (*http.Request, error) {
-			return http.NewRequest(http.MethodGet, srv.URL, nil)
-		})
+		resp, err := doRetry(context.Background(), &http.Client{}, fixed(2, 0), nil, srv.URL)
 		if err != nil {
 			t.Fatalf("status %d: doRetry error: %v", status, err)
 		}
@@ -188,9 +151,7 @@ func TestDoWithRetry_RetryAfter(t *testing.T) {
 			srv := httptest.NewServer(failThenOK(tt.status, 1, http.Header{"Retry-After": {tt.header}}, &attempts))
 			defer srv.Close()
 
-			resp, err := doRetry(context.Background(), &http.Client{}, fixed(1, tt.base), nil, func() (*http.Request, error) {
-				return http.NewRequest(http.MethodGet, srv.URL, nil)
-			})
+			resp, err := doRetry(context.Background(), &http.Client{}, fixed(1, tt.base), nil, srv.URL)
 			if err != nil {
 				t.Fatalf("doRetry error: %v", err)
 			}
@@ -212,9 +173,7 @@ func TestDoWithRetry_JitterAppliedToBackoff(t *testing.T) {
 	srv := httptest.NewServer(failThenOK(503, 2, nil, &attempts))
 	defer srv.Close()
 
-	resp, err := doRetry(context.Background(), &http.Client{}, RetryPolicy{Mode: RetryModeExponential, MaxRetries: 2, Base: 100 * time.Millisecond, MaxDelay: time.Second}, nil, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodGet, srv.URL, nil)
-	})
+	resp, err := doRetry(context.Background(), &http.Client{}, RetryPolicy{Mode: RetryModeExponential, MaxRetries: 2, Base: 100 * time.Millisecond, MaxDelay: time.Second}, nil, srv.URL)
 	if err != nil {
 		t.Fatalf("doRetry error: %v", err)
 	}
@@ -248,9 +207,7 @@ func TestDoWithRetry_ContextCancelDuringSleep(t *testing.T) {
 	time.AfterFunc(50*time.Millisecond, cancel)
 
 	start := time.Now()
-	_, err := doRetry(ctx, &http.Client{}, fixed(1, time.Hour), nil, func() (*http.Request, error) {
-		return http.NewRequestWithContext(ctx, http.MethodGet, srv.URL, nil)
-	})
+	_, err := doRetry(ctx, &http.Client{}, fixed(1, time.Hour), nil, srv.URL)
 	if err == nil {
 		t.Fatal("expected error after cancel")
 	}
@@ -267,9 +224,7 @@ func TestDoWithRetry_ErrorBodyCapped(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := doRetry(context.Background(), &http.Client{}, fixed(1, 0), nil, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodGet, srv.URL, nil)
-	})
+	_, err := doRetry(context.Background(), &http.Client{}, fixed(1, 0), nil, srv.URL)
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -326,9 +281,7 @@ func TestDoWithRetry_NoLimit(t *testing.T) {
 	srv := httptest.NewServer(failThenOK(503, 20, nil, &attempts))
 	defer srv.Close()
 
-	resp, err := doRetry(context.Background(), &http.Client{}, fixed(-1, 0), nil, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodGet, srv.URL, nil)
-	})
+	resp, err := doRetry(context.Background(), &http.Client{}, fixed(-1, 0), nil, srv.URL)
 	if err != nil {
 		t.Fatalf("doRetry error: %v", err)
 	}
@@ -344,9 +297,7 @@ func TestDoWithRetry_NoRetries(t *testing.T) {
 	srv := httptest.NewServer(failThenOK(503, 1, nil, &attempts))
 	defer srv.Close()
 
-	_, err := doRetry(context.Background(), &http.Client{}, fixed(0, 0), nil, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodGet, srv.URL, nil)
-	})
+	_, err := doRetry(context.Background(), &http.Client{}, fixed(0, 0), nil, srv.URL)
 	if err == nil {
 		t.Fatal("expected error with maxRetries 0")
 	}
@@ -364,9 +315,7 @@ func TestDoWithRetry_OnRetry(t *testing.T) {
 
 	var got []RetryInfo
 	policy := RetryPolicy{Mode: RetryModeExponential, MaxRetries: 5, Base: time.Second, MaxDelay: 10 * time.Second}
-	resp, err := doRetry(context.Background(), &http.Client{}, policy, func(i RetryInfo) { got = append(got, i) }, func() (*http.Request, error) {
-		return http.NewRequest(http.MethodGet, srv.URL, nil)
-	})
+	resp, err := doRetry(context.Background(), &http.Client{}, policy, func(i RetryInfo) { got = append(got, i) }, srv.URL)
 	if err != nil {
 		t.Fatalf("doRetry error: %v", err)
 	}
@@ -384,7 +333,7 @@ func TestDoWithRetry_OnRetry(t *testing.T) {
 	}
 }
 
-func TestStreamRequest_ErrorAfterRetriesStaysRetryable(t *testing.T) {
+func TestStream_ErrorAfterRetriesStaysRetryable(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	var count int32

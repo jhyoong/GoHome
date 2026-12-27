@@ -3,8 +3,6 @@ package tui_test
 import (
 	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -51,8 +49,7 @@ func TestAreaMermaidCrossEdge(t *testing.T) {
 }
 
 func TestFlowchartDeterministic(t *testing.T) {
-	nodes, edges := fcAll()
-	first, second := flowchartHTML(nodes, edges), flowchartHTML(nodes, edges)
+	first, second := flowchartHTML(fcAll()), flowchartHTML(fcAll())
 	if first != second {
 		t.Error("flowchartHTML output differs between runs")
 	}
@@ -62,7 +59,7 @@ func TestFlowchartHTMLStructure(t *testing.T) {
 	nodes, edges := fcAll()
 	got := flowchartHTML(nodes, edges)
 	wants := []string{
-		"https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs",
+		mermaidURL,
 		"securityLevel: 'loose'",
 		`id="overview"`,
 	}
@@ -83,21 +80,10 @@ func TestFlowchartHTMLStructure(t *testing.T) {
 
 var flowchartFlag = flag.Bool("flowchart", false, "write docs/design/flowchart.html")
 
-const flowchartOut = "../../../docs/design/flowchart.html"
-
 const mermaidURL = "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs"
 
 func TestFlowchart(t *testing.T) {
-	if !*flowchartFlag {
-		t.Skip("run with -flowchart to write docs/design/flowchart.html")
-	}
-	nodes, edges := fcAll()
-	if err := os.MkdirAll(filepath.Dir(flowchartOut), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(flowchartOut, []byte(flowchartHTML(nodes, edges)), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writePage(t, *flowchartFlag, "flowchart.html", func() string { return flowchartHTML(fcAll()) })
 }
 
 var mermaidEscaper = strings.NewReplacer(
@@ -155,10 +141,7 @@ func areaMermaid(area string, nodes []fcNode, edges []fcEdge) string {
 		if n.Area != area {
 			continue
 		}
-		label := mermaidLabel(n.Label)
-		if n.Anchor != "" {
-			label += "<br/><small>" + mermaidLabel(n.Anchor) + "</small>"
-		}
+		label := mermaidLabel(n.Label) + "<br/><small>" + mermaidLabel(n.Anchor) + "</small>"
 		fmt.Fprintf(&sb, "  %s[\"%s\"]\n", n.ID, label)
 		if n.Screen != nil {
 			fmt.Fprintf(&sb, "  click %s \"#screen-%s\"\n  class %s hasScreen\n", n.ID, n.ID, n.ID)
@@ -220,13 +203,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 		if n.Screen == nil {
 			continue
 		}
-		view := n.Screen.Build(fcModel(n.Screen.height())).View().Content
-		anchor := ""
-		if n.Anchor != "" {
-			anchor = " · <code>" + htmlEscape(n.Anchor) + "</code>"
-		}
-		fmt.Fprintf(&sb, "<section id=\"screen-%s\"><h2>%s</h2>\n<p>%s%s · <a href=\"#area-%s\">back to %s</a></p>\n<pre class=\"term\" style=\"width:80ch\">%s</pre></section>\n",
-			n.ID, htmlEscape(n.Label), htmlEscape(fcAreaTitle(n.Area)), anchor, n.Area, htmlEscape(fcAreaTitle(n.Area)), ansiToHTML(view))
+		view := n.Screen.Build(sizedModel(80, n.Screen.height())).View().Content
+		fmt.Fprintf(&sb, "<section id=\"screen-%s\"><h2>%s</h2>\n<p>%s · <code>%s</code> · <a href=\"#area-%s\">back to %s</a></p>\n<pre class=\"term\" style=\"width:80ch\">%s</pre></section>\n",
+			n.ID, htmlEscape(n.Label), htmlEscape(fcAreaTitle(n.Area)), htmlEscape(n.Anchor), n.Area, htmlEscape(fcAreaTitle(n.Area)), ansiToHTML(view))
 	}
 	sb.WriteString("</body></html>\n")
 	return sb.String()

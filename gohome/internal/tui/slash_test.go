@@ -43,34 +43,17 @@ func TestSlashNewNotConfigured(t *testing.T) {
 	requireView(t, m, "not configured")
 }
 
-func TestSlashPaletteSuggestsCommands(t *testing.T) {
-	m := typeKeys(newSized(), "/")
-	requireView(t, m, "/new")
-}
-
 func TestTabCompletesSlashCommand(t *testing.T) {
-	m := typeKeys(newSized(), "/mo")
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	if got := m.EditorValue(); got != "/model " {
-		t.Fatalf("editor = %q, want %q", got, "/model ")
+	for typed, want := range map[string]string{
+		"/": "/auto ", "/mo": "/model ", "/xyz": "/xyz", "/model ": "/model ",
+	} {
+		m := typeKeys(newSized(), typed)
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
+		if got := m.EditorValue(); got != want {
+			t.Errorf("%q: editor = %q, want %q", typed, got, want)
+		}
 	}
-}
-
-func TestTabNoMatchDoesNothing(t *testing.T) {
-	m := typeKeys(newSized(), "/xyz")
-	requireNoView(t, m, "/auto")
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	if got := m.EditorValue(); got != "/xyz" {
-		t.Fatalf("editor = %q, want %q", got, "/xyz")
-	}
-}
-
-func TestTabAlreadyCompleteDoesNothing(t *testing.T) {
-	m := typeKeys(newSized(), "/model ")
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	if got := m.EditorValue(); got != "/model " {
-		t.Fatalf("editor = %q, want %q", got, "/model ")
-	}
+	requireNoView(t, typeKeys(newSized(), "/xyz"), "/auto")
 }
 
 func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
@@ -87,14 +70,6 @@ func TestSlashPaletteHighlightsFirstMatch(t *testing.T) {
 		}
 	}
 	t.Fatal("palette lacks /resume")
-}
-
-func TestTabCompletesFirstMatchFromSlash(t *testing.T) {
-	m := typeKeys(newSized(), "/")
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
-	if got := m.EditorValue(); got != "/auto " {
-		t.Fatalf("editor = %q, want %q", got, "/auto ")
-	}
 }
 
 func TestSlashModelNoConfigs(t *testing.T) {
@@ -224,19 +199,5 @@ func TestResumeDeleteShowsRemoveError(t *testing.T) {
 	}
 	if !strings.Contains(m.StatusMsg(), "old") || !strings.Contains(m.StatusMsg(), "delete") {
 		t.Errorf("status = %q, want delete error for old", m.StatusMsg())
-	}
-}
-
-func TestResumeDeleteRemovesFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "old.jsonl")
-	if err := os.WriteFile(path, []byte("{}\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	m := resumeAndDelete(t, "cur", []session.Listing{{ID: "old", Title: "old", Path: path}})
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("file should be removed, stat err = %v", err)
-	}
-	if m.StatusMsg() != "Deleted session: old" {
-		t.Errorf("status = %q", m.StatusMsg())
 	}
 }

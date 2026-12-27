@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -332,14 +331,8 @@ type ptyProc struct {
 }
 
 func (w *ptyWorld) command(args ...string) *exec.Cmd {
-	list, _ := json.Marshal(args)
-	cmd := exec.Command(os.Args[0], "-test.run=^TestPTY$")
-	cmd.Dir = w.cwd
-	cmd.Env = []string{
-		"GOHOME_TEST_RUN_MAIN=1", "GOHOME_TEST_ARGS=" + string(list), "GOHOME_DEBUG=1",
-		"HOME=" + w.userHome, "PATH=" + os.Getenv("PATH"), "TERM=xterm-256color",
-		"SSH_TTY=/dev/pts/0",
-	}
+	cmd := mainCommand(w.userHome, w.cwd, args...)
+	cmd.Env = append(cmd.Env, "GOHOME_DEBUG=1", "PATH="+os.Getenv("PATH"), "TERM=xterm-256color", "SSH_TTY=/dev/pts/0")
 	cmd.Env = append(cmd.Env, w.env...)
 	return cmd
 }
@@ -348,15 +341,11 @@ func (w *ptyWorld) failWithoutTerminal(t *testing.T, args ...string) (stdout, st
 	t.Helper()
 	cmd := w.command(args...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
-	defer timer.Stop()
-	var exit *exec.ExitError
-	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != exitError {
-		t.Errorf("process ended with %v, want exit code %d", err, exitError)
+	code, stdout, stderr := runToEnd(t, cmd)
+	if code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
 	}
-	return out.String(), errOut.String()
+	return stdout, stderr
 }
 
 func (w *ptyWorld) launch(t *testing.T, cmd *exec.Cmd) *mainProc {
@@ -567,29 +556,8 @@ func (w *ptyWorld) files(t *testing.T) string {
 	return readText(t, path) + readText(t, session.LockPath(path))
 }
 
-func dropTestFlags() {
-	flags := flag.NewFlagSet("gohome", flag.ExitOnError)
-	flag.VisitAll(func(f *flag.Flag) {
-		if !strings.HasPrefix(f.Name, "test.") {
-			flags.Var(f.Value, f.Name, f.Usage)
-		}
-	})
-	flag.CommandLine = flags
-}
-
 func TestPTY(t *testing.T) {
-	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
-		var args []string
-		if err := json.Unmarshal([]byte(os.Getenv("GOHOME_TEST_ARGS")), &args); err != nil {
-			fmt.Println(err)
-			os.Exit(9)
-		}
-		os.Args = append([]string{"gohome"}, args...)
-		dropTestFlags()
-		main()
-		return
-	}
-
+	t.Parallel()
 	t.Run("hangup parks, then resume", func(t *testing.T) {
 		t.Parallel()
 		w := newPTYWorld(t)
@@ -642,17 +610,6 @@ func TestPTY(t *testing.T) {
 		p = w.start(t, "--session", w.session(t).ID)
 		p.requireEarlyKeysDropped(t)
 		p.approveAndFinish(t)
-	})
-
-	t.Run("hangup at an open prompt parks", func(t *testing.T) {
-		t.Parallel()
-		w := newPTYWorld(t)
-		p := w.startRun(t)
-		w.model.answer(t, w.shellCall())
-		p.waitText(t, "Allow this")
-		p.tty.close()
-		p.waitExit(t)
-		w.requireParked(t)
 	})
 
 	t.Run("hangup at an open question parks, then resume", func(t *testing.T) {

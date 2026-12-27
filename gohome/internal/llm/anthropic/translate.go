@@ -57,19 +57,19 @@ type blockStopData struct {
 	Index int `json:"index"`
 }
 
-type toolBlock struct {
-	id       string
-	name     string
-	inputBuf []byte
+type openBlock struct {
+	kind      string
+	id        string
+	name      string
+	input     []byte
+	signature []byte
 }
 
 func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEvent] {
 	return func(yield func(common.StreamEvent) bool) {
 		t := &translator{
-			yield:      yield,
-			blockTypes: map[int]string{},
-			toolBlocks: map[int]*toolBlock{},
-			sigBufs:    map[int][]byte{},
+			yield: yield,
+			open:  map[int]*openBlock{},
 		}
 		for frame := range frames {
 			if !t.frame(frame) {
@@ -82,9 +82,7 @@ func translateEvents(frames iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEve
 
 type translator struct {
 	yield      func(common.StreamEvent) bool
-	blockTypes map[int]string
-	toolBlocks map[int]*toolBlock
-	sigBufs    map[int][]byte
+	open       map[int]*openBlock
 	usage      common.Usage
 	stopReason string
 }
@@ -141,17 +139,12 @@ func (t *translator) messageStart(d msgStartData) bool {
 }
 
 func (t *translator) blockStart(d contentBlockStartData) bool {
-	t.blockTypes[d.Index] = d.ContentBlock.Type
-	switch d.ContentBlock.Type {
-	case "tool_use":
-		t.toolBlocks[d.Index] = &toolBlock{
-			id:   d.ContentBlock.ID,
-			name: d.ContentBlock.Name,
-		}
-	case "redacted_thinking":
+	b := d.ContentBlock
+	t.open[d.Index] = &openBlock{kind: b.Type, id: b.ID, name: b.Name}
+	if b.Type == "redacted_thinking" {
 		return t.yield(common.StreamEvent{
 			Kind: common.EventRedactedThinking,
-			Data: d.ContentBlock.Data,
+			Data: b.Data,
 		})
 	}
 	return true
@@ -170,37 +163,36 @@ func (t *translator) blockDelta(d contentBlockDeltaData) bool {
 			ThinkingDelta: d.Delta.Thinking,
 		})
 	case "signature_delta":
-		t.sigBufs[d.Index] = append(t.sigBufs[d.Index], []byte(d.Delta.Signature)...)
+		if b := t.open[d.Index]; b != nil {
+			b.signature = append(b.signature, d.Delta.Signature...)
+		}
 	case "input_json_delta":
-		if tb, ok := t.toolBlocks[d.Index]; ok {
-			tb.inputBuf = append(tb.inputBuf, []byte(d.Delta.PartialJSON)...)
+		if b := t.open[d.Index]; b != nil {
+			b.input = append(b.input, d.Delta.PartialJSON...)
 		}
 	}
 	return true
 }
 
 func (t *translator) blockStop(d blockStopData) bool {
-	ok := true
-	switch t.blockTypes[d.Index] {
-	case "thinking":
-		ok = t.yield(common.StreamEvent{
+	b := t.open[d.Index]
+	delete(t.open, d.Index)
+	switch {
+	case b == nil:
+	case b.kind == "thinking":
+		return t.yield(common.StreamEvent{
 			Kind:      common.EventThinkingDone,
-			Signature: string(t.sigBufs[d.Index]),
+			Signature: string(b.signature),
 		})
-		delete(t.sigBufs, d.Index)
-	case "tool_use":
-		if tb := t.toolBlocks[d.Index]; tb != nil {
-			ok = t.yield(common.StreamEvent{
-				Kind:       common.EventToolCallDone,
-				ToolCallID: tb.id,
-				ToolName:   tb.name,
-				InputJSON:  string(tb.inputBuf),
-			})
-		}
-		delete(t.toolBlocks, d.Index)
+	case b.kind == "tool_use":
+		return t.yield(common.StreamEvent{
+			Kind:       common.EventToolCallDone,
+			ToolCallID: b.id,
+			ToolName:   b.name,
+			InputJSON:  string(b.input),
+		})
 	}
-	delete(t.blockTypes, d.Index)
-	return ok
+	return true
 }
 
 func (t *translator) messageDelta(d msgDeltaData) bool {
@@ -237,9 +229,10 @@ func (t *translator) messageStop() bool {
 
 func (t *translator) finishOpenToolCalls() bool {
 	_, cutOff := common.CutOff(t.stopReason)
-	open := slices.Sorted(maps.Keys(t.toolBlocks))
+	maps.DeleteFunc(t.open, func(_ int, b *openBlock) bool { return b.kind != "tool_use" })
+	open := slices.Sorted(maps.Keys(t.open))
 	for _, i := range open {
-		if !cutOff && !json.Valid(t.toolBlocks[i].inputBuf) {
+		if !cutOff && !json.Valid(t.open[i].input) {
 			return t.fail(errors.New("anthropic: the reply ended with half a tool call"))
 		}
 	}

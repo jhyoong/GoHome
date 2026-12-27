@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -104,51 +103,27 @@ func writeTestSessions(t *testing.T, home, cwd string) {
 	writeSession(t, home, cwd, session.SessionStart{ID: "old1-sub-1", ParentID: "old1", CWD: cwd, Depth: 1, StartedAt: now}, "child")
 }
 
-func closeStartupSession(t *testing.T, a *app) {
-	t.Helper()
-	t.Cleanup(func() {
-		_ = a.writer.Close()
-		_ = a.lock.Release()
-	})
-}
-
-func TestOpenSession_ByID(t *testing.T) {
+func TestOpenSession_ByIDOrFileName(t *testing.T) {
 	home, cwd := t.TempDir(), "/home/user/proj"
 	writeTestSessions(t, home, cwd)
-	a := &app{home: home, cwd: cwd, created: &createdFiles{}}
-
-	if err := a.openSession(openOptions{id: "old1", silent: true}, io.Discard); err != nil {
-		t.Fatalf("openSession: %v", err)
-	}
-	closeStartupSession(t, a)
-	if a.sess.ID != "old1" || !a.resumed {
-		t.Errorf("session = %s, resumed = %v, want old1 resumed", a.sess.ID, a.resumed)
-	}
-}
-
-func TestOpenSession_ByFileName(t *testing.T) {
-	home, cwd := t.TempDir(), "/home/user/proj"
-	writeTestSessions(t, home, cwd)
-	listings, err := session.List(home, cwd)
+	path, err := session.Find(home, cwd, "old1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var name string
-	for _, l := range listings {
-		if l.ID == "old1" {
-			name = strings.TrimSuffix(filepath.Base(l.Path), ".jsonl")
+	fileName := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+	if fileName == "" || fileName == "old1" {
+		t.Fatalf("file name = %q, want date and ID", fileName)
+	}
+	for _, id := range []string{"old1", fileName} {
+		a := &app{home: home, cwd: cwd, created: &createdFiles{}}
+		if err := a.openSession(openOptions{id: id, silent: true}, io.Discard); err != nil {
+			t.Fatalf("openSession(%q): %v", id, err)
 		}
-	}
-	if name == "" || name == "old1" {
-		t.Fatalf("file name = %q, want date and ID", name)
-	}
-	a := &app{home: home, cwd: cwd, created: &createdFiles{}}
-	if err := a.openSession(openOptions{id: name, silent: true}, io.Discard); err != nil {
-		t.Fatalf("openSession: %v", err)
-	}
-	closeStartupSession(t, a)
-	if a.sess.ID != "old1" || !a.resumed {
-		t.Errorf("session = %s, resumed = %v, want old1 resumed", a.sess.ID, a.resumed)
+		_ = a.writer.Close()
+		_ = a.lock.Release()
+		if a.sess.ID != "old1" || !a.resumed {
+			t.Errorf("%q: session = %s, resumed = %v, want old1 resumed", id, a.sess.ID, a.resumed)
+		}
 	}
 }
 
@@ -208,19 +183,9 @@ func TestOpenSession_ResumeLineHiddenUnderSilent(t *testing.T) {
 }
 
 func TestVersionNeedsNoHome(t *testing.T) {
-	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
-		os.Args = []string{"gohome", "--version"}
-		main()
-		return
-	}
-	cmd := exec.Command(os.Args[0], "-test.run=^TestVersionNeedsNoHome$")
-	cmd.Env = []string{"GOHOME_TEST_RUN_MAIN=1"}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("--version failed: %v\n%s", err, out)
-	}
-	if !strings.Contains(string(out), "gohome") {
-		t.Errorf("output = %q, want the version text", out)
+	code, stdout, stderr := runToEnd(t, mainCommand("", "", "--version"))
+	if code != exitOK || !strings.Contains(stdout, "gohome") {
+		t.Errorf("code %d, stdout %q, stderr %q; want the version text", code, stdout, stderr)
 	}
 }
 

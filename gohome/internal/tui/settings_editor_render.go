@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -161,7 +160,7 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 	}
 
 	var value, src string
-	grey := false
+	var grey bool
 	if r.kind == rowModel {
 		value, src, grey = e.modelCells(r.text, view)
 		if merged.DefaultModel == r.text {
@@ -172,8 +171,10 @@ func (e *SettingsEditor) renderRow(r settingsRow, selected bool, view, merged co
 		if e.required(r.field) {
 			value, src = "required", ""
 		}
-		if ok, why := e.applies(r.field, view); !ok {
-			value = "—  " + why
+		if r.field.Applies != nil {
+			if ok, why := r.field.Applies(view, e.model); !ok {
+				value = "—  " + why
+			}
 		}
 	}
 	dot := " "
@@ -224,13 +225,6 @@ func (e *SettingsEditor) fieldCells(f config.Field) (value, src string, grey boo
 	return f.Default, "(default)", true
 }
 
-func (e *SettingsEditor) applies(f config.Field, view config.Settings) (bool, string) {
-	if f.Applies == nil {
-		return true, ""
-	}
-	return f.Applies(view, e.model)
-}
-
 func (e *SettingsEditor) inputCell(w int) string {
 	ed := e.edit
 	switch {
@@ -257,19 +251,17 @@ func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, s
 	if e.tab != tabProject {
 		return value, "", false
 	}
-	own, ok := config.Lookup(e.objs[tabProject], []string{"modelConfig", name})
-	if !ok {
+	if _, ok := config.Lookup(e.objs[tabProject], []string{"modelConfig", name}); !ok {
 		return value, "(global)", true
 	}
 	if _, inGlobal := config.Lookup(e.objs[tabGlobal], []string{"modelConfig", name}); !inGlobal {
 		return value, "", false
 	}
-	var m map[string]json.RawMessage
-	_ = json.Unmarshal(own, &m)
-	if len(m) == 1 {
+	n := len(rawObject(rawObject(e.objs[tabProject], "modelConfig"), name))
+	if n == 1 {
 		return value, "1 field overridden", false
 	}
-	return value, fmt.Sprintf("%d fields overridden", len(m)), false
+	return value, fmt.Sprintf("%d fields overridden", n), false
 }
 
 func (e *SettingsEditor) footerPairs() [][2]string {
@@ -278,12 +270,8 @@ func (e *SettingsEditor) footerPairs() [][2]string {
 		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel edit"}}
 	case e.naming != nil:
 		return [][2]string{{"Enter", "accept"}, {"Esc", "cancel"}}
-	case e.confirm:
-		return [][2]string{{"y", "delete"}, {"n", "cancel"}}
-	case e.askDiscard == askExternal:
-		return [][2]string{{"y", "discard and open"}, {"n", "cancel"}}
-	case e.askDiscard == askWizard:
-		return [][2]string{{"y", "discard and run wizard"}, {"n", "cancel"}}
+	case e.ask != nil:
+		return [][2]string{{"y", e.ask.yes}, {"n", "cancel"}}
 	case e.screen == screenSave:
 		if e.stale {
 			return [][2]string{{"r", "reload"}, {"←→", "choose"}, {"Enter", "confirm"}, {"Esc", "keep editing"}}

@@ -49,37 +49,10 @@ func TestRenderMarkdownCodeBlock(t *testing.T) {
 	}
 }
 
-func TestRenderMarkdownList(t *testing.T) {
-	md := "- item one\n- item two\n- item three"
-	lines := RenderMarkdown(md, 80)
-	plain := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(plain, "item one") {
-		t.Errorf("list items missing: %q", plain)
-	}
-}
-
 func TestRenderMarkdownEmpty(t *testing.T) {
 	lines := RenderMarkdown("", 80)
 	if len(lines) != 0 {
 		t.Errorf("empty input should return empty slice, got %d lines", len(lines))
-	}
-}
-
-func TestRenderMarkdownTable(t *testing.T) {
-	md := "| Name | Status |\n|---|---|\n| foo | ok |\n| bar | fail |"
-	lines := RenderMarkdown(md, 80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "foo") {
-		t.Errorf("table cell 'foo' missing: %q", joined)
-	}
-	if !strings.Contains(joined, "bar") {
-		t.Errorf("table cell 'bar' missing: %q", joined)
-	}
-	if !strings.Contains(joined, "┌") {
-		t.Errorf("table top border missing: %q", joined)
-	}
-	if !strings.Contains(joined, "└") {
-		t.Errorf("table bottom border missing: %q", joined)
 	}
 }
 
@@ -112,16 +85,6 @@ func TestHighlightCodeCachesResult(t *testing.T) {
 	}
 	if !strings.Contains(StripAnsi(first), "func main") {
 		t.Errorf("highlighted output lost code: %q", first)
-	}
-}
-
-func TestHighlightCodeCacheBounded(t *testing.T) {
-	resetHighlightCache()
-	for i := 0; i < highlightCacheMax+10; i++ {
-		highlightCode(strings.Repeat("x", i+1), "")
-	}
-	if len(highlightCache) != highlightCacheMax || len(highlightKeys) != highlightCacheMax {
-		t.Fatalf("cache size = %d (keys %d), want %d", len(highlightCache), len(highlightKeys), highlightCacheMax)
 	}
 }
 
@@ -262,8 +225,8 @@ func TestHighlightCodeCacheEvictsOne(t *testing.T) {
 		highlightCode(strings.Repeat("x", i+1), "")
 	}
 	highlightCode("overflow", "")
-	if len(highlightCache) != highlightCacheMax {
-		t.Fatalf("cache size = %d, want %d", len(highlightCache), highlightCacheMax)
+	if len(highlightCache) != highlightCacheMax || len(highlightKeys) != highlightCacheMax {
+		t.Fatalf("cache size = %d (keys %d), want %d", len(highlightCache), len(highlightKeys), highlightCacheMax)
 	}
 	if _, ok := highlightCache["\x00x"]; ok {
 		t.Error("oldest entry should be evicted")

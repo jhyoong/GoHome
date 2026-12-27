@@ -156,7 +156,7 @@ func TestAddEveryURL(t *testing.T) {
 }
 
 func TestAddProject_WebFetchInvalidHost(t *testing.T) {
-	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
+	wl := shellRules()
 	if err := wl.AddProject("web_fetch", "https://example.com/x"); err == nil {
 		t.Error("a URL is not a host rule and must be refused")
 	}
@@ -254,10 +254,8 @@ func TestCheck_WebFetchEveryURLIsExplicit(t *testing.T) {
 
 func TestCheck_EveryURLIsOnlyForWebFetch(t *testing.T) {
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, EveryURL: true}}
-	wl := emptyWhitelist(t)
-	if _, err := newTestGuard(wl, fe).Check(context.Background(), "s", "shell", shellInput("git status")); err != nil {
-		t.Fatal(err)
-	}
+	wl := shellRules()
+	check(t, newTestGuard(wl, fe), "shell", shellInput("git status"))
 	if wl.Allows("web_fetch", fetchInput("https://other.example/")) || wl.Allows("shell", shellInput("git status")) {
 		t.Error("the answer to a shell call must not save a web_fetch rule or an empty shell rule")
 	}

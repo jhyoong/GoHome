@@ -28,43 +28,46 @@ func TestBuild(t *testing.T) {
 	tests := []struct {
 		name string
 		cfg  *config.SystemPromptConfig
+		sk   Skills
 		want string
 	}{
 		{
+			"environment set to true",
+			&config.SystemPromptConfig{Environment: new(true)},
+			Skills{State: "off"},
+			DefaultIdentity + "\n\n" + DefaultTools + "\n\n" + DefaultStyle + "\n\nE",
+		},
+		{
 			"order and environment",
 			&config.SystemPromptConfig{Identity: new("I"), Tools: new("T"), Style: new("S"), Append: new("A")},
-			"I\n\nT\n\nS\n\nE\n\nA",
+			Skills{State: "1 found", Text: "K"},
+			"I\n\nT\n\nS\n\nE\n\nK\n\nA",
 		},
 		{
 			"empty removes a section",
 			&config.SystemPromptConfig{Tools: new(""), Environment: new(false)},
+			Skills{},
 			DefaultIdentity + "\n\n" + DefaultStyle,
 		},
 		{
 			"all removed is empty",
 			&config.SystemPromptConfig{Identity: new(""), Tools: new(""), Style: new(""), Environment: new(false), Append: new("")},
+			Skills{},
 			"",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := Build(tt.cfg, "E", Skills{}).Text(); got != tt.want {
+			if got := Build(tt.cfg, "E", tt.sk).Text(); got != tt.want {
 				t.Errorf("Text() = %q, want %q", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestBuildEnvironmentTrueKeepsEnv(t *testing.T) {
-	cfg := &config.SystemPromptConfig{Environment: new(true)}
-	if p := Build(cfg, "E", Skills{}); p.Env != "E" {
-		t.Errorf("Env = %q, want E", p.Env)
-	}
-}
-
 func TestWithIdentityKeepsRest(t *testing.T) {
-	p := Prompt{Identity: "I", Tools: "T", Style: "S", Env: "E", Append: "A"}
-	if got := p.WithIdentity("X"); got != (Prompt{Identity: "X", Tools: "T", Style: "S", Env: "E", Append: "A"}) {
+	p := Prompt{Identity: "I", Tools: "T", Style: "S", Env: "E", Skills: "K", Append: "A"}
+	if got := p.WithIdentity("X"); got != (Prompt{Identity: "X", Tools: "T", Style: "S", Env: "E", Skills: "K", Append: "A"}) {
 		t.Errorf("WithIdentity = %+v", got)
 	}
 	if got := p.WithIdentity(""); got != p {
@@ -134,23 +137,6 @@ func TestDescribeRemovedAndCustom(t *testing.T) {
 	}
 }
 
-func TestBuild_SkillsSectionOrder(t *testing.T) {
-	a := "A"
-	got := Build(&config.SystemPromptConfig{Append: &a}, "E", Skills{State: "1 found", Text: "S"}).Text()
-	want := DefaultIdentity + "\n\n" + DefaultTools + "\n\n" + DefaultStyle + "\n\nE\n\nS\n\nA"
-	if got != want {
-		t.Errorf("Text() =\n%q\nwant\n%q", got, want)
-	}
-}
-
-func TestBuild_SkillsEmpty(t *testing.T) {
-	got := Build(nil, "E", Skills{State: "off"}).Text()
-	want := DefaultIdentity + "\n\n" + DefaultTools + "\n\n" + DefaultStyle + "\n\nE"
-	if got != want {
-		t.Errorf("Text() =\n%q\nwant\n%q", got, want)
-	}
-}
-
 func TestDescribe_SkillsHeader(t *testing.T) {
 	a := "A"
 	cfg := &config.SystemPromptConfig{Append: &a}
@@ -166,13 +152,6 @@ func TestDescribe_SkillsHeader(t *testing.T) {
 	}
 	if got := Describe(nil, "E", Skills{}); !strings.Contains(got, "[skills: none found]") {
 		t.Errorf("Describe(zero Skills) =\n%s", got)
-	}
-}
-
-func TestWithIdentity_KeepsSkills(t *testing.T) {
-	p := Build(nil, "E", Skills{State: "1 found", Text: "S"})
-	if got := p.WithIdentity("x").Skills; got != "S" {
-		t.Errorf("WithIdentity Skills = %q", got)
 	}
 }
 

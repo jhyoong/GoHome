@@ -53,20 +53,7 @@ esac
 (cd "$ROOT" && CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -ldflags "-X main.version=dev" -o "$WORK/gohome" ./gohome/cmd/gohome) || exit 2
 
 mkdir -p "$WORK/seed"
-cat >"$WORK/seed/settings.json" <<'EOF'
-{
-  "defaultModel": "test-llm",
-  "modelConfig": {
-    "test-llm": {
-      "wire": "openai",
-      "baseURL": "http://test-llm:8080/v1",
-      "apiKey": "none",
-      "modelName": "lfm3-1.7b",
-      "contextWindow": 32768
-    }
-  }
-}
-EOF
+sed 's/localhost/test-llm/' "$ROOT/docker/settings-llm.json" >"$WORK/seed/settings.json" || exit 2
 
 # 2. The model server, reachable only on a private Docker network.
 docker image inspect "$IMAGE" >/dev/null 2>&1 || bash "$ROOT/docker/dev.sh" --build-only llm || exit 2

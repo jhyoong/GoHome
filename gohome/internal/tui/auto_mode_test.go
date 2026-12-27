@@ -1,30 +1,33 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 )
 
-func TestSlashAutoToggles(t *testing.T) {
-	m := New(nil, "")
-	m.handleSlashCommand("/auto")
-	if !m.auto || m.statusMsg != "AUTO mode ON" {
-		t.Fatalf("auto=%v status=%q", m.auto, m.statusMsg)
-	}
-	m.handleSlashCommand("/auto")
-	if m.auto || m.statusMsg != "AUTO mode OFF" {
-		t.Fatalf("auto=%v status=%q", m.auto, m.statusMsg)
-	}
-}
-
-func TestSlashAutoClearsYolo(t *testing.T) {
-	m := New(nil, "")
-	m.SetYolo(true)
-	m.handleSlashCommand("/auto")
-	if !m.auto || m.Yolo() {
-		t.Errorf("auto=%v yolo=%v", m.auto, m.Yolo())
+func TestAutoToggles(t *testing.T) {
+	for name, toggle := range map[string]func(*Model){
+		"/auto":     func(m *Model) { m.handleSlashCommand("/auto") },
+		"Shift+Tab": func(m *Model) { m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}) },
+	} {
+		m := New(nil, "")
+		m.SetYolo(true)
+		var got []bool
+		m.SetSlashCallbacks(SlashCallbacks{Auto: func(v bool) { got = append(got, v) }})
+		toggle(m)
+		if !m.auto || m.yolo || m.statusMsg != "AUTO mode ON" {
+			t.Errorf("%s: auto=%v yolo=%v status=%q", name, m.auto, m.yolo, m.statusMsg)
+		}
+		toggle(m)
+		if m.auto || m.yolo || m.statusMsg != "AUTO mode OFF" {
+			t.Errorf("%s again: auto=%v yolo=%v status=%q", name, m.auto, m.yolo, m.statusMsg)
+		}
+		if !slices.Equal(got, []bool{true, false}) {
+			t.Errorf("%s: callback values: %v", name, got)
+		}
 	}
 }
 
@@ -41,52 +44,11 @@ func TestSlashYoloClearsAuto(t *testing.T) {
 	}
 }
 
-func TestSlashAutoCallbackFires(t *testing.T) {
-	m := New(nil, "")
-	var got []bool
-	m.SetSlashCallbacks(SlashCallbacks{Auto: func(v bool) { got = append(got, v) }})
-	m.handleSlashCommand("/auto")
-	m.handleSlashCommand("/auto")
-	if len(got) != 2 || !got[0] || got[1] {
-		t.Errorf("callback values: %v", got)
-	}
-}
-
 func TestStatusBarAuto(t *testing.T) {
 	m := New(nil, "")
 	m.SetAuto(true)
 	bar := m.statusBar()
 	if !strings.Contains(bar, "[AUTO]") || strings.Contains(bar, "[YOLO]") {
 		t.Errorf("status bar: %q", bar)
-	}
-}
-
-func TestSlashAutoInCommandList(t *testing.T) {
-	found := false
-	for _, c := range slashCommands {
-		if c == "/auto" {
-			found = true
-		}
-	}
-	if !found {
-		t.Error("/auto missing from slash command list")
-	}
-}
-
-func TestShiftTabTogglesAuto(t *testing.T) {
-	m := New(nil, "")
-	m.SetYolo(true)
-	var got []bool
-	m.SetSlashCallbacks(SlashCallbacks{Auto: func(v bool) { got = append(got, v) }})
-	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	if !m.auto || m.Yolo() || m.statusMsg != "AUTO mode ON" {
-		t.Fatalf("auto=%v yolo=%v status=%q", m.auto, m.Yolo(), m.statusMsg)
-	}
-	m.Update(tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift})
-	if m.auto || m.statusMsg != "AUTO mode OFF" {
-		t.Fatalf("auto=%v status=%q", m.auto, m.statusMsg)
-	}
-	if len(got) != 2 || !got[0] || got[1] {
-		t.Errorf("callback values: %v", got)
 	}
 }

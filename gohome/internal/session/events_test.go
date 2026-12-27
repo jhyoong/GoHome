@@ -72,16 +72,6 @@ func TestEncodeEvent(t *testing.T) {
 	}
 }
 
-func TestApprovalEvent_NoPasswordField(t *testing.T) {
-	data, err := EncodeEvent(Approval{ToolUseID: "tu1", Outcome: "user_once"})
-	if err != nil {
-		t.Fatalf("encode: %v", err)
-	}
-	if strings.Contains(strings.ToLower(string(data)), "password") {
-		t.Errorf("approval event JSON must not contain password field: %s", data)
-	}
-}
-
 func TestEncodeUnknownType(t *testing.T) {
 	_, err := EncodeEvent(struct{ X string }{X: "??"})
 	if err == nil {
@@ -106,5 +96,15 @@ func TestEncodeEvent_UserImageHasNoBytes(t *testing.T) {
 	}
 	if !strings.Contains(s, `"path":"/s/x-images/0123456789abcdef.png"`) {
 		t.Errorf("user message has no image path: %s", s)
+	}
+}
+
+func TestApprovalEvent_NoPasswordField(t *testing.T) {
+	data, err := EncodeEvent(Approval{ToolUseID: "tu1", Outcome: "user_once"})
+	if err != nil {
+		t.Fatalf("encode: %v", err)
+	}
+	if strings.Contains(strings.ToLower(string(data)), "password") {
+		t.Errorf("approval event JSON must not contain password field: %s", data)
 	}
 }

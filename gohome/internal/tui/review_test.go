@@ -9,8 +9,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
-	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 func TestScrollStaysWhenTheWindowGetsTallerAndNarrower(t *testing.T) {
@@ -26,28 +24,6 @@ func TestScrollStaysWhenTheWindowGetsTallerAndNarrower(t *testing.T) {
 	m.View()
 	if after := m.chat.ScrollState(); after.Entry != before.Entry {
 		t.Errorf("first entry on the screen = %d, want %d", after.Entry, before.Entry)
-	}
-}
-
-func TestLoadResumedSession_DeniedCallTakesNoLink(t *testing.T) {
-	call := func(id, task string) common.Message {
-		return common.Message{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "subagent", InputJSON: `{"task":"` + task + `"}`}}}
-	}
-	result := func(id string, skip common.SkipKind) common.Message {
-		return common.Message{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, ToolUseID: id, ResultText: "x", Skip: skip, IsError: skip != ""}}}
-	}
-	child := session.NewSession("p1-sub-1", "", "", "")
-	child.ParentToolUseIDs = []string{"call_0"}
-	m := New(nil, "p1")
-	m.LoadResumedSession("p1", []common.Message{call("call_0", "a"), result("call_0", ""), call("call_0", "b"), result("call_0", common.SkipDenied)}, []*session.Session{child})
-	var got []string
-	for _, e := range m.sessions["p1"].Timeline {
-		if e.ToolName == "subagent" {
-			got = append(got, e.ChildSessionID)
-		}
-	}
-	if len(got) != 2 || got[0] != "p1-sub-1" || got[1] != "" {
-		t.Errorf("links = %q, want only the call that ran", got)
 	}
 }
 

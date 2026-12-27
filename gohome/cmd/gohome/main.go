@@ -57,6 +57,13 @@ func printErr(format string, args ...any) {
 	_, _ = fmt.Fprintf(errOut(), "gohome: %s\n", fmt.Sprintf(format, args...))
 }
 
+func exitOn(err error, code int) {
+	if err != nil {
+		printErr("%s", err)
+		os.Exit(code)
+	}
+}
+
 func main() {
 	sudoPassword := takeSudoPasswordEnv()
 
@@ -66,16 +73,11 @@ func main() {
 	var set []string
 	flag.Visit(func(f *flag.Flag) { set = append(set, f.Name) })
 	if *controlFlag {
-		if code, err := checkControl(runtime.GOOS, set); err != nil {
-			printErr("%s", err)
-			os.Exit(code)
-		}
+		code, err := checkControl(runtime.GOOS, set)
+		exitOn(err, code)
 	}
 	command, err := sessionCommand(set)
-	if err != nil {
-		printErr("%s", err)
-		os.Exit(exitUsage)
-	}
+	exitOn(err, exitUsage)
 	if *showVersion {
 		fmt.Println(versionString(version, buildSettings()))
 		return
@@ -85,10 +87,7 @@ func main() {
 		flag.Usage()
 		os.Exit(exitUsage)
 	}
-	if err := checkValues(set); err != nil {
-		printErr("%s", err)
-		os.Exit(exitUsage)
-	}
+	exitOn(checkValues(set), exitUsage)
 	missingDir := ""
 	if *cwdFlag != "" {
 		err := enterDir(*cwdFlag)
@@ -127,15 +126,9 @@ func main() {
 	}
 
 	policy, err := checkFlags(set)
-	if err != nil {
-		printErr("%s", err)
-		os.Exit(exitUsage)
-	}
+	exitOn(err, exitUsage)
 	imagePaths, err := checkImageFlags(images, *prompt)
-	if err != nil {
-		printErr("%s", err)
-		os.Exit(exitUsage)
-	}
+	exitOn(err, exitUsage)
 
 	home := filepath.Join(userHome, ".gohome")
 	logFile := initLogging(home, *silent, errOut())
@@ -148,10 +141,7 @@ func main() {
 		open:      openOptions{resume: *resume, id: *sessionID, silent: *silent, control: *controlFlag},
 		headless:  *prompt != "" || *controlFlag,
 	})
-	if err != nil {
-		printErr("%v", err)
-		os.Exit(exitError)
-	}
+	exitOn(err, exitError)
 
 	var code int
 	switch {

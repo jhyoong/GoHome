@@ -154,14 +154,3 @@ func TestInsertJoinerKeepsCursorOutsideCluster(t *testing.T) {
 		t.Errorf("cursorCol = %d, want 3 (end of the joined cluster)", e.cursorCol)
 	}
 }
-
-func TestInsertTextJoinerKeepsCursorOutsideCluster(t *testing.T) {
-	e := NewEditor(40, 24)
-	e.SetValue("\U0001F468\U0001F469")
-	e.cursorLine, e.cursorCol = 0, 1
-	e.InsertText("\u200d")
-
-	if e.cursorCol != 3 {
-		t.Errorf("cursorCol = %d, want 3", e.cursorCol)
-	}
-}

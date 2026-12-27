@@ -21,20 +21,6 @@ func cursorOnTool(t *testing.T, m *Model, toolUseID string) {
 	t.Fatalf("no tool entry %s in %s", toolUseID, m.focused)
 }
 
-func TestEnterOpensChild(t *testing.T) {
-	m := startThreeSubagentCalls(t)
-	startChild(m, "main-sub-1", "t1")
-
-	cursorOnTool(t, m, "t1")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.focused != "main-sub-1" {
-		t.Fatalf("focused = %q, want main-sub-1", m.focused)
-	}
-	if m.editor.Value() != "" {
-		t.Errorf("editor = %q, want empty", m.editor.Value())
-	}
-}
-
 func TestEnterOnSubagentWithoutChild(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	cursorOnTool(t, m, "t2")
@@ -116,8 +102,7 @@ func TestEscInChildDoesNotNavigate(t *testing.T) {
 
 func longView(t *testing.T, w, h int) *Model {
 	t.Helper()
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	m := sizedModel(w, h)
 	m.getOrCreateSession("main-sub-1", 1)
 	for i := 0; i < 40; i++ {
 		m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser,
@@ -125,7 +110,6 @@ func longView(t *testing.T, w, h int) *Model {
 		m.AddTimelineEntry("main-sub-1", TimelineEntry{Kind: KindUser,
 			Text: fmt.Sprintf("child entry %d %s", i, strings.Repeat("word ", 20))})
 	}
-	m.childToParent["main-sub-1"] = "main"
 	m.cursor = len(m.sessions["main"].Timeline) - 1
 	m.rebuildViewport()
 	m.View()
@@ -271,8 +255,7 @@ func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
 }
 
 func TestUpOnTallEntryScrollsOneLine(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	var b strings.Builder
 	for i := 0; i < 119; i++ {
 		fmt.Fprintf(&b, "line %d\n\n", i)

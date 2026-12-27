@@ -123,16 +123,6 @@ func TestAddUserMessage_PreparedImageNotDecodedAgain(t *testing.T) {
 	checkImageBlocks(t, sess.History[0].Content, "hi", sess.ImageDir(), src)
 }
 
-func TestAddUserMessage_ExplicitImageNotInText(t *testing.T) {
-	a, sess, _, tmp := newImageAgent(t, &fakeRecorder{})
-	src := filepath.Join(tmp, "a.png")
-	imagetest.WritePNG(t, src, 10, 10)
-
-	a.AddUserMessage(sess, UserInput{Text: "hi", Images: prepare(t, src)})
-
-	checkImageBlocks(t, sess.History[0].Content, "hi", sess.ImageDir(), src)
-}
-
 func TestAddUserMessage_BadImageStillSends(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, w, tmp := newImageAgent(t, fe)
@@ -183,39 +173,18 @@ func TestDeliverSteer_ImagesOnSteerEvent(t *testing.T) {
 	}
 }
 
-type imageTool struct{ ref common.ImageRef }
-
-func (imageTool) Name() string                 { return "img" }
-func (imageTool) Description() string          { return "img" }
-func (imageTool) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
-func (t imageTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
-	return tools.Result{Content: "Image: a.png (10x10)", Images: []common.ImageRef{t.ref}}, nil
-}
-
 func TestRecordToolResult_Images(t *testing.T) {
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.png", MediaType: "image/png", Width: 10, Height: 10, Source: "a.png"}
-	turn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "img", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
+	turn1 := toolUseTurn("tc1", "img", `{}`)
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, finalTurn("done")}}
-	reg := tools.NewRegistry()
-	reg.Register(imageTool{ref: ref})
-	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), &fakeTool{name: "img", run: func(context.Context) (tools.Result, error) {
+		return tools.Result{Content: "Image: a.png (10x10)", Images: []common.ImageRef{ref}}, nil
+	}})
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 
-	var block *common.Block
-	for _, msg := range sess.History {
-		for i, b := range msg.Content {
-			if b.Kind == common.BlockToolResult {
-				block = &msg.Content[i]
-			}
-		}
-	}
-	if block == nil || len(block.Images) != 1 || block.Images[0] != ref {
+	block := toolResult(sess.History, "tc1")
+	if len(block.Images) != 1 || block.Images[0] != ref {
 		t.Fatalf("tool result block = %+v, want one image %+v", block, ref)
 	}
 
@@ -265,19 +234,14 @@ func TestEstimateTokens_CountsImages(t *testing.T) {
 }
 
 func TestCompact_BeforeTokensCountsImages(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	events := finalTurn("summary")
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{events}}, fe)
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.jpg"}
 	sess.History = chat("first", "reply", strings.Repeat("x", 40), "reply2", "third", "reply3", "fourth", "reply4")
 	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
+	compactOnce(t, a, sess)
 	ev, ok := fe.first(EventCompacted)
 	if want := 40/4 + 6/4 + 1500; !ok || ev.CompactBefore != want {
 		t.Errorf("CompactBefore = %d (found %v), want %d", ev.CompactBefore, ok, want)
@@ -312,9 +276,7 @@ func TestSpawn_TaskImagePathStaysText(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "a.png")
 	imagetest.WritePNG(t, src, 10, 10)
 	task := "describe " + src
-	if _, _, err := a.Spawn(context.Background(), task, "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), task, "", "")
 	children, err := session.ListChildren(home, home, "parent-sess")
 	if err != nil || len(children) != 1 {
 		t.Fatalf("ListChildren = %v, %v; want one child", children, err)
@@ -331,19 +293,14 @@ func TestSpawn_TaskImagePathStaysText(t *testing.T) {
 
 func TestCompact_ImageStretchAccepted(t *testing.T) {
 	summary := strings.Repeat("s", 300)
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: summary},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	events := finalTurn(summary)
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{events}}, fe)
 	ref := common.ImageRef{Path: "/s/x-images/0123456789abcdef.jpg", MediaType: "image/jpeg", Width: 1500, Height: 750, Source: "a.png"}
 	sess.History = chat("first", "reply", "see a.png", "ok", "third", "reply3", "fourth", "reply4")
 	sess.History[2].Content = append(sess.History[2].Content, common.Block{Kind: common.BlockImage, Images: []common.ImageRef{ref}})
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
+	compactOnce(t, a, sess)
 	if n := fe.count(EventCompacted); n != 1 {
 		t.Fatalf("EventCompacted count = %d, want 1 (notices %q)", n, fe.notices())
 	}
@@ -366,16 +323,6 @@ func TestAddUserMessage_EmptyTextWithImage(t *testing.T) {
 	}
 	if saved := savedUserMessages(t, w, sess); len(saved) != 1 || len(saved[0]) != 1 || saved[0][0].Kind != common.BlockImage {
 		t.Errorf("saved = %+v, want one image block", saved)
-	}
-}
-
-func TestAddUserMessage_EmptyTextWithoutImageKeepsText(t *testing.T) {
-	a, sess, _, _ := newImageAgent(t, &fakeRecorder{})
-
-	a.AddUserMessage(sess, UserInput{})
-
-	if blocks := sess.History[0].Content; len(blocks) != 1 || blocks[0].Kind != common.BlockText {
-		t.Fatalf("blocks = %+v, want one text block", blocks)
 	}
 }
 

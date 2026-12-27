@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -21,13 +20,42 @@ func renderActiveApproval(m *Model) string {
 	return StripAnsi(renderApprovalOverlay(m.activeApproval, 80, 0, "", ""))
 }
 
-func TestApproval_EmptyPatternShowsEditHint(t *testing.T) {
-	m := sizedModel(80, 24)
-	sendShellReq(m, "git status; echo x", "", false)
-
-	out := renderActiveApproval(m)
-	if rowWith(out, "2  always  no rule yet") == "" || !strings.Contains(out, "e edit rule") {
-		t.Errorf("edit hint missing:\n%s", out)
+func TestAllowAlwaysOption(t *testing.T) {
+	for name, c := range map[string]struct {
+		req        guard.ApprovalRequest
+		label, err string
+		editable   bool
+	}{
+		"no rule": {guard.ApprovalRequest{Tool: "shell", Input: jsonInput("command", "git status; echo x")},
+			"no rule yet", "pattern is empty", true},
+		"sudo without a rule": {guard.ApprovalRequest{Tool: "shell", Input: jsonInput("command", "sudo ls; id"), NeedsSudoPassword: true},
+			"not for this command", "Allow always is not available for this command", false},
+		"sudo": {guard.ApprovalRequest{Tool: "shell", Input: jsonInput("command", "sudo true"), SuggestedPattern: "^sudo true$", NeedsSudoPassword: true},
+			"^sudo true$", "", false},
+		"other tool": {guard.ApprovalRequest{Tool: "web_search", Input: jsonInput("query", "golang")}, "every web_search call", "", false},
+		"config file": {guard.ApprovalRequest{Tool: "write", Input: jsonInput("path", "/home/u/.gohome/settings.json"), ConfigWrite: true},
+			"not for this file", "Allow always is not for gohome config or skill files", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := sizedModel(80, 24)
+			c.req.SessionID = "main"
+			ch := sendReq(m, c.req)
+			out := renderActiveApproval(m)
+			if rowWith(out, "2  always  "+c.label) == "" || strings.Contains(out, "e edit rule") != c.editable {
+				t.Errorf("want the label %q, editable %v:\n%s", c.label, c.editable, out)
+			}
+			if c.err != "" {
+				typeRunes(m, "2")
+				requireNoReply(t, ch)
+				if ap := m.activeApproval; ap.patternErr != c.err || ap.stage != stageMenu {
+					t.Errorf("key 2: stage %d, error %q, want %q", ap.stage, ap.patternErr, c.err)
+				}
+			}
+			typeRunes(m, "e")
+			if (m.activeApproval.stage == stageRule) != c.editable {
+				t.Errorf("key e: stage %d, editable %v", m.activeApproval.stage, c.editable)
+			}
+		})
 	}
 }
 
@@ -49,61 +77,6 @@ func TestApproval_ArrowClearsPatternError(t *testing.T) {
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyUp})
 	if m.activeApproval.patternErr != "" {
 		t.Errorf("patternErr after Up: got %q, want empty", m.activeApproval.patternErr)
-	}
-}
-
-func TestApproval_SudoEmptyPatternNotAvailable(t *testing.T) {
-	m := sizedModel(80, 24)
-	ch := sendShellReq(m, "sudo ls; id", "", true)
-
-	out := renderActiveApproval(m)
-	if !strings.Contains(out, "2  always  not for this command") {
-		t.Errorf("not-available label missing:\n%s", out)
-	}
-	if strings.Contains(out, "e edit") {
-		t.Errorf("sudo prompt should not offer editing:\n%s", out)
-	}
-
-	typeRunes(m, "2")
-	requireNoReply(t, ch)
-	if m.activeApproval.stage == stagePassword {
-		t.Error("Allow always opened the password stage")
-	}
-	const want = "Allow always is not available for this command"
-	if m.activeApproval.patternErr != want {
-		t.Errorf("patternErr: got %q, want %q", m.activeApproval.patternErr, want)
-	}
-}
-
-func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
-	m := sizedModel(80, 24)
-	sendShellReq(m, "sudo true", `^sudo true$`, true)
-
-	out := renderActiveApproval(m)
-	if !strings.Contains(out, "2  always  ^sudo true$") {
-		t.Errorf("pattern missing:\n%s", out)
-	}
-	if strings.Contains(out, "e edit") {
-		t.Errorf("sudo prompt should not offer editing:\n%s", out)
-	}
-}
-
-func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
-	m := sizedModel(80, 24)
-	input, _ := json.Marshal(map[string]string{"query": "golang"})
-	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "web_search", Input: input}, make(chan guard.ApprovalDecision, 1)))
-
-	out := renderActiveApproval(m)
-	if strings.Contains(out, "e edit") {
-		t.Errorf("edit hint shown for non-shell tool:\n%s", out)
-	}
-	if !strings.Contains(out, "2  always  every web_search call") {
-		t.Errorf("allow always label missing:\n%s", out)
-	}
-
-	m.Update(tuitest.Text("e"))
-	if m.activeApproval == nil || m.activeApproval.stage == stageRule {
-		t.Errorf("e opened the pattern editor on a non-shell prompt")
 	}
 }
 
@@ -212,8 +185,7 @@ func TestApproval_WebFetchWithoutHostSavesNoRule(t *testing.T) {
 		t.Errorf("Esc in the editor chose every URL:\n%s", out)
 	}
 
-	typeRunes(m, "e")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "e")
 	if out := viewText(m); rowWith(out, "2  always  every web_fetch call") == "" {
 		t.Errorf("an emptied field must offer every URL:\n%s", out)
 	}
@@ -272,5 +244,26 @@ func TestEditingTheRuleDropsTheOldError(t *testing.T) {
 	typeRunes(m, "e")
 	if out := viewText(m); strings.Contains(out, "Error: ") {
 		t.Errorf("the old error is still shown:\n%s", out)
+	}
+}
+
+func TestApproval_PatternEditValidates(t *testing.T) {
+	m := sizedModel(80, 24)
+	sendShellReq(m, "python -m pytest", "", false)
+	typeRunes(m, "e")
+	m.activeApproval.patternInput.SetValue("^bash")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.activeApproval.stage != stageRule || m.activeApproval.patternErr == "" {
+		t.Fatalf("^bash should stay in edit mode with an error: editing=%v err=%q",
+			m.activeApproval.stage == stageRule, m.activeApproval.patternErr)
+	}
+	m.activeApproval.patternInput.SetValue("^python -m pytest")
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.activeApproval.stage == stageRule {
+		t.Fatalf("pattern should be accepted, err=%q", m.activeApproval.patternErr)
+	}
+	out := renderActiveApproval(m)
+	if !strings.Contains(out, "Warning: this rule lets python run code from its arguments") {
+		t.Errorf("warning missing:\n%s", out)
 	}
 }

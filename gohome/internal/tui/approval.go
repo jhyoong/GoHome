@@ -129,22 +129,13 @@ func newApprovalPrompt(msg ApprovalReqMsg) *approvalPrompt {
 		args, argCtl = append(args, clean), argCtl || ctl
 	}
 
-	pi := textinput.New()
-	pi.SetStyles(inputStyles())
-	pi.Placeholder = "pattern"
+	rule := newField("> ", "pattern")
 	if req.Tool == "web_fetch" {
-		pi.Placeholder = "host, or empty for every URL"
+		rule.Placeholder = "host, or empty for every URL"
 	}
-	pi.SetValue(pattern)
-
-	si := textinput.New()
-	si.SetStyles(inputStyles())
-	si.Placeholder = "steer message"
-
-	pwi := textinput.New()
-	pwi.SetStyles(inputStyles())
-	pwi.Prompt = ""
-	pwi.EchoMode = textinput.EchoPassword
+	rule.SetValue(pattern)
+	password := newField("", "")
+	password.EchoMode = textinput.EchoPassword
 
 	ap := &approvalPrompt{
 		req:           req,
@@ -158,10 +149,10 @@ func newApprovalPrompt(msg ApprovalReqMsg) *approvalPrompt {
 		notes:         notes,
 		preview:       preview,
 		hasControls:   toolCtl || argCtl,
-		patternInput:  pi,
-		steerInput:    si,
+		patternInput:  rule,
+		steerInput:    newField("> ", "steer message"),
 		needsSudo:     req.NeedsSudoPassword,
-		passwordInput: pwi,
+		passwordInput: password,
 	}
 	if req.PasswordOnly {
 		ap.sudoOutcome = guard.AllowOnce
@@ -241,18 +232,21 @@ func capLines(lines []string, maxLines, width int) ([]string, bool) {
 	if len(lines) <= maxLines {
 		return lines, false
 	}
-	out := append([]string(nil), lines[:maxLines]...)
+	out := slices.Clone(lines[:maxLines])
 	out[maxLines-1] = TruncateText(out[maxLines-1], width-4) + " ..."
 	return out, true
 }
 
-func inputStyles() textinput.Styles {
+func newField(prompt, placeholder string) textinput.Model {
+	in := textinput.New()
+	in.Prompt, in.Placeholder = prompt, placeholder
 	s := textinput.DefaultDarkStyles()
 	s.Focused.Prompt = lipgloss.NewStyle()
 	s.Blurred.Prompt = lipgloss.NewStyle()
 	s.Blurred.Text = lipgloss.NewStyle()
 	s.Cursor.Color = nil
-	return s
+	in.SetStyles(s)
+	return in
 }
 
 const maxSummaryLines = 3
@@ -571,6 +565,23 @@ func passwordSection(ap *approvalPrompt, width int) panelSection {
 }
 
 const controlCharWarning = "Warning: control or invisible characters"
+
+func (ap *approvalPrompt) alwaysError() string {
+	if _, reason := ap.alwaysOff(); reason != "" {
+		return "Allow always is " + reason
+	}
+	switch ap.req.Tool {
+	case "shell":
+		if _, err := guard.NormalizePattern(ap.pattern); err != nil {
+			return err.Error()
+		}
+	case "web_fetch":
+		if ap.pattern == "" && !ap.everyURL {
+			return "there is no host to save. Press e to type one"
+		}
+	}
+	return ""
+}
 
 func (ap *approvalPrompt) alwaysOff() (label, reason string) {
 	switch {

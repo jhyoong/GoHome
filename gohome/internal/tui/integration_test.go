@@ -85,7 +85,7 @@ func TestSlashResumeLoadsHistory(t *testing.T) {
 	requireView(t, m, "previous answer")
 }
 
-func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
+func TestSlashResumeDeleteRemovesFileAndImages(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s1.jsonl")
 	imgDir := session.ImageDirFor(path)
@@ -96,16 +96,10 @@ func TestSlashResumeDeleteRemovesImageFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := newSized()
-	m.SetSlashCallbacks(tui.SlashCallbacks{
-		ListSessions: func() ([]session.Listing, error) {
-			return []session.Listing{{ID: "s1", Title: "test session", Path: path}}, nil
-		},
-	})
-	m = typeAndEnter(m, "/resume")
-	m = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-	_ = apply(m, tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl})
-
+	m := resumeAndDelete(t, "cur", []session.Listing{{ID: "s1", Title: "test session", Path: path}})
+	if m.StatusMsg() != "Deleted session: s1" {
+		t.Errorf("status = %q", m.StatusMsg())
+	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("session file still exists: %v", err)
 	}

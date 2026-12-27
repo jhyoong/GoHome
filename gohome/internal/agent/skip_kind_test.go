@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func eventSkip(events []Event, id string) common.SkipKind {
@@ -53,23 +51,15 @@ func TestSkipKindReachesEventsAndTheSessionFile(t *testing.T) {
 					cancel()
 				}
 			}
-			reg := tools.NewRegistry()
-			reg.Register(&fakeTool{name: "fake", content: "ok"})
 			g := compileYoloGuard(t)
 			if c.deny {
 				g = askGuard(t, fe)
 			}
-			a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+			a, sess := newTestAgentWithGuard(t, client, fe, g, &fakeTool{name: "fake", content: "ok"})
 			a.save(session.SessionStart{ID: sess.ID, CWD: sess.CWD(), StartedAt: time.Now()})
 			a.appendUserMessage(sess, userBlocks("go", nil))
 			_ = a.Run(ctx, sess)
-			if err := a.State.Writer().Close(); err != nil {
-				t.Fatal(err)
-			}
-			loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			loaded := reload(t, a, sess)
 			for i, id := range []string{"tc1", "tc2"} {
 				if got := eventSkip(fe.events, id); got != c.want[i] {
 					t.Errorf("%s event: skip = %q, want %q", id, got, c.want[i])

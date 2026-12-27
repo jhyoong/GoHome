@@ -145,17 +145,8 @@ func (g *Guard) promptFrontend(ctx context.Context, req ApprovalRequest) (Decisi
 		}
 		return once, nil
 
-	case Deny:
-		return Decision{Allow: false, Reason: "user_denied"}, nil
-
-	case DenySteer:
-		return Decision{Allow: false, Reason: "user_denied_steer", SteerMessage: dec.SteerMessage}, nil
-
-	case DenyContinue:
-		return Decision{Allow: false, Reason: "user_denied_continue", DenyInfo: DenyContinueMsg}, nil
-
-	case Refuse:
-		return refusedDecision(dec), nil
+	case Deny, DenySteer, DenyContinue, Refuse:
+		return deniedDecision(dec), nil
 
 	default:
 		return Decision{Allow: false, Reason: "unknown_outcome"}, nil
@@ -187,21 +178,22 @@ func (g *Guard) askSudoPassword(ctx context.Context, req ApprovalRequest) (Decis
 	if err != nil {
 		return Decision{}, err
 	}
-	switch dec.Outcome {
-	case AllowOnce, AllowAlways:
+	if dec.Outcome == AllowOnce || dec.Outcome == AllowAlways {
 		return Decision{Allow: true, SudoPassword: dec.SudoPassword}, nil
-	case Refuse:
-		return refusedDecision(dec), nil
-	case DenySteer:
-		return Decision{Allow: false, Reason: "user_denied_steer", SteerMessage: dec.SteerMessage}, nil
-	case DenyContinue:
-		return Decision{Allow: false, Reason: "user_denied_continue", DenyInfo: DenyContinueMsg}, nil
 	}
-	return Decision{Allow: false, Reason: "user_denied"}, nil
+	return deniedDecision(dec), nil
 }
 
-func refusedDecision(dec ApprovalDecision) Decision {
-	return Decision{Allow: false, Reason: "policy_refused", DenyInfo: dec.Message, Refused: true}
+func deniedDecision(dec ApprovalDecision) Decision {
+	switch dec.Outcome {
+	case DenySteer:
+		return Decision{Allow: false, Reason: "user_denied_steer", SteerMessage: dec.SteerMessage}
+	case DenyContinue:
+		return Decision{Allow: false, Reason: "user_denied_continue", DenyInfo: DenyContinueMsg}
+	case Refuse:
+		return Decision{Allow: false, Reason: "policy_refused", DenyInfo: dec.Message, Refused: true}
+	}
+	return Decision{Allow: false, Reason: "user_denied"}
 }
 
 func summaryFor(tool string, input json.RawMessage) string {
@@ -212,4 +204,12 @@ func summaryFor(tool string, input json.RawMessage) string {
 		return arg
 	}
 	return tool
+}
+
+func shellCommand(input []byte) (command string, ok bool) {
+	var args struct {
+		Command string `json:"command"`
+	}
+	err := json.Unmarshal(input, &args)
+	return args.Command, err == nil
 }

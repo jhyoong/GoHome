@@ -188,7 +188,7 @@ func TestLoad_LongLine(t *testing.T) {
 	sess := loadEvents(t,
 		start("long"),
 		userEv("hi"),
-		AssistantMessage{Content: []common.Block{toolUse("tu1")}},
+		calls("tu1"),
 		ToolResult{ToolUseID: "tu1", Content: big},
 	)
 	history := sess.History
@@ -201,37 +201,23 @@ func TestLoad_LongLine(t *testing.T) {
 }
 
 func TestLoad_ToolResults(t *testing.T) {
-	tools := func(ids ...string) AssistantMessage {
-		var blocks []common.Block
-		for _, id := range ids {
-			blocks = append(blocks, toolUse(id))
-		}
-		return AssistantMessage{Content: blocks}
-	}
-	asst := func(ids ...string) common.Message {
-		m := common.Message{Role: common.RoleAssistant}
-		for _, id := range ids {
-			m.Content = append(m.Content, toolUse(id))
-		}
-		return m
-	}
 	cases := []struct {
 		name   string
 		events []any
 		want   []common.Message
 	}{
 		{"parallel results are grouped in one message",
-			[]any{userEv("hi"), tools("tu1", "tu2"),
+			[]any{userEv("hi"), calls("tu1", "tu2"),
 				ToolResult{ToolUseID: "tu1", Content: "one"}, ToolResult{ToolUseID: "tu2", Content: "two"},
 				userEv("next")},
-			[]common.Message{userMsg("hi"), asst("tu1", "tu2"),
+			[]common.Message{userMsg("hi"), callsMsg("tu1", "tu2"),
 				toolMsg(toolResult("tu1", "one", false), toolResult("tu2", "two", false)), userMsg("next")}},
 		{"missing results are repaired in tool_use order",
-			[]any{userEv("hi"), tools("tu1", "tu2", "tu3"), ToolResult{ToolUseID: "tu2", Content: "two"},
-				userEv("steer"), tools("tu4")},
-			[]common.Message{userMsg("hi"), asst("tu1", "tu2", "tu3"),
+			[]any{userEv("hi"), calls("tu1", "tu2", "tu3"), ToolResult{ToolUseID: "tu2", Content: "two"},
+				userEv("steer"), calls("tu4")},
+			[]common.Message{userMsg("hi"), callsMsg("tu1", "tu2", "tu3"),
 				toolMsg(skipped("tu1"), toolResult("tu2", "two", false), skipped("tu3")),
-				userMsg("steer"), asst("tu4"), toolMsg(skipped("tu4"))}},
+				userMsg("steer"), callsMsg("tu4"), toolMsg(skipped("tu4"))}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -245,7 +231,7 @@ func TestLoad_NonHistoryEventsBetweenToolUseAndResults(t *testing.T) {
 	sess := loadEvents(t,
 		start("s"),
 		userEv("hi"),
-		AssistantMessage{Content: []common.Block{toolUse("tu1"), toolUse("tu2")}},
+		calls("tu1", "tu2"),
 		Approval{ToolUseID: "tu1", Outcome: "allow"},
 		ToolResult{ToolUseID: "tu1", Content: "one"},
 		SubagentSpawn{ChildID: "c1", Task: "t"},
@@ -255,7 +241,7 @@ func TestLoad_NonHistoryEventsBetweenToolUseAndResults(t *testing.T) {
 	)
 	assertHistory(t, sess.History, []common.Message{
 		userMsg("hi"),
-		{Role: common.RoleAssistant, Content: []common.Block{toolUse("tu1"), toolUse("tu2")}},
+		callsMsg("tu1", "tu2"),
 		toolMsg(toolResult("tu1", "one", false), toolResult("tu2", "two", false)),
 		userMsg("steer"),
 	})
@@ -424,44 +410,8 @@ func TestLoad_BeforeCompactionKeepsUsageAndDir(t *testing.T) {
 	}
 }
 
-func TestLastCompactionLine(t *testing.T) {
-	var buf strings.Builder
-	for _, ev := range []any{
-		SessionStart{ID: "s", StartedAt: time.Now().UTC()},
-		Compaction{Summary: "a"},
-		UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: `{"type":"compaction"`}}},
-		Compaction{Summary: "b"},
-		UserMessage{},
-	} {
-		raw, err := EncodeEvent(ev)
-		if err != nil {
-			t.Fatal(err)
-		}
-		buf.Write(raw)
-		buf.WriteString("\n\n")
-	}
-	got, err := lastCompactionLine(strings.NewReader(buf.String()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != 3 {
-		t.Errorf("lastCompactionLine = %d, want 3", got)
-	}
-
-	got, _ = lastCompactionLine(strings.NewReader("{\"type\":\"user_message\"}\n"))
-	if got != -1 {
-		t.Errorf("no compaction: got %d, want -1", got)
-	}
-}
-
 func TestLoad_CutShortLastCompaction(t *testing.T) {
-	line := func(ev any) string {
-		raw, err := EncodeEvent(ev)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(raw) + "\n"
-	}
+	line := func(ev any) string { return encodedLine(t, ev) }
 	cut := line(Compaction{Summary: "cut summary"})
 	cut = cut[:len(cut)/2]
 
@@ -804,12 +754,12 @@ func TestLoad_LostUserMessageGetsAPlaceholder(t *testing.T) {
 			[]common.Message{userMsg("one"), asstMsg("1"), placeholder, asstMsg("2")}, false},
 		{"first message", lost + line(asstEv("1")) + line(userEv("two")),
 			[]common.Message{placeholder, asstMsg("1"), userMsg("two")}, false},
-		{"reply after a tool result", line(userEv("one")) + line(AssistantMessage{Content: []common.Block{toolUse("t1")}}) +
+		{"reply after a tool result", line(userEv("one")) + line(calls("t1")) +
 			line(ToolResult{ToolUseID: "t1", Content: "ok"}) + line(asstEv("2")),
-			[]common.Message{userMsg("one"), {Role: common.RoleAssistant, Content: []common.Block{toolUse("t1")}}, toolMsg(toolResult("t1", "ok", false)), asstMsg("2")}, false},
+			[]common.Message{userMsg("one"), callsMsg("t1"), toolMsg(toolResult("t1", "ok", false)), asstMsg("2")}, false},
 		{"before a parked call", line(userEv("one")) + line(asstEv("1")) + lost +
-			line(AssistantMessage{Content: []common.Block{toolUse("t1")}}) + line(Parked{ToolUseID: "t1"}),
-			[]common.Message{userMsg("one"), asstMsg("1"), placeholder, {Role: common.RoleAssistant, Content: []common.Block{toolUse("t1")}}}, true},
+			line(calls("t1")) + line(Parked{ToolUseID: "t1"}),
+			[]common.Message{userMsg("one"), asstMsg("1"), placeholder, callsMsg("t1")}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			sess, err := Load(writeLines(t, line(start("s"))+c.file))

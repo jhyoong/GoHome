@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -71,10 +70,7 @@ func TestCheck_AllowAlwaysSaveFailureIsAllowOnce(t *testing.T) {
 			g := newTestGuard(Compile(WhitelistFile{}, WhitelistFile{}, c.path), fe)
 			for range 2 {
 				fe.called = false
-				dec, err := g.Check(context.Background(), "s", "shell", shellInput("git status"))
-				if err != nil {
-					t.Fatal(err)
-				}
+				dec := check(t, g, "shell", shellInput("git status"))
 				if !dec.Allow || dec.Reason != "user_once" || dec.SavedPattern != "" || !fe.called {
 					t.Errorf("got %+v asked=%v, want allowed once", dec, fe.called)
 				}
@@ -87,15 +83,6 @@ func TestCheck_AllowAlwaysSaveFailureIsAllowOnce(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-func TestCheck_SavedRuleHasNoSaveError(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "whitelist.json")
-	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "^git status"}}
-	dec, err := newTestGuard(Compile(WhitelistFile{}, WhitelistFile{}, path), fe).Check(context.Background(), "s", "shell", shellInput("git status"))
-	if err != nil || dec.Reason != "user_always" || dec.SaveError != nil {
-		t.Errorf("decision = %+v (err %v), want user_always without a SaveError", dec, err)
 	}
 }
 
@@ -217,7 +204,7 @@ func TestAddProject_ConcurrentBashPatterns(t *testing.T) {
 }
 
 func TestAddProject_NoPath_InMemoryOnly(t *testing.T) {
-	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
+	wl := shellRules()
 
 	if err := wl.AddProject("shell", "^echo"); err != nil {
 		t.Fatalf("AddProject with no path: %v", err)

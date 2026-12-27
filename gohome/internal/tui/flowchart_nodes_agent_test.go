@@ -34,7 +34,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{ID: "r_sending", Area: "agent_loop", Label: "Emit sending, call Turn (spinner: Sending · <elapsed>; each step's time counts from its start)", Anchor: "internal/agent.(*Agent).request", Covers: []string{"agent-event:sending"},
 			Screen: &fcScreen{Marker: "Sending · 0.0s", Build: fcEvents(agent.Event{Kind: agent.EventSending})}},
 		{ID: "t_client", Area: "agent_loop", Label: "No model client configured: error", Anchor: "internal/agent.ErrNoClient"},
-		{ID: "t_stream", Area: "agent_loop", Label: "Open the stream (HTTP with retries)", Anchor: "internal/llm/common.StreamRequest"},
+		{ID: "t_stream", Area: "agent_loop", Label: "Open the stream (HTTP with retries)", Anchor: "internal/llm/common.(Endpoint).Stream"},
 		{ID: "t_retry", Area: "agent_loop", Label: "Connection error, 409, 429 or 5xx (not 504 or 524): retry while the model's retry policy allows (maxRetries, -1 means no limit); other 4xx: fail", Anchor: "internal/llm/common.RetryableStatus"},
 		{ID: "t_image_rejected", Area: "agent_loop", Label: "Other 4xx answer (not 401, 403, 404 or 408) to a request with images: send it once more with each image as text ([image not sent: <source>]). If the server takes that: one notice, and later requests for this model in this session send images as text (reset on a model switch or new session). If not, images stay on and the error is shown", Anchor: "internal/agent.imagesRejectedNotice",
 			Screen: &fcScreen{Marker: "The server rejected the request with images", Build: fcEvents(agent.Event{Kind: agent.EventNotice, Notice: "The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images."})}},
@@ -114,7 +114,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})}},
 		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message. With an unread steer message they all go back to the editor instead, in the order they were written", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
 
-		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).runCalls"},
 		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'; a steer is left for the next run", Anchor: "internal/agent.cancelSkipMsg"},
 		{ID: "d_deny_skipped", Area: "tool_dispatch", Label: "An earlier call of this message got a plain deny: skipped without an approval prompt", Anchor: "internal/agent.denySkipMsg"},
 		{ID: "d_steered", Area: "tool_dispatch", Label: "Steer arrived before this call: skipped, model told to call again if needed", Anchor: "internal/agent.steerSkipMsg"},
@@ -151,7 +151,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: `{"path":"parser/parser.go","old_string":"x","new_string":"y"}`},
 				result("edit: old_string not found in parser/parser.go", true),
 			)}},
-		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).runCalls"},
 	}
 	edges := []fcEdge{
 		{"r_attach", "r_start", ""},
@@ -165,6 +165,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"r_sending", "t_client", ""},
 		{"t_client", "r_turn_err", "none"},
 		{"t_client", "t_stream", "ok"},
+		{"t_client", "t_image", "request has images"},
+		{"t_image", "t_stream", ""},
 		{"t_client", "t_images_off", "images turned off"},
 		{"t_images_off", "t_stream", ""},
 		{"t_retry", "t_image_rejected", "other 4xx, request has images"},
@@ -179,24 +181,17 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"t_retry_notice", "t_stream", "after the wait"},
 		{"t_retry", "r_turn_err", "no retries left"},
 		{"t_stream", "t_events", "response"},
-		{"t_events", "t_text", "text_delta"},
-		{"t_events", "t_think", "thinking_delta"},
-		{"t_events", "t_think_done", "thinking_done"},
-		{"t_events", "t_redacted", "redacted_thinking"},
-		{"t_events", "t_toolcall", "tool_call_done"},
 		{"t_events", "t_early_retry", "overloaded or transient error"},
 		{"t_early_retry", "t_retry_notice", "nothing shown, retries left"},
 		{"t_early_retry", "t_error", "content shown or no retries left"},
 		{"t_events", "t_idle", "idle timeout"},
 		{"t_idle", "t_error", ""},
-		{"t_events", "t_error", "error"},
 		{"t_events", "t_cut", "closed early"},
 		{"t_events", "t_half", "end marker, reply not complete"},
 		{"t_half", "t_error", ""},
 		{"t_events", "t_not_stream", "not an event stream"},
 		{"t_not_stream", "t_error", ""},
 		{"t_events", "r_cancelled", "cancelled"},
-		{"t_events", "t_done", "turn_done"},
 		{"t_error", "r_turn_err", ""},
 		{"t_cut", "t_early_retry", ""},
 		{"t_done", "t_limit", "stop reason is not a normal end"},
@@ -282,7 +277,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 
 type fcSelectLastExpanded struct{}
 
-func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
+func fcEvents(evs ...any) scene {
 	return func(m *tui.Model) *tui.Model {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "fix the failing test in parser_test.go"})
 		for _, x := range evs {

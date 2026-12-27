@@ -100,13 +100,9 @@ func TestImagePart_LargePadded(t *testing.T) {
 
 func TestTranslateOpenAI_MissingImage(t *testing.T) {
 	ref := common.ImageRef{Path: "/nope/x.png", MediaType: "image/png"}
-	out, err := translateUserMessage(common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Images: []common.ImageRef{ref}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := json.Marshal(out)
-	if want := `[{"role":"user","content":[{"type":"text","text":"[image missing: /nope/x.png]"}]}]`; string(b) != want {
-		t.Fatalf("got %s want %s", b, want)
+	got := messagesJSON(t, common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockImage, Images: []common.ImageRef{ref}}}})
+	if want := `[{"role":"user","content":[{"type":"text","text":"[image missing: /nope/x.png]"}]}]`; got != want {
+		t.Fatalf("got %s want %s", got, want)
 	}
 }
 

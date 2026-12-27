@@ -139,44 +139,54 @@ func runJSONL(ctx context.Context, t *testing.T, a *agent.Agent, hfe *headless.F
 
 func newE2EAgent(t *testing.T, cfg e2eConfig, fe agent.Frontend, maxTokens int, history []common.Message, extraTools ...tools.Tool) (*agent.Agent, *session.Session) {
 	t.Helper()
-	ep := config.ModelConfig{
-		Wire:      cfg.wire,
-		BaseURL:   cfg.baseURL,
-		ModelName: cfg.model,
-	}
-	client, err := llm.New(ep, cfg.apiKey, nil)
+	sess := session.NewSession("e2e-test", t.TempDir(), cfg.model, string(cfg.wire))
+	sess.History = history
+	path := filepath.Join(sess.CWD(), "e2e.jsonl")
+	return agentFor(t, cfg, fe, sess, path, maxTokens, append([]tools.Tool{tools.ReadTool{}}, extraTools...)...), sess
+}
+
+func agentFor(t *testing.T, cfg e2eConfig, fe agent.Frontend, sess *session.Session, path string, maxTokens int, toolList ...tools.Tool) *agent.Agent {
+	t.Helper()
+	client, err := llm.New(config.ModelConfig{Wire: cfg.wire, BaseURL: cfg.baseURL, ModelName: cfg.model}, cfg.apiKey, nil)
 	if err != nil {
 		t.Fatalf("llm.New: %v", err)
 	}
-
 	reg := tools.NewRegistry()
-	reg.Register(tools.ReadTool{})
-	for _, tool := range extraTools {
+	for _, tool := range toolList {
 		reg.Register(tool)
 	}
-
-	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	g := guard.NewGuard(wl, fe, nil)
+	g := guard.NewGuard(guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, ""), fe, nil)
 	g.SetYolo(true)
-
-	tmpDir := t.TempDir()
-	writerPath := filepath.Join(tmpDir, "e2e.jsonl")
-	w := sessiontest.OpenWriter(t, writerPath)
-
-	sess := session.NewSession("e2e-test", tmpDir, cfg.model, string(cfg.wire))
-	sess.History = history
-
-	state := agent.NewSessionState(sess, w, client)
+	state := agent.NewSessionState(sess, sessiontest.OpenWriter(t, path), client)
 	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: maxTokens})
-	a := &agent.Agent{
+	return &agent.Agent{
 		Tools:    reg,
 		Guard:    g,
 		Frontend: fe,
 		State:    state,
 		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
 	}
+}
 
-	return a, sess
+func run(t *testing.T, a *agent.Agent, sess *session.Session, limit time.Duration) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	if err := a.Run(ctx, sess); err != nil {
+		t.Fatalf("agent.Run: %v", err)
+	}
+}
+
+func (r *recordingFrontend) count(match func(agent.Event) bool) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, ev := range r.events {
+		if match(ev) {
+			n++
+		}
+	}
+	return n
 }
 
 func TestE2ESmokeRoundtrip(t *testing.T) {
@@ -186,12 +196,7 @@ func TestE2ESmokeRoundtrip(t *testing.T) {
 
 	a, sess := newE2EAgent(t, cfg, fe, 256, history)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
+	run(t, a, sess, 60*time.Second)
 
 	lastAssistantText := lastAssistantReply(sess.History)
 	if lastAssistantText == "" {
@@ -215,22 +220,9 @@ func TestE2EHeadlessToolCall(t *testing.T) {
 
 	a, sess := newE2EAgent(t, cfg, fe, 256, history)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
+	run(t, a, sess, 120*time.Second)
 
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
-
-	fe.mu.Lock()
-	var sawToolResult bool
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventToolResult {
-			sawToolResult = true
-		}
-	}
-	fe.mu.Unlock()
-	if !sawToolResult {
+	if fe.count(func(ev agent.Event) bool { return ev.Kind == agent.EventToolResult }) == 0 {
 		t.Error("expected at least one EventToolResult (tool call)")
 	}
 
@@ -256,37 +248,8 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 		headless.Options{Policy: headless.PolicyYolo, Stderr: os.Stderr},
 	)
 
-	ep := config.ModelConfig{
-		Wire:      cfg.wire,
-		BaseURL:   cfg.baseURL,
-		ModelName: cfg.model,
-	}
-	client, err := llm.New(ep, cfg.apiKey, nil)
-	if err != nil {
-		t.Fatalf("llm.New: %v", err)
-	}
-
-	reg := tools.NewRegistry()
-
-	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	g := guard.NewGuard(wl, hfe, nil)
-	g.SetYolo(true)
-
-	tmpDir := t.TempDir()
-	writerPath := filepath.Join(tmpDir, "e2e-multi.jsonl")
-	w := sessiontest.OpenWriter(t, writerPath)
-
-	sess := session.NewSession("e2e-multi", tmpDir, cfg.model, string(cfg.wire))
-
-	state := agent.NewSessionState(sess, w, client)
-	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: 64})
-	a := &agent.Agent{
-		Tools:    reg,
-		Guard:    g,
-		Frontend: hfe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
-	}
+	sess := session.NewSession("e2e-multi", t.TempDir(), cfg.model, string(cfg.wire))
+	a := agentFor(t, cfg, hfe, sess, filepath.Join(sess.CWD(), "e2e.jsonl"), 64)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
@@ -303,6 +266,20 @@ func TestE2EHeadlessMultiTurn(t *testing.T) {
 	}
 	t.Logf("assistant replied: %q", lastAssistantText)
 	t.Logf("output length: %d bytes", output.Len())
+}
+
+func compactSummary(t *testing.T, history []common.Message) string {
+	t.Helper()
+	summary := ""
+	for _, msg := range history {
+		for _, b := range msg.Content {
+			if b.Kind == common.BlockText && strings.HasPrefix(b.Text, session.CompactSummaryPrefix) {
+				summary = strings.TrimPrefix(b.Text, session.CompactSummaryPrefix)
+			}
+		}
+	}
+	t.Logf("summary: %q", summary)
+	return summary
 }
 
 func TestE2EAutoCompact(t *testing.T) {
@@ -329,12 +306,7 @@ func TestE2EAutoCompact(t *testing.T) {
 		TriggerPct: 0.01,
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
+	run(t, a, sess, 120*time.Second)
 
 	fe.mu.Lock()
 	var sawCompacted bool
@@ -349,15 +321,7 @@ func TestE2EAutoCompact(t *testing.T) {
 		t.Error("expected EventCompacted but it was not emitted")
 	}
 
-	var summary string
-	for _, msg := range sess.History {
-		for _, b := range msg.Content {
-			if b.Kind == common.BlockText && strings.HasPrefix(b.Text, session.CompactSummaryPrefix) {
-				summary = strings.TrimPrefix(b.Text, session.CompactSummaryPrefix)
-			}
-		}
-	}
-	t.Logf("summary: %q", summary)
+	summary := compactSummary(t, sess.History)
 	switch {
 	case strings.TrimSpace(summary) == "":
 		t.Error("no compaction summary in history")
@@ -400,21 +364,9 @@ func TestE2ECompactKeepsTask(t *testing.T) {
 	a.State.SetModelSettings(ms)
 	a.CompactCfg = agent.CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.01}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
-	defer cancel()
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
+	run(t, a, sess, 180*time.Second)
 
-	var summary string
-	for _, msg := range sess.History {
-		for _, b := range msg.Content {
-			if b.Kind == common.BlockText && strings.HasPrefix(b.Text, session.CompactSummaryPrefix) {
-				summary = strings.TrimPrefix(b.Text, session.CompactSummaryPrefix)
-			}
-		}
-	}
-	t.Logf("summary: %q", summary)
+	summary := compactSummary(t, sess.History)
 	if summary == "" {
 		t.Fatal("no compaction summary in history")
 	}
@@ -452,22 +404,11 @@ func TestE2EShellTool(t *testing.T) {
 
 	a, sess := newE2EAgent(t, cfg, fe, 256, history, tools.ShellTool{})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
+	run(t, a, sess, 120*time.Second)
 
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
-
-	fe.mu.Lock()
-	var sawShellResult bool
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventToolResult && ev.Result != nil && !ev.Result.IsError {
-			sawShellResult = true
-		}
-	}
-	fe.mu.Unlock()
-	if !sawShellResult {
+	if fe.count(func(ev agent.Event) bool {
+		return ev.Kind == agent.EventToolResult && ev.Result != nil && !ev.Result.IsError
+	}) == 0 {
 		t.Error("expected a successful EventToolResult from shell tool")
 	}
 
@@ -505,12 +446,7 @@ func TestE2EWriteReadChain(t *testing.T) {
 
 	a, sess := newE2EAgent(t, cfg, fe, 1024, history, tools.WriteTool{})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
+	run(t, a, sess, 120*time.Second)
 
 	content, err := os.ReadFile(targetFile)
 	if err != nil {
@@ -546,12 +482,7 @@ func TestE2EEditTool(t *testing.T) {
 
 	a, sess := newE2EAgent(t, cfg, fe, 256, history, tools.EditTool{})
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
+	run(t, a, sess, 120*time.Second)
 
 	content, err := os.ReadFile(targetFile)
 	if err != nil {
@@ -564,14 +495,7 @@ func TestE2EEditTool(t *testing.T) {
 		t.Errorf("file should no longer contain 'hello' after edit, got: %q", string(content))
 	}
 
-	fe.mu.Lock()
-	var toolResultCount int
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventToolResult {
-			toolResultCount++
-		}
-	}
-	fe.mu.Unlock()
+	toolResultCount := fe.count(func(ev agent.Event) bool { return ev.Kind == agent.EventToolResult })
 	if toolResultCount < 3 {
 		t.Errorf("expected at least 3 tool results (read, edit, read), got %d", toolResultCount)
 	}
@@ -604,29 +528,16 @@ func TestE2EToolErrorRecovery(t *testing.T) {
 
 	a, sess := newE2EAgent(t, cfg, fe, 256, history)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
+	run(t, a, sess, 120*time.Second)
 
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
-
-	fe.mu.Lock()
-	var sawError, sawSuccess bool
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventToolResult && ev.Result != nil {
-			if ev.Result.IsError {
-				sawError = true
-			} else {
-				sawSuccess = true
-			}
-		}
-	}
-	fe.mu.Unlock()
-	if !sawError {
+	if fe.count(func(ev agent.Event) bool {
+		return ev.Kind == agent.EventToolResult && ev.Result != nil && ev.Result.IsError
+	}) == 0 {
 		t.Error("expected at least one error tool result (failed read)")
 	}
-	if !sawSuccess {
+	if fe.count(func(ev agent.Event) bool {
+		return ev.Kind == agent.EventToolResult && ev.Result != nil && !ev.Result.IsError
+	}) == 0 {
 		t.Error("expected at least one successful tool result (recovery read)")
 	}
 
@@ -641,66 +552,20 @@ func TestE2ESubagentSpawn(t *testing.T) {
 	cfg := loadE2EConfig(t)
 	fe := &recordingFrontend{}
 
-	ep := config.ModelConfig{
-		Wire:      cfg.wire,
-		BaseURL:   cfg.baseURL,
-		ModelName: cfg.model,
+	a, sess := newE2EAgent(t, cfg, fe, 256, []common.Message{text(common.RoleUser, "Use the subagent tool to delegate this task: 'What is 3 + 7? Reply with just the number.' Then tell me the subagent's answer.")})
+	a.Prompt = sysprompt.Prompt{Identity: "You are a helpful assistant. When asked to delegate, use the subagent tool."}
+	a.Home = sess.CWD()
+	a.Tools.Register(tools.NewSubagentTool(a))
+
+	run(t, a, sess, 180*time.Second)
+
+	child := func(kind agent.EventKind) int {
+		return fe.count(func(ev agent.Event) bool { return ev.Kind == kind && strings.Contains(ev.SessionID, "-sub-") })
 	}
-	client, err := llm.New(ep, cfg.apiKey, nil)
-	if err != nil {
-		t.Fatalf("llm.New: %v", err)
-	}
-
-	tmpDir := t.TempDir()
-	writerPath := filepath.Join(tmpDir, "e2e-subagent.jsonl")
-	w := sessiontest.OpenWriter(t, writerPath)
-
-	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	g := guard.NewGuard(wl, fe, nil)
-	g.SetYolo(true)
-
-	sess := session.NewSession("e2e-subagent", tmpDir, cfg.model, string(cfg.wire))
-	sess.History = []common.Message{text(common.RoleUser, "Use the subagent tool to delegate this task: 'What is 3 + 7? Reply with just the number.' Then tell me the subagent's answer.")}
-
-	state := agent.NewSessionState(sess, w, client)
-	state.SetModelSettings(agent.ModelSettings{Name: sess.Model, ConfigName: sess.ModelConfig, MaxTokens: 256})
-
-	reg := tools.NewRegistry()
-	reg.Register(tools.ReadTool{})
-
-	a := &agent.Agent{
-		Tools:    reg,
-		Guard:    g,
-		Frontend: fe,
-		State:    state,
-		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant. When asked to delegate, use the subagent tool."},
-		Home:     tmpDir,
-	}
-
-	reg.Register(tools.NewSubagentTool(a))
-
-	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
-	defer cancel()
-
-	if err := a.Run(ctx, sess); err != nil {
-		t.Fatalf("agent.Run: %v", err)
-	}
-
-	fe.mu.Lock()
-	var sawChildStart, sawChildEnd bool
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventSessionStarted && strings.Contains(ev.SessionID, "-sub-") {
-			sawChildStart = true
-		}
-		if ev.Kind == agent.EventSessionEnded && strings.Contains(ev.SessionID, "-sub-") {
-			sawChildEnd = true
-		}
-	}
-	fe.mu.Unlock()
-	if !sawChildStart {
+	if child(agent.EventSessionStarted) == 0 {
 		t.Error("expected EventSessionStarted for a child subagent")
 	}
-	if !sawChildEnd {
+	if child(agent.EventSessionEnded) == 0 {
 		t.Error("expected EventSessionEnded for a child subagent")
 	}
 
@@ -714,57 +579,15 @@ func TestE2ESubagentSpawn(t *testing.T) {
 func TestE2ESessionResume(t *testing.T) {
 	cfg := loadE2EConfig(t)
 
-	ep := config.ModelConfig{
-		Wire:      cfg.wire,
-		BaseURL:   cfg.baseURL,
-		ModelName: cfg.model,
-	}
-	client, err := llm.New(ep, cfg.apiKey, nil)
-	if err != nil {
-		t.Fatalf("llm.New: %v", err)
-	}
-
 	tmpDir := t.TempDir()
 	sessionPath := filepath.Join(tmpDir, "resume-test.jsonl")
-
-	w1 := sessiontest.OpenWriter(t, sessionPath)
-
-	fe1 := &recordingFrontend{}
-	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
-	g1 := guard.NewGuard(wl, fe1, nil)
-	g1.SetYolo(true)
-
 	sess1 := session.NewSession("resume-test", tmpDir, cfg.model, string(cfg.wire))
 	sess1.History = []common.Message{text(common.RoleUser, "Remember this code word: gohome-persist-7743. Confirm you have memorized it.")}
-
-	reg1 := tools.NewRegistry()
-	reg1.Register(tools.ReadTool{})
-
-	w1.Emit(session.SessionStart{
-		ID:          sess1.ID,
-		CWD:         tmpDir,
-		Model:       cfg.model,
-		ModelConfig: string(cfg.wire),
-		StartedAt:   sess1.StartedAt,
-	})
+	a1 := agentFor(t, cfg, &recordingFrontend{}, sess1, sessionPath, 128, tools.ReadTool{})
+	w1 := a1.State.Writer()
+	w1.Emit(sess1.StartEvent())
 	w1.Emit(session.UserMessage{Content: sess1.History[0].Content})
-
-	state1 := agent.NewSessionState(sess1, w1, client)
-	state1.SetModelSettings(agent.ModelSettings{Name: sess1.Model, ConfigName: sess1.ModelConfig, MaxTokens: 128})
-	a1 := &agent.Agent{
-		Tools:    reg1,
-		Guard:    g1,
-		Frontend: fe1,
-		State:    state1,
-		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
-	}
-
-	ctx1, cancel1 := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel1()
-
-	if err := a1.Run(ctx1, sess1); err != nil {
-		t.Fatalf("phase 1 agent.Run: %v", err)
-	}
+	run(t, a1, sess1, 60*time.Second)
 	_ = w1.Close()
 
 	loaded, err := session.Load(sessionPath)
@@ -782,32 +605,8 @@ func TestE2ESessionResume(t *testing.T) {
 
 	loaded.History = append(loadedHistory, text(common.RoleUser, "What was the code word I asked you to remember? Reply with just the code word."))
 
-	resumePath := filepath.Join(tmpDir, "resume-test-continued.jsonl")
-	w2 := sessiontest.OpenWriter(t, resumePath)
-
-	fe2 := &recordingFrontend{}
-	g2 := guard.NewGuard(wl, fe2, nil)
-	g2.SetYolo(true)
-
-	reg2 := tools.NewRegistry()
-	reg2.Register(tools.ReadTool{})
-
-	state2 := agent.NewSessionState(loaded, w2, client)
-	state2.SetModelSettings(agent.ModelSettings{Name: loaded.Model, ConfigName: loaded.ModelConfig, MaxTokens: 128})
-	a2 := &agent.Agent{
-		Tools:    reg2,
-		Guard:    g2,
-		Frontend: fe2,
-		State:    state2,
-		Prompt:   sysprompt.Prompt{Identity: "You are a helpful assistant."},
-	}
-
-	ctx2, cancel2 := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel2()
-
-	if err := a2.Run(ctx2, loaded); err != nil {
-		t.Fatalf("phase 2 agent.Run: %v", err)
-	}
+	a2 := agentFor(t, cfg, &recordingFrontend{}, loaded, filepath.Join(tmpDir, "resume-test-continued.jsonl"), 128, tools.ReadTool{})
+	run(t, a2, loaded, 60*time.Second)
 
 	lastText := lastAssistantReply(loaded.History)
 	if !strings.Contains(lastText, "gohome-persist-7743") {

@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -143,39 +144,23 @@ type RetryConfig struct {
 }
 
 func EffectiveRetry(global, model *RetryConfig) RetryConfig {
-	out := RetryConfig{}
-	for _, c := range []*RetryConfig{global, model} {
-		if c == nil {
-			continue
-		}
-		if c.Mode != "" {
-			out.Mode = c.Mode
-		}
-		if c.MaxRetries != nil {
-			n := *c.MaxRetries
-			out.MaxRetries = &n
-		}
-		if c.BaseMs != 0 {
-			out.BaseMs = c.BaseMs
-		}
-		if c.MaxDelayMs != 0 {
-			out.MaxDelayMs = c.MaxDelayMs
-		}
+	var g, m RetryConfig
+	if global != nil {
+		g = *global
 	}
-	if out.Mode == "" {
-		out.Mode = DefaultRetryMode
+	if model != nil {
+		m = *model
 	}
-	if out.MaxRetries == nil {
-		n := DefaultRetryMaxRetries
-		out.MaxRetries = &n
+	retries := DefaultRetryMaxRetries
+	if n := cmp.Or(m.MaxRetries, g.MaxRetries); n != nil {
+		retries = *n
 	}
-	if out.BaseMs == 0 {
-		out.BaseMs = DefaultRetryBaseMs
+	return RetryConfig{
+		Mode:       cmp.Or(m.Mode, g.Mode, DefaultRetryMode),
+		MaxRetries: &retries,
+		BaseMs:     cmp.Or(m.BaseMs, g.BaseMs, DefaultRetryBaseMs),
+		MaxDelayMs: cmp.Or(m.MaxDelayMs, g.MaxDelayMs, DefaultRetryMaxDelayMs),
 	}
-	if out.MaxDelayMs == 0 {
-		out.MaxDelayMs = DefaultRetryMaxDelayMs
-	}
-	return out
 }
 
 func (r RetryConfig) validate(where string, at ...string) error {
@@ -241,6 +226,14 @@ func readLayer(path string) (map[string]json.RawMessage, error) {
 	return obj, checkTypes(path, data)
 }
 
+func checkObjectTypes(name string, obj map[string]json.RawMessage) error {
+	data, err := json.Marshal(obj)
+	if err != nil {
+		return err
+	}
+	return checkTypes(name, data)
+}
+
 func checkTypes(name string, data []byte) error {
 	var s Settings
 	if err := json.Unmarshal(data, &s); err != nil {
@@ -256,14 +249,11 @@ func mergeObjects(base, over map[string]json.RawMessage) map[string]json.RawMess
 		if isNull(v) {
 			continue
 		}
-		if b, ok := out[k]; ok && isObject(b) && isObject(v) {
-			var bm, vm map[string]json.RawMessage
-			if json.Unmarshal(b, &bm) == nil && json.Unmarshal(v, &vm) == nil {
-				if merged, err := json.Marshal(mergeObjects(bm, vm)); err == nil {
-					out[k] = merged
-					continue
-				}
-			}
+		bm, bok := asObject(out[k])
+		vm, vok := asObject(v)
+		if bok && vok {
+			out[k] = mustMarshal(mergeObjects(bm, vm))
+			continue
 		}
 		out[k] = v
 	}
@@ -274,9 +264,10 @@ func isNull(raw json.RawMessage) bool {
 	return string(bytes.TrimSpace(raw)) == "null"
 }
 
-func isObject(raw json.RawMessage) bool {
-	t := bytes.TrimSpace(raw)
-	return len(t) > 0 && t[0] == '{'
+func asObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	var obj map[string]json.RawMessage
+	err := json.Unmarshal(raw, &obj)
+	return obj, err == nil && obj != nil
 }
 
 func Load(globalPath, projectPath string) (Settings, error) {
@@ -288,16 +279,16 @@ func Load(globalPath, projectPath string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	return merge(global, globalPath, project, projectPath, true)
+	return merge(global, globalPath, project, projectPath)
 }
 
-func merge(global map[string]json.RawMessage, globalName string, project map[string]json.RawMessage, projectName string, checkAutoModel bool) (Settings, error) {
+func merge(global map[string]json.RawMessage, globalName string, project map[string]json.RawMessage, projectName string) (Settings, error) {
 	s, err := Decode(global, project)
 	if err != nil {
 		return Settings{}, fmt.Errorf("%s and %s: %w", globalName, projectName, err)
 	}
 	s.sources = &sources{{globalName, global}, {projectName, project}}
-	if err := s.validate(checkAutoModel); err != nil {
+	if err := s.validate(true); err != nil {
 		return Settings{}, s.nameFile(err)
 	}
 	return s, nil

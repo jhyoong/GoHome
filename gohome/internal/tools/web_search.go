@@ -41,11 +41,11 @@ type webSearchInput struct {
 func (w WebSearchTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp webSearchInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return Result{IsError: true, Content: "web_search: invalid input: " + err.Error()}, nil
+		return failf("web_search: invalid input: %v", err)
 	}
 	query := strings.TrimSpace(inp.Query)
 	if query == "" {
-		return Result{IsError: true, Content: "web_search: query is required"}, nil
+		return failf("web_search: query is required")
 	}
 
 	n := w.MaxResults
@@ -59,7 +59,7 @@ func (w WebSearchTool) Execute(ctx context.Context, in json.RawMessage) (Result,
 
 	hits, err := w.Backend.Search(ctx, query, n)
 	if err != nil {
-		return Result{IsError: true, Content: "web_search: " + err.Error()}, nil
+		return failf("web_search: %v", err)
 	}
 	if len(hits) == 0 {
 		return Result{Content: fmt.Sprintf("No results for %q.", query)}, nil

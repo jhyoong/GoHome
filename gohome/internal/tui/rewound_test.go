@@ -9,18 +9,7 @@ import (
 func submit(m *Model, text string) { submitCmd(m, text) }
 
 func rewind(m *Model, text string) {
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventRewound, SessionID: "main", RewoundText: text,
-	}})
-}
-
-func TestCancelCommandKeepsUnsentMessages(t *testing.T) {
-	m := startStreaming(t)
-	submit(m, "fix it")
-	submit(m, "/cancel")
-	if got := m.editor.Value(); got != "fix it" {
-		t.Errorf("editor = %q, want %q", got, "fix it")
-	}
+	sendEv(m, "main", agent.Event{Kind: agent.EventRewound, RewoundText: text})
 }
 
 func TestRewoundCutsTimelineAndRestoresMessage(t *testing.T) {

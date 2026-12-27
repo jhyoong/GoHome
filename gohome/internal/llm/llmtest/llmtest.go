@@ -3,8 +3,11 @@ package llmtest
 
 import (
 	"context"
+	"iter"
+	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
@@ -74,4 +77,43 @@ func (c *blocking) Stream(_ context.Context, _ common.Request) (<-chan common.St
 	}()
 	c.once.Do(func() { close(c.started) })
 	return ch, nil
+}
+
+func TurnDone(t testing.TB, events []common.StreamEvent) common.StreamEvent {
+	t.Helper()
+	if errs := Only(events, common.EventError); len(errs) > 0 {
+		t.Fatalf("unexpected error event: %v", errs[0].Err)
+	}
+	done := Only(events, common.EventTurnDone)
+	if len(done) != 1 {
+		t.Fatalf("%d turn_done events, want 1", len(done))
+	}
+	return done[0]
+}
+
+func Only(events []common.StreamEvent, kind common.EventKind) []common.StreamEvent {
+	return slices.DeleteFunc(slices.Clone(events), func(e common.StreamEvent) bool { return e.Kind != kind })
+}
+
+type Translate func(iter.Seq[common.SSEFrame]) iter.Seq[common.StreamEvent]
+
+func CollectOpen(t testing.TB, translate Translate, frames ...common.SSEFrame) []common.StreamEvent {
+	t.Helper()
+	open := func(yield func(common.SSEFrame) bool) {
+		for _, f := range frames {
+			if !yield(f) {
+				return
+			}
+		}
+		<-t.Context().Done()
+	}
+	done := make(chan []common.StreamEvent, 1)
+	go func() { done <- slices.Collect(translate(open)) }()
+	select {
+	case events := <-done:
+		return events
+	case <-time.After(2 * time.Second):
+		t.Fatal("events still open after the reply ended")
+		return nil
+	}
 }

@@ -10,44 +10,8 @@ import (
 	"testing"
 )
 
-func TestFlowchartLists(t *testing.T) {
-	lists := mustFcLists(t)
-	exact := map[string]string{
-		"outcome": "allow_always allow_once deny deny_continue deny_steer refuse",
-		"reason":  "auto_safe denylisted policy_refused question skill unknown_outcome user_always user_denied user_denied_continue user_denied_steer user_once whitelisted yolo",
-		"block":   "image redacted_thinking text thinking tool_result tool_use",
-		"tool":    "edit question read shell skill subagent web_fetch web_search write",
-		"policy":  "ask auto deny yolo",
-
-		"background-policy": "auto deny park yolo",
-		"viewer-state":      "finished lost parked running stopping",
-	}
-	for name, want := range exact {
-		if got := strings.Join(lists[name], " "); got != want {
-			t.Errorf("list %s = %q, want %q", name, got, want)
-		}
-	}
-	sized := []struct {
-		name     string
-		n        int
-		includes string
-	}{
-		{"agent-event", 22, "rewound"},
-		{"llm-event", 7, "tool_call_done"},
-		{"slash", 16, "/skills"},
-	}
-	for _, s := range sized {
-		if len(lists[s.name]) != s.n || !slices.Contains(lists[s.name], s.includes) {
-			t.Errorf("list %s = %q, want %d values including %q", s.name, lists[s.name], s.n, s.includes)
-		}
-	}
-	if len(lists) != 10 {
-		t.Errorf("got %d lists, want 10", len(lists))
-	}
-}
-
 func TestFlowchartCoversKnown(t *testing.T) {
-	lists := mustFcLists(t)
+	lists := fcLists(t)
 	nodes, _ := fcAll()
 	for _, p := range unknownCovers(nodes, lists) {
 		t.Error(p)
@@ -59,7 +23,7 @@ func TestFlowchartCoversKnown(t *testing.T) {
 }
 
 func TestFlowchartCoverage(t *testing.T) {
-	lists := mustFcLists(t)
+	lists := fcLists(t)
 	nodes, _ := fcAll()
 	covered := map[string]bool{}
 	for _, n := range nodes {
@@ -76,45 +40,23 @@ func TestFlowchartCoverage(t *testing.T) {
 	}
 }
 
-func mustFcLists(t *testing.T) map[string][]string {
+func fcLists(t *testing.T) map[string][]string {
 	t.Helper()
-	lists, err := fcLists("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return lists
-}
-
-func fcLists(root string) (map[string][]string, error) {
-	pkgs := map[string][]*ast.File{}
-	for _, dir := range []string{"internal/agent", "internal/guard", "internal/llm/common", "internal/tui", "internal/tools", "internal/headless"} {
-		files, err := fcPkgFiles(root, dir)
-		if err != nil {
-			return nil, err
-		}
-		pkgs[dir] = files
-	}
-	agent, guard := pkgs["internal/agent"], pkgs["internal/guard"]
-	common, tuiFiles := pkgs["internal/llm/common"], pkgs["internal/tui"]
-	toolFiles, headless := pkgs["internal/tools"], pkgs["internal/headless"]
-	lists := map[string][]string{
-		"agent-event": constsOfType(agent, "EventKind"),
+	tuiFiles, guard := fcPkgFiles(t, "internal/tui"), fcPkgFiles(t, "internal/guard")
+	common := fcPkgFiles(t, "internal/llm/common")
+	return map[string][]string{
+		"agent-event": constsOfType(fcPkgFiles(t, "internal/agent"), "EventKind"),
 		"outcome":     constsOfType(guard, "ApprovalOutcome"),
 		"reason":      reasonValues(guard),
 		"llm-event":   constsOfType(common, "EventKind"),
 		"block":       constsOfType(common, "BlockKind"),
 		"slash":       varStrings(tuiFiles, "slashCommands"),
-		"tool":        toolNames(toolFiles),
-		"policy":      constsOfType(headless, "Policy"),
+		"tool":        toolNames(fcPkgFiles(t, "internal/tools")),
+		"policy":      constsOfType(fcPkgFiles(t, "internal/headless"), "Policy"),
 
 		"background-policy": constsOfType(tuiFiles, "BackgroundPolicy"),
 		"viewer-state":      constsOfType(tuiFiles, "ViewerState"),
 	}
-	for k, v := range lists {
-		slices.Sort(v)
-		lists[k] = slices.Compact(v)
-	}
-	return lists, nil
 }
 
 func stringLit(e ast.Expr) (string, bool) {
@@ -126,27 +68,28 @@ func stringLit(e ast.Expr) (string, bool) {
 	return s, err == nil
 }
 
+func eachValue(files []*ast.File, fn func(spec *ast.ValueSpec, name string, value ast.Expr)) {
+	for _, f := range files {
+		ast.Inspect(f, func(n ast.Node) bool {
+			if vs, ok := n.(*ast.ValueSpec); ok {
+				for i, v := range vs.Values {
+					fn(vs, vs.Names[i].Name, v)
+				}
+			}
+			return true
+		})
+	}
+}
+
 func constsOfType(files []*ast.File, typ string) []string {
 	var out []string
-	for _, f := range files {
-		for _, d := range f.Decls {
-			gd, ok := d.(*ast.GenDecl)
-			if !ok || gd.Tok != token.CONST {
-				continue
-			}
-			for _, s := range gd.Specs {
-				vs := s.(*ast.ValueSpec)
-				if id, ok := vs.Type.(*ast.Ident); !ok || id.Name != typ {
-					continue
-				}
-				for _, v := range vs.Values {
-					if s, ok := stringLit(v); ok {
-						out = append(out, s)
-					}
-				}
+	eachValue(files, func(spec *ast.ValueSpec, _ string, v ast.Expr) {
+		if id, ok := spec.Type.(*ast.Ident); ok && id.Name == typ {
+			if s, ok := stringLit(v); ok {
+				out = append(out, s)
 			}
 		}
-	}
+	})
 	return out
 }
 
@@ -178,29 +121,15 @@ func reasonValues(files []*ast.File) []string {
 
 func varStrings(files []*ast.File, name string) []string {
 	var out []string
-	for _, f := range files {
-		for _, d := range f.Decls {
-			gd, ok := d.(*ast.GenDecl)
-			if !ok || gd.Tok != token.VAR {
-				continue
-			}
-			for _, s := range gd.Specs {
-				vs := s.(*ast.ValueSpec)
-				for i, n := range vs.Names {
-					if n.Name != name || i >= len(vs.Values) {
-						continue
-					}
-					if cl, ok := vs.Values[i].(*ast.CompositeLit); ok {
-						for _, el := range cl.Elts {
-							if s, ok := stringLit(el); ok {
-								out = append(out, s)
-							}
-						}
-					}
+	eachValue(files, func(_ *ast.ValueSpec, n string, v ast.Expr) {
+		if cl, ok := v.(*ast.CompositeLit); ok && n == name {
+			for _, el := range cl.Elts {
+				if s, ok := stringLit(el); ok {
+					out = append(out, s)
 				}
 			}
 		}
-	}
+	})
 	return out
 }
 

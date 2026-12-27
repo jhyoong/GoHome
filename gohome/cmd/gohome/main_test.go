@@ -81,6 +81,18 @@ func (r *recorderFrontend) countIn(sessionID string, kind agent.EventKind) int {
 	return n
 }
 
+func (r *recorderFrontend) notices() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []string
+	for _, ev := range r.events {
+		if ev.Kind == agent.EventNotice {
+			out = append(out, ev.Notice)
+		}
+	}
+	return out
+}
+
 func (r *recorderFrontend) total() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -347,19 +359,11 @@ func TestRunLoop_WriteFailureIsNoticeOnce(t *testing.T) {
 	}
 	l.stop(t)
 
-	fe.mu.Lock()
-	defer fe.mu.Unlock()
-	notices := 0
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventError {
-			t.Errorf("got EventError %v; write failure must be a notice", ev.Err)
-		}
-		if ev.Kind == agent.EventNotice && strings.Contains(ev.Notice, "session not saved") {
-			notices++
-		}
+	if n := fe.count(agent.EventError); n != 0 {
+		t.Errorf("%d error events; write failure must be a notice", n)
 	}
-	if notices != 1 {
-		t.Errorf("session not saved notices = %d, want 1", notices)
+	if got := fe.notices(); len(got) != 1 || !strings.Contains(got[0], "session not saved") {
+		t.Errorf("notices = %q, want one about the session", got)
 	}
 }
 
@@ -539,15 +543,7 @@ func TestRunLoop_Compact(t *testing.T) {
 	waitFor(t, "RunDone", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	l.stop(t)
 
-	var notices []string
-	fe.mu.Lock()
-	for _, ev := range fe.events {
-		if ev.Kind == agent.EventNotice {
-			notices = append(notices, ev.Notice)
-		}
-	}
-	fe.mu.Unlock()
-	if len(notices) != 1 || !strings.HasPrefix(notices[0], "Nothing to compact") {
+	if notices := fe.notices(); len(notices) != 1 || !strings.HasPrefix(notices[0], "Nothing to compact") {
 		t.Errorf("notices = %q, want one 'Nothing to compact' notice", notices)
 	}
 	if len(l.sess.History) != 0 {
@@ -730,11 +726,7 @@ func TestStartupPlan(t *testing.T) {
 
 func TestSystemPrompt_Skills(t *testing.T) {
 	cwd, home := t.TempDir(), t.TempDir()
-	dir := filepath.Join(cwd, ".agents", "skills", "x")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	writeCfg(t, dir, "SKILL.md", "---\ndescription: Does x.\n---\nBody\n")
+	writeSkill(t, filepath.Join(cwd, ".agents", "skills"), "x", "description: Does x.")
 
 	var s config.Settings
 	prompt, view := systemPrompt(s, cwd, scanSkills(s, cwd, home))

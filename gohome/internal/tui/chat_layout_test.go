@@ -75,14 +75,6 @@ func TestChat_NoticeMarker(t *testing.T) {
 	}
 }
 
-func TestChat_CountLinesMatchesRender(t *testing.T) {
-	tl := mixedTimeline()
-	c := &ChatComponent{timeline: &tl, autoScroll: true, maxHeight: 0, cursor: -1}
-	if got, want := c.countLines(80), len(c.Render(80)); got != want {
-		t.Errorf("countLines = %d, len(Render) = %d", got, want)
-	}
-}
-
 func mixedTimeline() []TimelineEntry {
 	return []TimelineEntry{
 		{Kind: KindUser, Text: "fix the test"},

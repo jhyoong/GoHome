@@ -26,7 +26,7 @@ func ListAll(home string) ([]Listing, error) {
 			continue
 		}
 		dir := filepath.Join(root, project.Name())
-		listings, err := listDirTop(dir, func(string) bool { return true })
+		listings, err := listDirTop(dir, nil)
 		if err != nil {
 			slog.Warn("session: skipping unreadable folder", "path", dir, "err", err)
 			continue

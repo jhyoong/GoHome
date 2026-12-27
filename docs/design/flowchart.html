@@ -57,7 +57,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_tools --&gt; area_tui_approval
   area_tui_approval --&gt; area_tool_dispatch
   area_tui_approval --&gt; area_guard
-  area_tool_dispatch --&gt; area_tools
   area_agent_loop --&gt; area_tools
   area_tools --&gt; area_subagents
   area_subagents --&gt; area_agent_loop
@@ -71,6 +70,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   area_tools --&gt; area_headless
   area_headless --&gt; area_tool_dispatch
   area_headless --&gt; area_startup
+  area_tool_dispatch --&gt; area_tools
 </pre></section>
 <section id="area-startup"><h2>Startup</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -161,6 +161,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ss_load__from --&gt; st_split
   st_new --&gt; st_split
   st_split --&gt;|neither: TUI| st_classifier
+  st_split --&gt;|TUI on Linux| st_logind
   st_classifier --&gt;|resumed| st_children
   st_classifier --&gt; st_loop
   st_classifier --&gt;|model active| st_vision
@@ -446,9 +447,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_done__to &quot;#area-agent_loop&quot;
   class r_done__to ext
   ui_stopping --&gt;|run stops| r_done__to
-  ui_slash --&gt; ui_help
-  ui_slash --&gt; ui_tokens
-  ui_slash --&gt; ui_config
   ui_config --&gt; ui_config_check
   ui_config --&gt; ui_config_save
   ui_config_save --&gt;|changed on disk| ui_config_stale
@@ -457,21 +455,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ss_reload__to &quot;#area-session_state&quot;
   class ss_reload__to ext
   ui_config_save --&gt; ss_reload__to
-  ui_slash --&gt; ui_model
-  ui_slash --&gt; ui_resume
-  ui_slash --&gt; ui_new
-  ui_slash --&gt; ui_yolo
-  ui_slash --&gt; ui_auto
-  ui_slash --&gt; ui_mouse
-  ui_slash --&gt; ui_cancel
-  ui_slash --&gt; ui_clear_queue
-  ui_slash --&gt; ui_compact
   r_compact__to[&quot;-#gt; Agent loop: Compact #40;spinner: Compacting · #lt;elapsed#gt;#41;: summarize older messages, keep the first 2 and last 4; the request is retried like a reply, with retry notices #40;spinner: Retrying compaction #40;n/max#41; in #lt;time#gt;, then Compacting #40;retry n/max#41;#41;; an accepted summary with an unknown stop reason also shows a notice&quot;]
   click r_compact__to &quot;#area-agent_loop&quot;
   class r_compact__to ext
   ui_compact --&gt; r_compact__to
-  ui_slash --&gt; ui_skills
-  ui_slash --&gt; ui_quit
   ui_enter --&gt;|unknown /word| ui_unknown
   ui_unknown --&gt; ui_send
   ui_cancel --&gt; r_cancelled__to
@@ -507,6 +494,22 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_attach__to &quot;#area-agent_loop&quot;
   class r_attach__to ext
   b_input --&gt;|message| r_attach__to
+  ui_slash --&gt; ui_help
+  ui_slash --&gt; ui_tokens
+  ui_slash --&gt; ui_config
+  ui_slash --&gt; ui_systemprompt
+  ui_slash --&gt; ui_skills
+  ui_slash --&gt; ui_model
+  ui_slash --&gt; ui_resume
+  ui_slash --&gt; ui_new
+  ui_slash --&gt; ui_yolo
+  ui_slash --&gt; ui_auto
+  ui_slash --&gt; ui_mouse
+  ui_slash --&gt; ui_background
+  ui_slash --&gt; ui_cancel
+  ui_slash --&gt; ui_compact
+  ui_slash --&gt; ui_clear_queue
+  ui_slash --&gt; ui_quit
 </pre></section>
 <section id="area-agent_loop"><h2>Agent loop</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -522,7 +525,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click r_sending &quot;#screen-r_sending&quot;
   class r_sending hasScreen
   t_client[&quot;No model client configured: error&lt;br/&gt;&lt;small&gt;internal/agent.ErrNoClient&lt;/small&gt;&quot;]
-  t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.StreamRequest&lt;/small&gt;&quot;]
+  t_stream[&quot;Open the stream #40;HTTP with retries#41;&lt;br/&gt;&lt;small&gt;internal/llm/common.#40;Endpoint#41;.Stream&lt;/small&gt;&quot;]
   t_retry[&quot;Connection error, 409, 429 or 5xx #40;not 504 or 524#41;: retry while the model's retry policy allows #40;maxRetries, -1 means no limit#41;; other 4xx: fail&lt;br/&gt;&lt;small&gt;internal/llm/common.RetryableStatus&lt;/small&gt;&quot;]
   t_image_rejected[&quot;Other 4xx answer #40;not 401, 403, 404 or 408#41; to a request with images: send it once more with each image as text #40;#91;image not sent: #lt;source#gt;#93;#41;. If the server takes that: one notice, and later requests for this model in this session send images as text #40;reset on a model switch or new session#41;. If not, images stay on and the error is shown&lt;br/&gt;&lt;small&gt;internal/agent.imagesRejectedNotice&lt;/small&gt;&quot;]
   click t_image_rejected &quot;#screen-t_image_rejected&quot;
@@ -638,6 +641,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
+  t_client --&gt;|request has images| t_image
+  t_image --&gt; t_stream
   t_client --&gt;|images turned off| t_images_off
   t_images_off --&gt; t_stream
   t_retry --&gt;|other 4xx, request has images| t_image_rejected
@@ -652,24 +657,17 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   t_retry_notice --&gt;|after the wait| t_stream
   t_retry --&gt;|no retries left| r_turn_err
   t_stream --&gt;|response| t_events
-  t_events --&gt;|text_delta| t_text
-  t_events --&gt;|thinking_delta| t_think
-  t_events --&gt;|thinking_done| t_think_done
-  t_events --&gt;|redacted_thinking| t_redacted
-  t_events --&gt;|tool_call_done| t_toolcall
   t_events --&gt;|overloaded or transient error| t_early_retry
   t_early_retry --&gt;|nothing shown, retries left| t_retry_notice
   t_early_retry --&gt;|content shown or no retries left| t_error
   t_events --&gt;|idle timeout| t_idle
   t_idle --&gt; t_error
-  t_events --&gt;|error| t_error
   t_events --&gt;|closed early| t_cut
   t_events --&gt;|end marker, reply not complete| t_half
   t_half --&gt; t_error
   t_events --&gt;|not an event stream| t_not_stream
   t_not_stream --&gt; t_error
   t_events --&gt;|cancelled| r_cancelled
-  t_events --&gt;|turn_done| t_done
   t_error --&gt; r_turn_err
   t_cut --&gt; t_early_retry
   t_done --&gt;|stop reason is not a normal end| t_limit
@@ -751,13 +749,20 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ctl_line__from &quot;#area-headless&quot;
   class ctl_line__from ext
   ctl_line__from --&gt;|user_message| r_attach
+  t_events --&gt;|text_delta| t_text
+  t_events --&gt;|thinking_delta| t_think
+  t_events --&gt;|thinking_done| t_think_done
+  t_events --&gt;|redacted_thinking| t_redacted
+  t_events --&gt;|tool_call_done| t_toolcall
+  t_events --&gt;|error| t_error
+  t_events --&gt;|turn_done| t_done
 </pre></section>
 <section id="area-tool_dispatch"><h2>Tool dispatch</h2>
 <p><a href="#overview">back to overview</a></p>
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runCalls&lt;/small&gt;&quot;]
   d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.cancelSkipMsg&lt;/small&gt;&quot;]
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
@@ -788,7 +793,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result_err &quot;#screen-d_result_err&quot;
   class d_result_err hasScreen
-  d_after[&quot;All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  d_after[&quot;All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runCalls&lt;/small&gt;&quot;]
   r_resume__from[&quot;Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history -#gt;&quot;]
   click r_resume__from &quot;#area-agent_loop&quot;
   class r_resume__from ext
@@ -934,42 +939,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click b_park__from &quot;#area-tui_approval&quot;
   class b_park__from ext
   b_park__from --&gt;|parked| d_park
-  x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
-  click x_read__to &quot;#area-tools&quot;
-  class x_read__to ext
-  d_exec --&gt;|read| x_read__to
-  x_write__to[&quot;-#gt; Tools: write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read&quot;]
-  click x_write__to &quot;#area-tools&quot;
-  class x_write__to ext
-  d_exec --&gt;|write| x_write__to
-  x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
-  click x_edit__to &quot;#area-tools&quot;
-  class x_edit__to ext
-  d_exec --&gt;|edit| x_edit__to
-  x_shell__to[&quot;-#gt; Tools: shell: runs with a timeout #40;default and max from settings#41;&quot;]
-  click x_shell__to &quot;#area-tools&quot;
-  class x_shell__to ext
-  d_exec --&gt;|shell| x_shell__to
-  x_web_search__to[&quot;-#gt; Tools: web_search: SearXNG query&quot;]
-  click x_web_search__to &quot;#area-tools&quot;
-  class x_web_search__to ext
-  d_exec --&gt;|web_search| x_web_search__to
-  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&quot;]
-  click x_web_fetch__to &quot;#area-tools&quot;
-  class x_web_fetch__to ext
-  d_exec --&gt;|web_fetch| x_web_fetch__to
-  x_subagent__to[&quot;-#gt; Tools: subagent: task required; runs a child agent&quot;]
-  click x_subagent__to &quot;#area-tools&quot;
-  class x_subagent__to ext
-  d_exec --&gt;|subagent| x_subagent__to
-  x_skill__to[&quot;-#gt; Tools: skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result&quot;]
-  click x_skill__to &quot;#area-tools&quot;
-  class x_skill__to ext
-  d_exec --&gt;|skill| x_skill__to
-  x_question__to[&quot;-#gt; Tools: question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question&quot;]
-  click x_question__to &quot;#area-tools&quot;
-  class x_question__to ext
-  d_exec --&gt;|question| x_question__to
   s_parked__from[&quot;Subagents: Child parked at a call that waits for approval: ○ parked. The parent parks on its subagent call, with the child's ID. The same when the approval of the child's parked call cannot be saved -#gt;&quot;]
   click s_parked__from &quot;#area-subagents&quot;
   class s_parked__from ext
@@ -1017,6 +986,42 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ctl_sigterm__from &quot;#area-headless&quot;
   class ctl_sigterm__from ext
   ctl_sigterm__from --&gt;|prompt open| d_park
+  x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
+  click x_read__to &quot;#area-tools&quot;
+  class x_read__to ext
+  d_exec --&gt;|read| x_read__to
+  x_write__to[&quot;-#gt; Tools: write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read&quot;]
+  click x_write__to &quot;#area-tools&quot;
+  class x_write__to ext
+  d_exec --&gt;|write| x_write__to
+  x_edit__to[&quot;-#gt; Tools: edit: diff preview shown while waiting for approval&quot;]
+  click x_edit__to &quot;#area-tools&quot;
+  class x_edit__to ext
+  d_exec --&gt;|edit| x_edit__to
+  x_shell__to[&quot;-#gt; Tools: shell: runs with a timeout #40;default and max from settings#41;&quot;]
+  click x_shell__to &quot;#area-tools&quot;
+  class x_shell__to ext
+  d_exec --&gt;|shell| x_shell__to
+  x_web_search__to[&quot;-#gt; Tools: web_search: SearXNG query&quot;]
+  click x_web_search__to &quot;#area-tools&quot;
+  class x_web_search__to ext
+  d_exec --&gt;|web_search| x_web_search__to
+  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&quot;]
+  click x_web_fetch__to &quot;#area-tools&quot;
+  class x_web_fetch__to ext
+  d_exec --&gt;|web_fetch| x_web_fetch__to
+  x_subagent__to[&quot;-#gt; Tools: subagent: task required; runs a child agent&quot;]
+  click x_subagent__to &quot;#area-tools&quot;
+  class x_subagent__to ext
+  d_exec --&gt;|subagent| x_subagent__to
+  x_skill__to[&quot;-#gt; Tools: skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result&quot;]
+  click x_skill__to &quot;#area-tools&quot;
+  class x_skill__to ext
+  d_exec --&gt;|skill| x_skill__to
+  x_question__to[&quot;-#gt; Tools: question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question&quot;]
+  click x_question__to &quot;#area-tools&quot;
+  class x_question__to ext
+  d_exec --&gt;|question| x_question__to
 </pre></section>
 <section id="area-guard"><h2>Guard</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1055,7 +1060,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_denied[&quot;Deny: the run stops&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_steer[&quot;Deny with message: the tool result says that the user denied the call, then the message&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   g_denied_continue[&quot;Deny and continue: model told to try another way&lt;br/&gt;&lt;small&gt;internal/guard.DenyContinueMsg&lt;/small&gt;&quot;]
-  g_refuse[&quot;Refuse #40;headless or background policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.refusedDecision&lt;/small&gt;&quot;]
+  g_refuse[&quot;Refuse #40;headless or background policy#41;: refusal text is the tool result&lt;br/&gt;&lt;small&gt;internal/guard.deniedDecision&lt;/small&gt;&quot;]
   g_unknown[&quot;Unknown outcome: not allowed&lt;br/&gt;&lt;small&gt;internal/guard.#40;*Guard#41;.promptFrontend&lt;/small&gt;&quot;]
   ui_yolo__from[&quot;User input: /yolo: toggle yolo mode -#gt;&quot;]
   click ui_yolo__from &quot;#area-user_input&quot;
@@ -1379,10 +1384,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   g_sudo__from --&gt;|background| b_req
   a_show --&gt;|detached while open| b_req
   b_req --&gt;|password only| b_sudo
-  b_req --&gt;|park| b_park
-  b_req --&gt;|deny| b_deny
-  b_req --&gt;|auto| b_auto
-  b_req --&gt;|yolo| b_yolo
   g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse&quot;]
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
@@ -1400,6 +1401,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   class g_once__to ext
   b_yolo --&gt;|allow| g_once__to
   b_yolo --&gt;|config write, or sudo without a password| g_refuse__to
+  b_req --&gt;|park| b_park
+  b_req --&gt;|deny| b_deny
+  b_req --&gt;|auto| b_auto
+  b_req --&gt;|yolo| b_yolo
 </pre></section>
 <section id="area-tools"><h2>Tools</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1444,19 +1449,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click b_question__to &quot;#area-tui_approval&quot;
   class b_question__to ext
   x_question --&gt;|background| b_question__to
-  d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
-  click d_exec__from &quot;#area-tool_dispatch&quot;
-  class d_exec__from ext
-  d_exec__from --&gt;|read| x_read
   x_read --&gt;|image file| x_read_image
-  d_exec__from --&gt;|write| x_write
-  d_exec__from --&gt;|edit| x_edit
-  d_exec__from --&gt;|shell| x_shell
-  d_exec__from --&gt;|web_search| x_web_search
-  d_exec__from --&gt;|web_fetch| x_web_fetch
-  d_exec__from --&gt;|subagent| x_subagent
-  d_exec__from --&gt;|skill| x_skill
-  d_exec__from --&gt;|question| x_question
   t_toolcall__from[&quot;Agent loop: Tool call complete: shown as pending; invalid JSON is marked -#gt;&quot;]
   click t_toolcall__from &quot;#area-agent_loop&quot;
   class t_toolcall__from ext
@@ -1488,6 +1481,18 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ctl_question__to &quot;#area-headless&quot;
   class ctl_question__to ext
   x_question --&gt;|control| ctl_question__to
+  d_exec__from[&quot;Tool dispatch: Emit tool_started #40;spinner: Running #lt;tool#gt;: #lt;arg#gt; · #lt;elapsed#gt;#41;, then execute the tool #40;sudo password passed in the context#41; -#gt;&quot;]
+  click d_exec__from &quot;#area-tool_dispatch&quot;
+  class d_exec__from ext
+  d_exec__from --&gt;|read| x_read
+  d_exec__from --&gt;|write| x_write
+  d_exec__from --&gt;|edit| x_edit
+  d_exec__from --&gt;|shell| x_shell
+  d_exec__from --&gt;|web_search| x_web_search
+  d_exec__from --&gt;|web_fetch| x_web_fetch
+  d_exec__from --&gt;|subagent| x_subagent
+  d_exec__from --&gt;|skill| x_skill
+  d_exec__from --&gt;|question| x_question
 </pre></section>
 <section id="area-subagents"><h2>Subagents</h2>
 <p><a href="#overview">back to overview</a></p>
@@ -1529,7 +1534,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_strip[&quot;Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
   click s_strip &quot;#screen-s_strip&quot;
   class s_strip hasScreen
-  s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.focusParent&lt;/small&gt;&quot;]
+  s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleTimelineKey&lt;/small&gt;&quot;]
   click s_back &quot;#screen-s_back&quot;
   class s_back hasScreen
   s_steer[&quot;Typing in the running child's view steers the child #40;one message waits, shown as Pending#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.ChildSteerCh&lt;/small&gt;&quot;]
@@ -1730,10 +1735,6 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   hl_policy --&gt; hl_approval
   hl_approval --&gt;|config write| hl_config
   hl_approval --&gt;|password only| hl_sudo
-  hl_approval --&gt;|deny| hl_deny
-  hl_approval --&gt;|yolo| hl_yolo
-  hl_approval --&gt;|auto| hl_auto
-  hl_approval --&gt;|ask| hl_ask
   g_sudo_result__to[&quot;-#gt; Guard: Password given: allow; else deny, deny with message, deny and continue, or refuse&quot;]
   click g_sudo_result__to &quot;#area-guard&quot;
   class g_sudo_result__to ext
@@ -1828,6 +1829,10 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ctl_sigterm --&gt;|parking: left alone; else cancel| ctl_run_end
   ctl_sigint --&gt;|cancel| ctl_run_end
   ctl_run_end --&gt;|parked, gone or signal| ctl_exit
+  hl_approval --&gt;|deny| hl_deny
+  hl_approval --&gt;|yolo| hl_yolo
+  hl_approval --&gt;|auto| hl_auto
+  hl_approval --&gt;|ask| hl_ask
 </pre></section>
 <section id="screen-st_repair"><h2>Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)</h2>
 <p>Startup · <code>internal/config.Backup</code> · <a href="#area-startup">back to Startup</a></p>
@@ -2846,7 +2851,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
-<p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
+<p>Subagents · <code>internal/tui.(*Model).handleTimelineKey</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
 <span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>

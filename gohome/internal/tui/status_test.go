@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -27,20 +28,24 @@ func TestBriefHintsGoAway(t *testing.T) {
 }
 
 func TestStatusAfterTheRunEnded(t *testing.T) {
-	m := sentRun(t)
-	pressKey(m, escKey)
-	sendEvent(m, "main", agent.EventRunDone)
-	if got := m.statusText(); got != "" {
-		t.Errorf("status = %q after the run ended, want none", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := sentRun(t)
+		pressKey(m, escKey)
+		sendEvent(m, "main", agent.EventRunDone)
+		if got := m.statusText(); got != "" {
+			t.Errorf("status = %q after the run ended, want none", got)
+		}
+	})
 }
 
 func TestResultStaysOverAHint(t *testing.T) {
-	m := sentRun(t)
-	submit(m, "steer")
-	m.handleClipboardCopy(clipboardCopyMsg{})
-	deliverSteer(m, "main", "steer")
-	if got := m.statusText(); got != "Copied to clipboard" {
-		t.Errorf("status = %q, want the result of the last action", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := sentRun(t)
+		submit(m, "steer")
+		m.handleClipboardCopy(clipboardCopyMsg{})
+		deliverSteer(m, "main", "steer")
+		if got := m.statusText(); got != "Copied to clipboard" {
+			t.Errorf("status = %q, want the result of the last action", got)
+		}
+	})
 }

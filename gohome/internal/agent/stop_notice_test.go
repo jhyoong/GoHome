@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -41,9 +40,7 @@ func TestTurn_StopReasonNotice(t *testing.T) {
 				}}}
 				fe := &fakeRecorder{}
 				a, sess, _ := newTestAgent(t, client, fe)
-				if _, err := a.Turn(context.Background(), sess); err != nil {
-					t.Fatalf("Turn: %v", err)
-				}
+				mustTurn(t, a, sess)
 				if got := fe.notices(); !slices.Equal(got, want) {
 					t.Errorf("notices = %q, want %q", got, want)
 				}

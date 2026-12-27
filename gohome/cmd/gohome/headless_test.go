@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -155,6 +155,19 @@ func TestRunHeadlessJSONLOneErrorEventPerFailedRun(t *testing.T) {
 	}
 }
 
+func TestRunHeadlessJSONLManyMessages(t *testing.T) {
+	a := headlessApp(t, t.TempDir(), &llmtest.Client{Events: []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "Hello!"}, turnEnd("end_turn"),
+	}})
+	stdin := strings.NewReader(`{"type":"user_message","content":"one"}` + "\n" +
+		`{"type":"user_message","content":"two"}` + "\n" + `{"type":"exit"}` + "\n")
+	var stdout, stderr bytes.Buffer
+	code := runHeadless(headlessRun{app: a, prompt: "-", verbose: true, policy: headless.PolicyYolo, stdin: stdin, stdout: &stdout, stderr: &stderr})
+	if n := strings.Count(stdout.String(), `"textDelta":"Hello!"`); code != exitOK || n != 2 {
+		t.Errorf("exit code %d, %d replies; want 0 and 2:\n%s", code, n, &stdout)
+	}
+}
+
 func TestRunHeadlessPromptNotices(t *testing.T) {
 	const notice = "gohome: Response cut off: the model reached its output token limit (max_tokens).\n"
 	for _, silent := range []bool{false, true} {
@@ -288,13 +301,7 @@ func TestImageFlagRepeats(t *testing.T) {
 
 func TestRunHeadlessSkillWarnings(t *testing.T) {
 	dir := t.TempDir()
-	skillDir := filepath.Join(dir, "skills", "broken")
-	if err := os.MkdirAll(skillDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte("---\nname: broken\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	skillDir := writeSkill(t, filepath.Join(dir, "skills"), "broken", "name: broken")
 	a := headlessApp(t, dir, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
 	}})
@@ -363,11 +370,6 @@ func TestHeadless_RefusesSession(t *testing.T) {
 }
 
 func TestHeadlessRefusalsExitCode(t *testing.T) {
-	if os.Getenv("GOHOME_TEST_RUN_MAIN") == "1" {
-		os.Args = []string{"gohome", "--prompt", "hi", "--session", "old1"}
-		main()
-		return
-	}
 	for _, c := range []struct {
 		name, want string
 		setup      func(t *testing.T, home, cwd string)
@@ -384,17 +386,10 @@ func TestHeadlessRefusalsExitCode(t *testing.T) {
 			writeGlobalSettings(t, userHome, testSettings)
 			c.setup(t, filepath.Join(userHome, ".gohome"), cwd)
 
-			cmd := exec.Command(os.Args[0], "-test.run=^TestHeadlessRefusalsExitCode$")
-			cmd.Dir = cwd
-			cmd.Env = []string{"GOHOME_TEST_RUN_MAIN=1", "HOME=" + userHome, "USERPROFILE=" + userHome}
-			var stderr bytes.Buffer
-			cmd.Stderr = &stderr
-			err := cmd.Run()
-			var ee *exec.ExitError
-			if !errors.As(err, &ee) || ee.ExitCode() != exitError {
-				t.Fatalf("err = %v, want exit code %d\n%s", err, exitError, stderr.String())
+			code, _, out := runToEnd(t, mainCommand(userHome, cwd, "--prompt", "hi", "--session", "old1"))
+			if code != exitError {
+				t.Fatalf("exit code = %d, want %d\n%s", code, exitError, out)
 			}
-			out := stderr.String()
 			if !strings.Contains(out, "gohome: ") || !strings.Contains(out, c.want) {
 				t.Errorf("stderr = %q, want it to contain %q", out, c.want)
 			}
@@ -431,36 +426,26 @@ func TestRunHeadlessCleansTerminalText(t *testing.T) {
 }
 
 func TestMainEscapesStartErrors(t *testing.T) {
-	if args := os.Getenv("GOHOME_TEST_MAIN_ARGS"); args != "" {
-		os.Args = append([]string{"gohome"}, strings.Split(args, "\n")...)
-		main()
-		return
-	}
 	const badKeyEnv = `{"defaultModel":"m","modelConfig":{"m":{"wire":"openai","baseURL":"http://127.0.0.1:1","modelName":"m","contextWindow":1000,"apiKeyEnv":"KEY\u001b[2J\u202e"}}}`
 	for _, c := range []struct {
-		name, args, want string
-		code             int
+		name string
+		args []string
+		want string
+		code int
 	}{
-		{"apiKeyEnv of the project", "--prompt\nhi", `not set: "KEY\x1b[2J\u202e" (named by apiKeyEnv)`, exitError},
-		{"unknown flag", "--bad\x1b[2J", `-bad\x1b[2J`, exitUsage},
-		{"folder", "--cwd\nno\x1b[2J", `no\x1b[2J`, exitUsage},
+		{"apiKeyEnv of the project", []string{"--prompt", "hi"}, `not set: "KEY\x1b[2J\u202e" (named by apiKeyEnv)`, exitError},
+		{"unknown flag", []string{"--bad\x1b[2J"}, `-bad\x1b[2J`, exitUsage},
+		{"folder", []string{"--cwd", "no\x1b[2J"}, `no\x1b[2J`, exitUsage},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			userHome, cwd := t.TempDir(), t.TempDir()
 			writeGlobalSettings(t, userHome, testSettings)
 			writeGlobalSettings(t, cwd, badKeyEnv)
 
-			cmd := exec.Command(os.Args[0], "-test.run=^TestMainEscapesStartErrors$")
-			cmd.Dir = cwd
-			cmd.Env = []string{"GOHOME_TEST_MAIN_ARGS=" + c.args, "HOME=" + userHome, "USERPROFILE=" + userHome}
-			var stderr bytes.Buffer
-			cmd.Stderr = &stderr
-			err := cmd.Run()
-			var ee *exec.ExitError
-			if !errors.As(err, &ee) || ee.ExitCode() != c.code {
-				t.Errorf("err = %v, want exit code %d", err, c.code)
+			code, _, out := runToEnd(t, mainCommand(userHome, cwd, c.args...))
+			if code != c.code {
+				t.Errorf("exit code = %d, want %d", code, c.code)
 			}
-			out := stderr.String()
 			if !strings.Contains(out, c.want) || strings.ContainsAny(out, "\x1b\u202e") {
 				t.Errorf("stderr = %q, want it to contain %q and no control characters", out, c.want)
 			}
@@ -489,5 +474,19 @@ func TestRunHeadless_ResumedDirOutsideProject(t *testing.T) {
 		if stderr.String() != notice {
 			t.Errorf("allow=%v: stderr = %q, want %q", allow, stderr.String(), notice)
 		}
+	}
+}
+
+func TestRunHeadlessNoClassifierEndsWithError(t *testing.T) {
+	a := headlessApp(t, t.TempDir(), &llmtest.Client{})
+	a.settings.AutoMode = &config.AutoModeConfig{Model: "missing"}
+	a.writer.Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "earlier"}}})
+
+	if code := runHeadless(headlessRun{app: a, prompt: "hi", policy: headless.PolicyAuto, stdout: io.Discard, stderr: io.Discard}); code != exitError {
+		t.Errorf("exit code = %d, want %d", code, exitError)
+	}
+
+	if file := readText(t, filepath.Join(a.home, "s.jsonl")); !strings.Contains(file, `"reason":"error"`) {
+		t.Errorf("no end reason error in:\n%s", file)
 	}
 }

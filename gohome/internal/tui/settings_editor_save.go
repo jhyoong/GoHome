@@ -71,31 +71,29 @@ func (e *SettingsEditor) save() tea.Cmd {
 	}
 	var err error
 	if e.skipped != nil && !e.dirty(tabProject) {
-		_, err = config.CheckGlobal(e.pending(tabGlobal))
+		_, err = config.CheckGlobal(e.objs[tabGlobal])
 	} else {
-		_, err = config.CheckObjects(e.pending(tabGlobal), e.pending(tabProject))
+		_, err = config.CheckObjects(e.objs[tabGlobal], e.objs[tabProject])
 	}
 	if err != nil {
 		e.saveErr = err.Error()
 		return nil
 	}
-	wrote := false
 	e.wrote = [2]bool{}
 	for tab := tabGlobal; tab <= tabProject; tab++ {
 		if !e.dirty(tab) {
 			continue
 		}
-		written, err := config.WriteObject(e.paths[tab], e.pending(tab))
+		written, err := config.WriteObject(e.paths[tab], e.objs[tab])
 		if err != nil {
 			e.saveErr = err.Error()
-			if wrote {
+			if e.wrote[tabGlobal] {
 				return e.saved()
 			}
 			return nil
 		}
-		wrote = true
 		e.wrote[tab] = true
-		e.orig[tab] = config.CloneObject(e.pending(tab))
+		e.orig[tab] = config.CloneObject(e.objs[tab])
 		e.data[tab] = written
 		e.removed[tab] = nil
 	}
@@ -119,6 +117,10 @@ func (e *SettingsEditor) discard() {
 		}
 		e.removed[tab] = nil
 	}
+	if e.screen == screenModel {
+		e.closeModel()
+	}
+	e.cursor = max(min(e.cursor, len(e.rows())-1), 0)
 }
 
 func (e *SettingsEditor) close() {
@@ -127,14 +129,21 @@ func (e *SettingsEditor) close() {
 	}
 }
 
-const (
-	askExternal = "external"
-	askWizard   = "wizard"
-)
+type ask struct {
+	question, yes string
+	do            func() tea.Cmd
+}
+
+func (e *SettingsEditor) askDiscard(before, yes string, do func() tea.Cmd) {
+	e.ask = &ask{"Discard unsaved changes and " + before, "discard and " + yes, func() tea.Cmd {
+		e.discard()
+		return do()
+	}}
+}
 
 func (e *SettingsEditor) external() tea.Cmd {
-	if e.dirty(tabGlobal) || e.dirty(tabProject) {
-		e.askDiscard = askExternal
+	if e.anyDirty() {
+		e.askDiscard("open $EDITOR", "open", e.external)
 		return nil
 	}
 	if e.opts.OnExternal == nil {
@@ -143,29 +152,23 @@ func (e *SettingsEditor) external() tea.Cmd {
 	return e.opts.OnExternal(e.paths[e.tab])
 }
 
-func (e *SettingsEditor) wizard() {
-	if e.dirty(tabGlobal) || e.dirty(tabProject) {
-		e.askDiscard = askWizard
-		return
-	}
-	if e.opts.OnWizard != nil {
+func (e *SettingsEditor) wizard() tea.Cmd {
+	if e.anyDirty() {
+		e.askDiscard("run the setup wizard", "run wizard", e.wizard)
+	} else if e.opts.OnWizard != nil {
 		e.opts.OnWizard()
 	}
+	return nil
 }
 
-func (e *SettingsEditor) handleAskDiscard(msg tea.KeyPressMsg) tea.Cmd {
-	ask := e.askDiscard
+func (e *SettingsEditor) handleAsk(msg tea.KeyPressMsg) tea.Cmd {
+	do := e.ask.do
 	switch msg.String() {
 	case "y":
-		e.askDiscard = ""
-		e.discard()
-		if ask == askWizard {
-			e.wizard()
-			return nil
-		}
-		return e.external()
+		e.ask = nil
+		return do()
 	case "n", "esc":
-		e.askDiscard = ""
+		e.ask = nil
 	}
 	return nil
 }
@@ -178,7 +181,7 @@ func (e *SettingsEditor) changes(tab int) []change {
 		}
 		c := change{label: strings.Join(path, "."), restart: f.Restart, group: group}
 		c.old = formatOrUnset(f, e.orig[tab], path)
-		c.new = formatOrUnset(f, e.pending(tab), path)
+		c.new = formatOrUnset(f, e.objs[tab], path)
 		if c.new == "(unset)" && len(path) > 2 && slices.Contains(e.removed[tab], c.label) && e.hasModel(tab, path[1]) {
 			c.new = "(removed)"
 		}
@@ -187,10 +190,10 @@ func (e *SettingsEditor) changes(tab int) []change {
 	for _, f := range e.fields {
 		add(f, f.Path, f.Label)
 	}
-	for _, name := range changedModels(e.orig[tab], e.pending(tab)) {
+	for _, name := range changedModels(e.orig[tab], e.objs[tab]) {
 		entry := []string{"modelConfig", name}
 		_, before := config.Lookup(e.orig[tab], entry)
-		_, after := config.Lookup(e.pending(tab), entry)
+		_, after := config.Lookup(e.objs[tab], entry)
 		group := strings.Join(entry, ".")
 		if before != after {
 			c := change{label: group, old: "(unset)", new: "added", group: group}
@@ -207,24 +210,16 @@ func (e *SettingsEditor) changes(tab int) []change {
 }
 
 func (e *SettingsEditor) hasModel(tab int, name string) bool {
-	_, ok := config.Lookup(e.pending(tab), []string{"modelConfig", name})
+	_, ok := config.Lookup(e.objs[tab], []string{"modelConfig", name})
 	return ok
 }
 
 func changedModels(a, b map[string]json.RawMessage) []string {
-	var names []string
-	for _, obj := range []map[string]json.RawMessage{a, b} {
-		v, _ := config.Lookup(obj, []string{"modelConfig"})
-		var m map[string]json.RawMessage
-		_ = json.Unmarshal(v, &m)
-		for name := range m {
-			x, _ := config.Lookup(a, []string{"modelConfig", name})
-			y, _ := config.Lookup(b, []string{"modelConfig", name})
-			if !jsonEqual(x, y) && !slices.Contains(names, name) {
-				names = append(names, name)
-			}
-		}
-	}
+	names := slices.DeleteFunc(modelNamesIn(a, b), func(name string) bool {
+		x, _ := config.Lookup(a, []string{"modelConfig", name})
+		y, _ := config.Lookup(b, []string{"modelConfig", name})
+		return jsonEqual(x, y)
+	})
 	sort.Strings(names)
 	return names
 }

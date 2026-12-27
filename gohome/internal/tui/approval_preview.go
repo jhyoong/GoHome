@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-
-	"github.com/rivo/uniseg"
 )
 
 const (
@@ -155,22 +153,14 @@ func wrapRow(l string, width int) []string {
 		indent = ""
 	}
 	var out []string
-	var line strings.Builder
-	col, state := 0, -1
-	for l != "" {
-		var cluster string
-		var w int
-		cluster, l, w, state = uniseg.FirstGraphemeClusterInString(l, state)
-		if col > len(indent) && col+w > width {
-			out = append(out, line.String())
-			line.Reset()
-			line.WriteString(indent)
-			col = len(indent)
+	for head := ""; l != ""; head = indent {
+		part, rest := takeWidth(l, width-len(head))
+		if part == "" {
+			part, rest = takeGrapheme(l)
 		}
-		line.WriteString(cluster)
-		col += w
+		out, l = append(out, head+part), rest
 	}
-	return append(out, line.String())
+	return out
 }
 
 func drawRows(rows []previewRow, width int) []string {

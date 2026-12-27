@@ -2,7 +2,6 @@ package guard
 
 import (
 	"bytes"
-	"context"
 	"log/slog"
 	"strings"
 	"testing"
@@ -35,9 +34,7 @@ func TestCheck_LogsDecisions(t *testing.T) {
 			buf := captureDebugLog(t)
 			fe := &fakeFrontend{response: tc.resp}
 			g := NewGuard(whitelistWith(t, nil, tc.wl), fe, dl)
-			if _, err := g.Check(context.Background(), "sess1", "shell", shellInput(tc.cmd)); err != nil {
-				t.Fatalf("Check: %v", err)
-			}
+			check(t, g, "shell", shellInput(tc.cmd))
 			out := buf.String()
 			if !strings.Contains(out, `"msg":"guard decision"`) || !strings.Contains(out, `"reason":"`+tc.reason+`"`) {
 				t.Errorf("log missing decision with reason %q:\n%s", tc.reason, out)
@@ -53,10 +50,8 @@ func TestCheck_LogOmitsSudoPassword(t *testing.T) {
 	withGOOS(t, "linux")
 	buf := captureDebugLog(t)
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce, SudoPassword: "secret123"}}
-	g := newTestGuard(emptyWhitelist(t), fe)
-	if _, err := g.Check(context.Background(), "sess1", "shell", shellInput("sudo apt install vim")); err != nil {
-		t.Fatalf("Check: %v", err)
-	}
+	g := newTestGuard(shellRules(), fe)
+	check(t, g, "shell", shellInput("sudo apt install vim"))
 	if !strings.Contains(buf.String(), "guard decision") {
 		t.Fatalf("no decision logged:\n%s", buf.String())
 	}

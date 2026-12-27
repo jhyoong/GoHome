@@ -66,6 +66,8 @@ jobs:
         with:
           go-version-file: go.mod
       - name: build linux/amd64, darwin/arm64 and darwin/amd64
+        env:
+          CGO_ENABLED: 0
         run: |
           for target in linux/amd64 darwin/arm64 darwin/amd64; do
             GOOS=${target%/*} GOARCH=${target#*/} go build -ldflags "$LDFLAGS" \

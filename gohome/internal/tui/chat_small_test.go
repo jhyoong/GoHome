@@ -53,12 +53,12 @@ func TestFileSearchCountsTheRowsOutOfView(t *testing.T) {
 		t.Errorf("at the top: %q", got)
 	}
 	for range maxVisibleFiles {
-		p.MoveDown()
+		p.move(1)
 	}
 	if got := note(); got != "  ... 1 more" {
 		t.Errorf("one row down: %q", got)
 	}
-	p.MoveDown()
+	p.move(1)
 	if got := note(); got != "  ... 2 above" {
 		t.Errorf("at the end: %q", got)
 	}

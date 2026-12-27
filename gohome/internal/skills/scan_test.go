@@ -19,6 +19,16 @@ func writeSkill(t *testing.T, root, folder, content string) string {
 	return dir
 }
 
+func linkSkill(t *testing.T, target, root, name string) {
+	t.Helper()
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+		t.Skip("symlinks not supported:", err)
+	}
+}
+
 func skillFile(front ...string) string {
 	return "---\n" + strings.Join(front, "\n") + "\n---\n\nBody text.\n"
 }
@@ -61,43 +71,45 @@ func TestScan_ValidSkill(t *testing.T) {
 	}
 }
 
-func TestScan_NameFallsBackToFolder(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "release-notes", skillFile("description: Writes notes."))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 1 || s.Skills[0].Name != "release-notes" {
-		t.Fatalf("got %+v", s.Skills)
-	}
-}
-
-func TestScan_NameDiffersFromFolder(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "notes", skillFile("name: release-notes", "description: Writes notes."))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 1 || s.Skills[0].Name != "release-notes" {
-		t.Fatalf("got %+v", s.Skills)
-	}
-	if len(s.Warnings) != 1 || !hasWarning(s, "differs from the folder name") {
-		t.Errorf("warnings %q", s.Warnings)
-	}
-}
-
-func TestScan_BadName(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile("name: Release_Notes", "description: d"))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || !hasWarning(s, "name") {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_LongName(t *testing.T) {
-	proj := t.TempDir()
+func TestScan_OneFile(t *testing.T) {
 	long := strings.Repeat("a", MaxNameChars+1)
-	writeSkill(t, proj, long, skillFile("description: d"))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || !hasWarning(s, "name") {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
+	for _, c := range []struct {
+		name, folder, content string
+		skill, desc           string
+		warning               string
+	}{
+		{"name falls back to the folder", "release-notes", skillFile("description: Writes notes."), "release-notes", "Writes notes.", ""},
+		{"name differs from the folder", "notes", skillFile("name: release-notes", "description: d"), "release-notes", "d", "differs from the folder name"},
+		{"bad name", "x", skillFile("name: Release_Notes", "description: d"), "", "", "breaks the naming rule"},
+		{"long name", long, skillFile("description: d"), "", "", "breaks the naming rule"},
+		{"no description", "x", skillFile("name: x"), "", "", "no description"},
+		{"bad YAML", "x", skillFile("name: x", "description: [unclosed"), "", "", "frontmatter does not parse"},
+		{"no frontmatter", "x", "# Title\n\nname: x\ndescription: d\n", "", "", "no frontmatter"},
+		{"frontmatter not closed", "x", "---\nname: x\ndescription: d\n", "", "", "no frontmatter"},
+		{"too large", "x", skillFile("description: d") + strings.Repeat("y", MaxBodyBytes), "", "", "too large"},
+		{"hidden folder", ".hidden", skillFile("name: hidden", "description: d"), "", "", ""},
+		{"CRLF", "x", "---\r\nname: x\r\ndescription: d\r\n---\r\nBody\r\n", "x", "d", ""},
+		{"block scalar", "x", skillFile("name: x", "description: >", "  Line one", "  line two"), "x", "Line one line two", ""},
+		{"extra fields", "x", skillFile("name: x", "description: d", "license: MIT", "allowed-tools: Bash Read",
+			"when_to_use: \"when: a colon\"", "metadata:", "  openclaw:", "    requires: [git]"), "x", "d", ""},
+		{"control and bidi characters", "x", skillFile("name: x", "description: \"a\\abc\\u202ed\""), "x", "abcd", ""},
+		{"long description", "x", skillFile("name: x", "description: "+strings.Repeat("é", 2000)), "x", strings.Repeat("é", MaxDescriptionChars), ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			proj := t.TempDir()
+			writeSkill(t, proj, c.folder, c.content)
+			s := Scan(proj, "", nil)
+			if c.skill == "" {
+				if len(s.Skills) != 0 {
+					t.Errorf("skills %+v, want none", s.Skills)
+				}
+			} else if len(s.Skills) != 1 || s.Skills[0].Name != c.skill || s.Skills[0].Description != c.desc {
+				t.Errorf("skills %+v, want %s: %s", s.Skills, c.skill, c.desc)
+			}
+			if c.warning == "" && len(s.Warnings) != 0 || c.warning != "" && (len(s.Warnings) != 1 || !hasWarning(s, c.warning)) {
+				t.Errorf("warnings %q, want %q", s.Warnings, c.warning)
+			}
+		})
 	}
 }
 
@@ -113,86 +125,6 @@ func TestValidName(t *testing.T) {
 		if ValidName(n) {
 			t.Errorf("ValidName(%q) = true", n)
 		}
-	}
-}
-
-func TestScan_MissingDescription(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile("name: x"))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || !hasWarning(s, "no description") {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_BadYAML(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile("name: x", "description: [unclosed"))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || !hasWarning(s, "frontmatter") {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_NoFrontmatter(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", "# Title\n\nname: x\ndescription: d\n")
-	writeSkill(t, proj, "y", "---\nname: y\ndescription: d\n")
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || len(s.Warnings) != 2 || !hasWarning(s, "frontmatter") {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_CRLF(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", "---\r\nname: x\r\ndescription: d\r\n---\r\nBody\r\n")
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 1 || s.Skills[0].Description != "d" {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_BlockScalarDescription(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile("name: x", "description: >", "  Line one", "  line two"))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 1 || s.Skills[0].Description != "Line one line two" {
-		t.Fatalf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_ExtraFieldsIgnored(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile(
-		"name: x",
-		"description: d",
-		"license: MIT",
-		"allowed-tools: Bash Read",
-		"when_to_use: \"when: a colon\"",
-		"metadata:",
-		"  openclaw:",
-		"    requires: [git]",
-	))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 1 || len(s.Warnings) != 0 {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_DescriptionCleaned(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile("name: x", "description: \"a\\abc\u202ed\""))
-	writeSkill(t, proj, "y", skillFile("name: y", "description: "+strings.Repeat("é", 2000)))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 2 {
-		t.Fatalf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-	if got := s.Skills[0].Description; got != "abcd" {
-		t.Errorf("x description %q, want %q", got, "abcd")
-	}
-	if got := []rune(s.Skills[1].Description); len(got) != MaxDescriptionChars {
-		t.Errorf("y description has %d runes, want %d", len(got), MaxDescriptionChars)
 	}
 }
 
@@ -215,12 +147,7 @@ func TestScan_ProjectBeatsUserSymlink(t *testing.T) {
 	writeSkill(t, proj, "x", skillFile("name: x", "description: project"))
 	real := writeSkill(t, filepath.Join(root, "real"), "x", skillFile("name: x", "description: user"))
 	user := filepath.Join(root, "user")
-	if err := os.MkdirAll(user, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(real, filepath.Join(user, "x")); err != nil {
-		t.Skip("symlinks not supported:", err)
-	}
+	linkSkill(t, real, user, "x")
 	s := Scan(proj, user, nil)
 	want := "skill " + filepath.Join(user, "x", "SKILL.md") + ": a project skill has the same name, skipped"
 	if len(s.Warnings) != 1 || s.Warnings[0] != want {
@@ -232,12 +159,7 @@ func TestScan_Symlink(t *testing.T) {
 	root := t.TempDir()
 	real := writeSkill(t, filepath.Join(root, "real"), "x", skillFile("description: d"))
 	user := filepath.Join(root, "user")
-	if err := os.MkdirAll(user, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(real, filepath.Join(user, "x")); err != nil {
-		t.Skip("symlinks not supported:", err)
-	}
+	linkSkill(t, real, user, "x")
 	s := Scan("", user, nil)
 	if len(s.Skills) != 1 || s.Skills[0].Dir != resolved(t, real) || s.Skills[0].Source != SourceUser {
 		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
@@ -248,25 +170,10 @@ func TestScan_SameTargetTwice(t *testing.T) {
 	root := t.TempDir()
 	real := writeSkill(t, filepath.Join(root, "real"), "x", skillFile("description: d"))
 	user := filepath.Join(root, "user")
-	if err := os.MkdirAll(user, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"a", "b"} {
-		if err := os.Symlink(real, filepath.Join(user, name)); err != nil {
-			t.Skip("symlinks not supported:", err)
-		}
-	}
+	linkSkill(t, real, user, "a")
+	linkSkill(t, real, user, "b")
 	s := Scan("", user, nil)
 	if len(s.Skills) != 1 || len(s.Warnings) != 0 {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
-func TestScan_HiddenFolderSkipped(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, ".hidden", skillFile("name: hidden", "description: d"))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || len(s.Warnings) != 0 {
 		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
 	}
 }
@@ -393,21 +300,10 @@ func TestScan_NoControlCharsInText(t *testing.T) {
 	}
 }
 
-func TestScan_TooLargeSkipped(t *testing.T) {
-	proj := t.TempDir()
-	writeSkill(t, proj, "x", skillFile("description: d")+strings.Repeat("y", MaxBodyBytes))
-	s := Scan(proj, "", nil)
-	if len(s.Skills) != 0 || !hasWarning(s, "too large") {
-		t.Errorf("skills %+v warnings %q", s.Skills, s.Warnings)
-	}
-}
-
 func TestScan_RealFolderBeforeAlias(t *testing.T) {
 	proj := t.TempDir()
 	dir := writeSkill(t, proj, "notes", skillFile("description: d"))
-	if err := os.Symlink(dir, filepath.Join(proj, "alias")); err != nil {
-		t.Skipf("no symlinks: %v", err)
-	}
+	linkSkill(t, dir, proj, "alias")
 	s := Scan(proj, "", nil)
 	if len(s.Skills) != 1 || s.Skills[0].Name != "notes" || len(s.Warnings) != 0 {
 		t.Errorf("skills %+v warnings %q, want only notes", s.Skills, s.Warnings)

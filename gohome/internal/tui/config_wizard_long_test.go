@@ -13,7 +13,7 @@ func wizardWithAppend(t *testing.T, m *Model, text string) *ConfigWizard {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := currentObj(t, currentFull)
+	current := testObject(t, currentFull)
 	current["systemPrompt"] = sp
 	m.ShowStartupWizard(WizardOptions{Path: "/x/settings.json", Current: current}, func(string, []string) {}, nil)
 	w := m.activeModal.(*ConfigWizard)

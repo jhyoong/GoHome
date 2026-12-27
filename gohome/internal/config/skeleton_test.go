@@ -62,6 +62,7 @@ func TestResolveEditor(t *testing.T) {
 	cases := []struct{ name, editor, visual, want string }{
 		{"EDITOR", "nano", "", "nano"},
 		{"VISUAL takes precedence", "nano", "code", "code"},
+		{"blank VISUAL is not set", "nano", "  ", "nano"},
 		{"fallback", "", "", fallback},
 	}
 	for _, c := range cases {
@@ -72,14 +73,6 @@ func TestResolveEditor(t *testing.T) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})
-	}
-}
-
-func TestResolveEditor_BlankIsNotSet(t *testing.T) {
-	t.Setenv("VISUAL", "  ")
-	t.Setenv("EDITOR", "nano")
-	if got := ResolveEditor(); got != "nano" {
-		t.Errorf("ResolveEditor = %q, want nano", got)
 	}
 }
 

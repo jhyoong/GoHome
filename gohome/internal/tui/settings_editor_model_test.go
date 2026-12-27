@@ -35,8 +35,6 @@ func fieldLabels(e *SettingsEditor) []string {
 	return labels
 }
 
-func seRune(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
-
 const modelA = `{"defaultModel": "a", "modelConfig": {"a": {"wire": "openai", "baseURL": "http://h", "modelName": "m", "contextWindow": 200000}}}`
 
 func TestModelScreenWireFields(t *testing.T) {
@@ -131,7 +129,7 @@ func TestRenameUpdatesRefs(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, `{"defaultModel": "a", "autoMode": {"model": "a"},
 		"modelConfig": {"a": {"wire": "openai", "modelName": "m"}}}`, `{}`)
 	openModel(t, e, "a")
-	e.HandleInput(seRune('n'))
+	e.HandleInput(runeKey('n'))
 	backspaces(e, 1)
 	seType(e, "b")
 	e.HandleInput(seKey(tea.KeyEnter))
@@ -152,25 +150,15 @@ func TestRenameUpdatesRefs(t *testing.T) {
 	}
 }
 
-func TestRenameNotOfferedForUntouched(t *testing.T) {
-	e, _ := newTestSettingsEditor(t, modelA, `{}`)
-	e.HandleInput(seKey(tea.KeyTab))
-	openModel(t, e, "a")
-	e.HandleInput(seRune('n'))
-	if e.naming != nil {
-		t.Error("rename started for a model this file does not set")
-	}
-}
-
 func TestDeleteProjectOverride(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, modelA, `{"modelConfig":{"a":{"maxTokens":1}}}`)
 	e.HandleInput(seKey(tea.KeyTab))
 	openModel(t, e, "a")
-	e.HandleInput(seRune('x'))
+	e.HandleInput(runeKey('x'))
 	if out := strings.Join(editorLines(e, 100), "\n"); !strings.Contains(out, "Delete a from this file? y/n") {
 		t.Errorf("no confirmation:\n%s", out)
 	}
-	e.HandleInput(seRune('y'))
+	e.HandleInput(runeKey('y'))
 	if _, ok := config.Lookup(e.objs[tabProject], []string{"modelConfig", "a"}); ok {
 		t.Error("project modelConfig.a still there")
 	}
@@ -185,27 +173,31 @@ func TestDeleteProjectOverride(t *testing.T) {
 func TestDeleteGlobalCancel(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, modelA, `{}`)
 	openModel(t, e, "a")
-	e.HandleInput(seRune('x'))
-	e.HandleInput(seRune('n'))
+	e.HandleInput(runeKey('x'))
+	e.HandleInput(runeKey('n'))
 	if _, ok := config.Lookup(e.objs[tabGlobal], []string{"modelConfig", "a"}); !ok {
 		t.Error("n deleted the entry")
 	}
-	e.HandleInput(seRune('x'))
-	e.HandleInput(seRune('y'))
+	e.HandleInput(runeKey('x'))
+	e.HandleInput(runeKey('y'))
 	if _, ok := config.Lookup(e.objs[tabGlobal], []string{"modelConfig", "a"}); ok {
 		t.Error("y kept the entry")
 	}
 }
 
-func TestDeleteNotOfferedForUntouched(t *testing.T) {
+func TestDeleteAndRenameNotOfferedForUntouched(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, modelA, `{}`)
 	e.HandleInput(seKey(tea.KeyTab))
 	openModel(t, e, "a")
 	if foot := strings.Join(footerLines(editorLines(e, 100)), "\n"); strings.Contains(foot, "x delete config") || strings.Contains(foot, "n rename") {
 		t.Errorf("footer = %q", foot)
 	}
-	e.HandleInput(seRune('x'))
-	if e.confirm {
+	e.HandleInput(runeKey('n'))
+	if e.naming != nil {
+		t.Error("n started a rename")
+	}
+	e.HandleInput(runeKey('x'))
+	if e.ask != nil {
 		t.Error("x asked to delete")
 	}
 	if out := strings.Join(editorLines(e, 100), "\n"); strings.Contains(out, "Delete a") {

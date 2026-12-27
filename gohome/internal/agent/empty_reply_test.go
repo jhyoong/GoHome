@@ -3,7 +3,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func emptyTurn(stopReason string) []common.StreamEvent {
@@ -32,21 +30,17 @@ func TestRun_EmptyReplyIsRecorded(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{emptyTurn(tc.stopReason), finalTurn("answer")}}
 			fe := &fakeRecorder{}
-			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 			a.State.Writer().Emit(sess.StartEvent())
 
 			a.AddUserMessage(sess, UserInput{Text: "one"})
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			if got := fe.notices(); !slices.Equal(got, []string{tc.notice}) {
 				t.Errorf("notices = %q, want only %q", got, tc.notice)
 			}
 
 			a.AddUserMessage(sess, UserInput{Text: "two"})
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("second Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			var sent []string
 			for _, msg := range client.Last().Messages {
 				sent = append(sent, string(msg.Role)+" "+lastTextOf(msg))
@@ -55,11 +49,7 @@ func TestRun_EmptyReplyIsRecorded(t *testing.T) {
 				t.Errorf("second request = %q, want %q", sent, want)
 			}
 
-			sessionFile(t, a, sess)
-			loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
+			loaded := reload(t, a, sess)
 			if !reflect.DeepEqual(loaded.History, sess.History) {
 				t.Errorf("loaded history = %+v, want %+v", loaded.History, sess.History)
 			}
@@ -71,12 +61,10 @@ func TestRun_EmptyReplyThenSteer(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{emptyTurn("end_turn"), finalTurn("answer")}}
 	fe := &fakeRecorder{steerCh: make(chan string, 1)}
 	fe.steerCh <- "steer text"
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.AddUserMessage(sess, UserInput{Text: "one"})
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	var texts []string
 	for _, msg := range sess.History {
 		texts = append(texts, lastTextOf(msg))
@@ -113,12 +101,10 @@ func TestRun_TextlessReplyShowsNotice(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.events}}
 			fe := &fakeRecorder{}
-			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 			a.AddUserMessage(sess, UserInput{Text: "one"})
 
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			if got := fe.notices(); !slices.Equal(got, []string{emptyReplyNotice}) {
 				t.Errorf("notices = %q, want only %q", got, emptyReplyNotice)
 			}
@@ -153,13 +139,9 @@ func TestSpawn_TextlessLastReplyIsNotAnOlderText(t *testing.T) {
 func TestRun_ToolCallWithoutTextShowsNoNotice(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "fake:t1"), toolTurn("\n\n", "fake:t2"), finalTurn("ok")}}
 	fe := &fakeRecorder{}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "fake", content: "ran"})
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), &fakeTool{name: "fake", content: "ran"})
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	if got := fe.notices(); len(got) != 0 {
 		t.Errorf("notices = %q, want none", got)
 	}
@@ -182,9 +164,7 @@ func TestSpawnResume_CompactThenFailQuotesNoOldReply(t *testing.T) {
 	a := spawnAgentWith(t, client, &fakeRecorder{}, compileYoloGuard(t))
 	resumeID := ""
 	for range 4 {
-		if _, _, err := a.Spawn(context.Background(), "task", "", resumeID); err != nil {
-			t.Fatalf("Spawn: %v", err)
-		}
+		mustSpawn(t, a, context.Background(), "task", "", resumeID)
 		resumeID = "parent-sub-1"
 	}
 

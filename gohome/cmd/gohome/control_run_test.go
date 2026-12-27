@@ -489,24 +489,6 @@ func TestControl_Compact(t *testing.T) {
 	p.quit()
 }
 
-func TestControl_Images(t *testing.T) {
-	t.Parallel()
-	w := newPTYWorld(t)
-	src := filepath.Join(t.TempDir(), "a.png")
-	imagetest.WritePNG(t, src, 10, 10)
-	p := w.control(t)
-	p.send(map[string]any{"type": "user_message", "content": "look", "images": []string{src}})
-	if ev := p.waitFor("kind", "user_images"); len(ev["images"].([]any)) != 1 {
-		t.Errorf("user_images = %v, want one image", ev)
-	}
-	if body := p.waitRequest(1); !strings.Contains(body, "data:image/") {
-		t.Errorf("request 1 has no image: %s", body)
-	}
-	p.answer(sseText("a picture"))
-	p.waitRunEnd("done")
-	p.quit()
-}
-
 func TestControl_ImageWithBlankText(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
@@ -514,6 +496,9 @@ func TestControl_ImageWithBlankText(t *testing.T) {
 	imagetest.WritePNG(t, src, 10, 10)
 	p := w.control(t)
 	p.send(map[string]any{"type": "user_message", "content": " \n", "images": []string{src}})
+	if ev := p.waitFor("kind", "user_images"); len(ev["images"].([]any)) != 1 {
+		t.Errorf("user_images = %v, want one image", ev)
+	}
 	body := p.waitRequest(1)
 	p.answer(sseText("a picture"))
 	p.waitRunEnd("done")
@@ -587,13 +572,7 @@ func TestControl_SkillsAndWarnings(t *testing.T) {
 	t.Parallel()
 	w := newPTYWorld(t)
 	for name, front := range map[string]string{"good": "description: does things", "broken": "name: broken"} {
-		dir := filepath.Join(w.cwd, ".agents", "skills", name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\n"+front+"\n---\ntext\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeSkill(t, filepath.Join(w.cwd, ".agents", "skills"), name, front)
 	}
 	if err := os.WriteFile(filepath.Join(w.home, "whitelist.json"), []byte(`{"tools":["no-such-tool"],"shell":["("]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -1080,17 +1059,12 @@ func TestControl_StartFailures(t *testing.T) {
 			if c.setup != nil {
 				c.setup(t, w)
 			}
-			cmd := w.command(append([]string{"--control"}, strings.Fields(c.args)...)...)
-			var stdout, stderr bytes.Buffer
-			cmd.Stdout, cmd.Stderr = &stdout, &stderr
-			timer := time.AfterFunc(ptyWait, func() { _ = cmd.Process.Kill() })
-			defer timer.Stop()
-			_ = cmd.Run()
-			if got := cmd.ProcessState.ExitCode(); got != c.code {
-				t.Errorf("exit code = %d, want %d", got, c.code)
+			code, stdout, stderr := w.run(t, append([]string{"--control"}, strings.Fields(c.args)...)...)
+			if code != c.code {
+				t.Errorf("exit code = %d, want %d", code, c.code)
 			}
-			if stdout.Len() != 0 || !strings.Contains(stderr.String(), c.want) {
-				t.Errorf("stdout = %q, stderr = %q; want only %q on stderr", &stdout, &stderr, c.want)
+			if stdout != "" || !strings.Contains(stderr, c.want) {
+				t.Errorf("stdout = %q, stderr = %q; want only %q on stderr", stdout, stderr, c.want)
 			}
 		})
 	}

@@ -1,70 +1,27 @@
 package openai
 
 import (
-	"context"
 	"encoding/hex"
 	"errors"
-	"iter"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 )
 
-func translate(data ...string) []common.StreamEvent {
+func dataFrames(data ...string) []common.SSEFrame {
 	frames := make([]common.SSEFrame, len(data))
 	for i, d := range data {
 		frames[i] = common.SSEFrame{Data: d}
 	}
-	return slices.Collect(translateEvents(slices.Values(frames)))
+	return frames
 }
 
-func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
-	t.Helper()
-	var done *common.StreamEvent
-	for _, e := range events {
-		switch e.Kind {
-		case common.EventError:
-			t.Fatalf("unexpected error event: %v", e.Err)
-		case common.EventTurnDone:
-			done = &e
-		}
-	}
-	if done == nil {
-		t.Fatal("no EventTurnDone received")
-	}
-	return *done
-}
-
-func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.SSEFrame] {
-	return func(yield func(common.SSEFrame) bool) {
-		for {
-			select {
-			case f := <-ch:
-				if !yield(f) {
-					return
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}
-}
-
-func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.StreamEvent {
-	t.Helper()
-	done := make(chan []common.StreamEvent, 1)
-	go func() { done <- slices.Collect(seq) }()
-	select {
-	case events := <-done:
-		return events
-	case <-time.After(2 * time.Second):
-		t.Fatal("events still open after the reply ended")
-		return nil
-	}
+func translate(data ...string) []common.StreamEvent {
+	return slices.Collect(translateEvents(slices.Values(dataFrames(data...))))
 }
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
@@ -87,7 +44,7 @@ func TestTranslateEvents_TextDeltas(t *testing.T) {
 	if want := []string{"Hello", ", world", "!"}; !slices.Equal(textDeltas, want) {
 		t.Errorf("text deltas = %q, want %q", textDeltas, want)
 	}
-	turnDone(t, events)
+	llmtest.TurnDone(t, events)
 }
 
 func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
@@ -100,12 +57,7 @@ func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
 		"[DONE]",
 	)
 
-	var toolDones []common.StreamEvent
-	for _, e := range events {
-		if e.Kind == common.EventToolCallDone {
-			toolDones = append(toolDones, e)
-		}
-	}
+	toolDones := llmtest.Only(events, common.EventToolCallDone)
 	if len(toolDones) != 1 {
 		t.Fatalf("expected 1 EventToolCallDone, got %d", len(toolDones))
 	}
@@ -113,7 +65,7 @@ func TestTranslateEvents_ToolCallsAccumulation(t *testing.T) {
 	if td.ToolCallID != "call_01" || td.ToolName != "read_file" || td.InputJSON != `{"path":"/tmp"}` {
 		t.Errorf("tool call = %+v, want call_01 read_file {\"path\":\"/tmp\"}", td)
 	}
-	if got := turnDone(t, events).StopReason; got != "tool_calls" {
+	if got := llmtest.TurnDone(t, events).StopReason; got != "tool_calls" {
 		t.Errorf("StopReason: got %q, want tool_calls", got)
 	}
 }
@@ -190,7 +142,7 @@ func TestTranslateEvents_Usage(t *testing.T) {
 				`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
 			}
 			data = append(append(data, tt.extra...), "[DONE]")
-			done := turnDone(t, translate(data...))
+			done := llmtest.TurnDone(t, translate(data...))
 			if done.StopReason != "stop" {
 				t.Errorf("StopReason: got %q, want stop", done.StopReason)
 			}
@@ -237,7 +189,7 @@ func TestTranslateEvents_ReasoningThenContent(t *testing.T) {
 	if want := []string{"Hello!"}; !slices.Equal(textDeltas, want) {
 		t.Errorf("text deltas = %q, want %q", textDeltas, want)
 	}
-	turnDone(t, events)
+	llmtest.TurnDone(t, events)
 }
 
 func TestTranslateEvents_ReasoningThenToolCalls(t *testing.T) {
@@ -291,7 +243,7 @@ func TestTranslateEvents_ReasoningOnlyNoContent(t *testing.T) {
 	if thinkingDoneCount != 1 {
 		t.Errorf("expected 1 EventThinkingDone, got %d", thinkingDoneCount)
 	}
-	if got := turnDone(t, events).StopReason; got != "length" {
+	if got := llmtest.TurnDone(t, events).StopReason; got != "length" {
 		t.Errorf("stop reason: got %q, want length", got)
 	}
 }
@@ -344,7 +296,7 @@ func TestTranslateEvents_EOFWithFinishReasonNoDone(t *testing.T) {
 		`{"choices":[{"index":0,"delta":{"content":"hi"},"finish_reason":null}]}`,
 		`{"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`,
 	)
-	if got := turnDone(t, events).StopReason; got != "stop" {
+	if got := llmtest.TurnDone(t, events).StopReason; got != "stop" {
 		t.Errorf("StopReason: got %q, want stop", got)
 	}
 }
@@ -371,41 +323,12 @@ func TestTranslateEvents_EndsAfterFinishAndUsage(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			framesCh := make(chan common.SSEFrame, len(tc.frames))
-			for _, d := range tc.frames {
-				framesCh <- common.SSEFrame{Data: d}
-			}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			events := collectOpen(t, translateEvents(chanFrames(ctx, framesCh)))
-			done := turnDone(t, events)
+			events := llmtest.CollectOpen(t, translateEvents, dataFrames(tc.frames...)...)
+			done := llmtest.TurnDone(t, events)
 			if done.StopReason != "stop" || done.Usage == nil || *done.Usage != tc.want {
 				t.Errorf("turn done = %+v (usage %+v), want stop with %+v", done, done.Usage, tc.want)
 			}
 		})
-	}
-}
-
-func TestTranslateEvents_ErrorChunk(t *testing.T) {
-	events := translate(
-		`{"error":{"message":"rate limited upstream","type":"server_error","code":429}}`,
-		"[DONE]",
-	)
-	if len(events) != 1 || events[0].Kind != common.EventError {
-		t.Fatalf("want single EventError, got %+v", events)
-	}
-	if events[0].Err == nil || events[0].Err.Error() != "openai: stream error (server_error/429): rate limited upstream" {
-		t.Fatalf("unexpected error: %v", events[0].Err)
-	}
-}
-
-func TestTranslateEvents_ErrorChunkNoTypeOrCode(t *testing.T) {
-	events := translate(
-		`{"error":{"message":"boom"}}`,
-		"[DONE]",
-	)
-	if len(events) != 1 || events[0].Err == nil || events[0].Err.Error() != "openai: stream error: boom" {
-		t.Fatalf("unexpected events: %+v", events)
 	}
 }
 
@@ -436,12 +359,7 @@ func TestTranslateEvents_NewIDAtUsedIndex(t *testing.T) {
 		"[DONE]",
 	)
 
-	var calls []common.StreamEvent
-	for _, e := range events {
-		if e.Kind == common.EventToolCallDone {
-			calls = append(calls, e)
-		}
-	}
+	calls := llmtest.Only(events, common.EventToolCallDone)
 	if len(calls) != 2 {
 		t.Fatalf("expected 2 tool calls, got %d", len(calls))
 	}
@@ -504,7 +422,7 @@ func TestTranslateEvents_DoneWithoutFinishReason(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			events := translate(append(tc.data, "[DONE]")...)
 			if tc.complete {
-				turnDone(t, events)
+				llmtest.TurnDone(t, events)
 				return
 			}
 			last := events[len(events)-1]
@@ -525,6 +443,8 @@ func TestTranslateEvents_ErrorShapes(t *testing.T) {
 		name, data, want string
 		retryable        bool
 	}{
+		{"type and code", `{"error":{"message":"rate limited upstream","type":"server_error","code":429}}`, "openai: stream error (server_error/429): rate limited upstream", true},
+		{"message only", `{"error":{"message":"boom"}}`, "openai: stream error: boom", false},
 		{"string", `{"error":"model requires more memory"}`, "openai: stream error: model requires more memory", false},
 		{"top level", `{"object":"error","message":"context too long"}`, "openai: stream error: context too long", false},
 		{"top level with type and code", `{"object":"error","message":"busy","type":"InternalServerError","code":503}`, "openai: stream error (InternalServerError/503): busy", false},

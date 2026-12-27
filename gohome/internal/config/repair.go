@@ -101,18 +101,14 @@ func MarshalNoEscape(v any) ([]byte, error) {
 }
 
 func LoadGlobalObject(global map[string]json.RawMessage, projectPath string) (Settings, error) {
-	data, err := json.Marshal(global)
-	if err != nil {
-		return Settings{}, err
-	}
-	if err := checkTypes("the new settings", data); err != nil {
+	if err := checkObjectTypes("the new settings", global); err != nil {
 		return Settings{}, err
 	}
 	project, err := readLayer(projectPath)
 	if err != nil {
 		return Settings{}, err
 	}
-	return merge(global, "the new settings", project, projectPath, true)
+	return merge(global, "the new settings", project, projectPath)
 }
 
 func Backup(path string, now time.Time) (string, error) {
@@ -148,12 +144,12 @@ func carryInto(cur, old map[string]json.RawMessage, path []string, root map[stri
 			continue
 		}
 		if have, exists := cur[k]; exists {
-			var hm, om map[string]json.RawMessage
-			if isObject(have) && isObject(old[k]) &&
-				json.Unmarshal(have, &hm) == nil && json.Unmarshal(old[k], &om) == nil {
+			hm, hok := asObject(have)
+			om, ook := asObject(old[k])
+			if hok && ook {
 				carryInto(hm, om, p, root, skip, ok, dropped)
 				cur[k] = mustMarshal(hm)
-				setPath(root, path, cur)
+				SetValue(root, path, mustMarshal(cur))
 			}
 			continue
 		}
@@ -162,18 +158,18 @@ func carryInto(cur, old map[string]json.RawMessage, path []string, root map[stri
 			continue
 		}
 		cur[k] = v
-		setPath(root, path, cur)
+		SetValue(root, path, mustMarshal(cur))
 		if ok(root) != nil {
 			delete(cur, k)
-			setPath(root, path, cur)
+			SetValue(root, path, mustMarshal(cur))
 			*dropped = append(*dropped, strings.Join(p, "."))
 		}
 	}
 }
 
 func prune(v json.RawMessage, path []string, skip func([]string) bool) (json.RawMessage, bool) {
-	var m map[string]json.RawMessage
-	if !isObject(v) || json.Unmarshal(v, &m) != nil {
+	m, ok := asObject(v)
+	if !ok {
 		return v, true
 	}
 	removed := false
@@ -191,23 +187,6 @@ func prune(v json.RawMessage, path []string, skip func([]string) bool) (json.Raw
 		return nil, false
 	}
 	return mustMarshal(m), true
-}
-
-func setPath(root map[string]json.RawMessage, path []string, obj map[string]json.RawMessage) {
-	if len(path) == 0 {
-		return
-	}
-	parents := []map[string]json.RawMessage{root}
-	for _, k := range path[:len(path)-1] {
-		var m map[string]json.RawMessage
-		_ = json.Unmarshal(parents[len(parents)-1][k], &m)
-		parents = append(parents, m)
-	}
-	child := mustMarshal(obj)
-	for i := len(path) - 1; i >= 0; i-- {
-		parents[i][path[i]] = child
-		child = mustMarshal(parents[i])
-	}
 }
 
 func CloneObject(m map[string]json.RawMessage) map[string]json.RawMessage {

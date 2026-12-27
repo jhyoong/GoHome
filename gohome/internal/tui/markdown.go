@@ -40,6 +40,10 @@ func RenderMarkdown(source string, width int) []string {
 	var lines []string
 	renderNode(doc, src, width, false, false, &lines)
 
+	return trimBlankEnd(lines)
+}
+
+func trimBlankEnd(lines []string) []string {
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
 		lines = lines[:len(lines)-1]
 	}
@@ -70,26 +74,10 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 		*out = append(*out, "")
 
 	case *ast.FencedCodeBlock:
-		lang := string(n.Language(src))
-		code := blockText(n, src)
-		var highlighted string
-		if fenceClosed(n, src) {
-			highlighted = highlightCode(code, lang)
-		} else {
-			highlighted = highlightUncached(code, lang)
-		}
-		*out = append(*out, HardWrapText(strings.TrimRight(highlighted, "\n"), width)...)
-		*out = append(*out, "")
+		renderCode(blockText(n, src), string(n.Language(src)), fenceClosed(n, src), width, out)
 
 	case *ast.CodeBlock:
-		code := blockText(n, src)
-		highlight := highlightCode
-		if atSourceEnd(n, src) {
-			highlight = highlightUncached
-		}
-		highlighted := highlight(code, "")
-		*out = append(*out, HardWrapText(strings.TrimRight(highlighted, "\n"), width)...)
-		*out = append(*out, "")
+		renderCode(blockText(n, src), "", !atSourceEnd(n, src), width, out)
 
 	case *ast.HTMLBlock:
 		html := blockText(n, src)
@@ -122,6 +110,15 @@ func renderNode(node ast.Node, src []byte, width int, bold, italic bool, out *[]
 	}
 }
 
+func renderCode(code, lang string, finished bool, width int, out *[]string) {
+	highlight := highlightUncached
+	if finished {
+		highlight = highlightCode
+	}
+	*out = append(*out, HardWrapText(strings.TrimRight(highlight(code, lang), "\n"), width)...)
+	*out = append(*out, "")
+}
+
 func renderChildren(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 		renderNode(child, src, width, bold, italic, out)
@@ -143,36 +140,23 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 		} else {
 			prefix = "- "
 		}
-		innerWidth := width - len(prefix)
-		if innerWidth < 10 {
-			innerWidth = 10
-		}
+		innerWidth := max(width-len(prefix), 10)
 
 		var itemLines []string
 		for sub := item.FirstChild(); sub != nil; sub = sub.NextSibling() {
-			switch sn := sub.(type) {
+			switch sub.(type) {
 			case *ast.Paragraph, *ast.TextBlock:
-				text := extractInline(sn, src, bold, italic)
-				wrapped := WrapText(text, innerWidth)
-				itemLines = append(itemLines, wrapped...)
-			case *ast.List:
-				var nested []string
-				renderList(sn, src, innerWidth, bold, italic, &nested)
-				itemLines = append(itemLines, nested...)
+				itemLines = append(itemLines, WrapText(extractInline(sub, src, bold, italic), innerWidth)...)
 			default:
-				var sub2Lines []string
-				renderNode(sub, src, innerWidth, bold, italic, &sub2Lines)
-				itemLines = append(itemLines, sub2Lines...)
+				renderNode(sub, src, innerWidth, bold, italic, &itemLines)
 			}
 		}
 
-		contIndent := strings.Repeat(" ", len(prefix))
 		for i, l := range itemLines {
-			if i == 0 {
-				*out = append(*out, prefix+l)
-			} else {
-				*out = append(*out, contIndent+l)
+			if i > 0 {
+				prefix = strings.Repeat(" ", len(prefix))
 			}
+			*out = append(*out, prefix+l)
 		}
 	}
 	*out = append(*out, "")
@@ -180,86 +164,62 @@ func renderList(list *ast.List, src []byte, width int, bold, italic bool, out *[
 
 func renderTable(node ast.Node, src []byte, width int, bold, italic bool, out *[]string) {
 	var rows [][]string
-	headerCount := 0
-
-	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
-		isHeader := child.Kind() == east.KindTableHeader
+	for row := node.FirstChild(); row != nil; row = row.NextSibling() {
 		var cells []string
-		for cell := child.FirstChild(); cell != nil; cell = cell.NextSibling() {
+		for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
 			cells = append(cells, extractInline(cell, src, bold, italic))
 		}
 		rows = append(rows, cells)
-		if isHeader {
-			headerCount++
-		}
 	}
 
-	if len(rows) == 0 {
-		return
-	}
-
-	numCols := 0
-	for _, row := range rows {
-		if len(row) > numCols {
-			numCols = len(row)
-		}
-	}
-	colWidths := make([]int, numCols)
+	colWidths := make([]int, len(rows[0]))
 	for _, row := range rows {
 		for c, cell := range row {
-			w := VisualWidth(cell)
-			if w > colWidths[c] {
-				colWidths[c] = w
-			}
+			colWidths[c] = max(colWidths[c], VisualWidth(cell))
 		}
 	}
-
 	fitColumns(colWidths, width)
 
-	var sepParts []string
-	for _, w := range colWidths {
-		sepParts = append(sepParts, strings.Repeat("─", w+2))
+	border := func(left, mid, right string) {
+		var parts []string
+		for _, w := range colWidths {
+			parts = append(parts, strings.Repeat("─", w+2))
+		}
+		*out = append(*out, ansiDim+left+strings.Join(parts, mid)+right+ansiReset)
 	}
-	sep := ansiDim + "├" + strings.Join(sepParts, "┼") + "┤" + ansiReset
-	topBorder := ansiDim + "┌" + strings.Join(sepParts, "┬") + "┐" + ansiReset
-	bottomBorder := ansiDim + "└" + strings.Join(sepParts, "┴") + "┘" + ansiReset
+	const sep = ansiDim + "│" + ansiReset
 
-	*out = append(*out, topBorder)
+	border("┌", "┬", "┐")
 	for i, row := range rows {
-		cellLines := make([][]string, numCols)
+		cells := make([][]string, len(row))
 		height := 1
-		for c := 0; c < numCols; c++ {
-			cell := ""
-			if c < len(row) {
-				cell = row[c]
-			}
+		for c, cell := range row {
+			cells[c] = []string{cell}
 			if VisualWidth(cell) > colWidths[c] {
-				cellLines[c] = WrapText(cell, colWidths[c])
-			} else {
-				cellLines[c] = []string{cell}
+				cells[c] = WrapText(cell, colWidths[c])
 			}
-			height = max(height, len(cellLines[c]))
+			height = max(height, len(cells[c]))
 		}
-		for li := 0; li < height; li++ {
-			var parts []string
-			for c := 0; c < numCols; c++ {
+		for l := range height {
+			line := sep
+			for c, w := range colWidths {
 				cell := ""
-				if li < len(cellLines[c]) {
-					cell = cellLines[c][li]
+				if l < len(cells[c]) {
+					cell = cells[c][l]
 				}
-				padded := cell + strings.Repeat(" ", max(colWidths[c]-VisualWidth(cell), 0))
-				if i < headerCount {
-					padded = ansiBold + padded + ansiReset
+				cell += strings.Repeat(" ", max(w-VisualWidth(cell), 0))
+				if i == 0 {
+					cell = ansiBold + cell + ansiReset
 				}
-				parts = append(parts, " "+padded+" ")
+				line += " " + cell + " " + sep
 			}
-			*out = append(*out, ansiDim+"│"+ansiReset+strings.Join(parts, ansiDim+"│"+ansiReset)+ansiDim+"│"+ansiReset)
+			*out = append(*out, line)
 		}
-		if i < headerCount {
-			*out = append(*out, sep)
+		if i == 0 {
+			border("├", "┼", "┤")
 		}
 	}
-	*out = append(*out, bottomBorder)
+	border("└", "┴", "┘")
 	*out = append(*out, "")
 }
 

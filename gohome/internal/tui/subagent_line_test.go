@@ -110,7 +110,7 @@ func TestSubagentTaskSanitized(t *testing.T) {
 	m := New(nil, "main")
 	m.sessions["main"].Timeline = []TimelineEntry{{Kind: KindTool, ToolName: "subagent", Status: "pending",
 		Text: `{"task":"fix\u001b[31m parser\nsecond line\tx"}`}}
-	info := m.subagentInfoFor("main", &m.sessions["main"].Timeline[0])
+	info := m.subagentInfoFor(&m.sessions["main"].Timeline[0])
 	if info.Task != "fix parser" {
 		t.Errorf("Task = %q, want %q", info.Task, "fix parser")
 	}
@@ -137,7 +137,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 	child.Timeline = append(child.Timeline, TimelineEntry{Kind: KindReturned})
 
 	e := &m.sessions["main"].Timeline[0]
-	info := m.subagentInfoFor("main", e)
+	info := m.subagentInfoFor(e)
 	if info.State != stateRunning || info.Tools != 4 {
 		t.Fatalf("state %q tools %d, want running 4", info.State, info.Tools)
 	}
@@ -162,7 +162,7 @@ func TestRunningTailTwoLines(t *testing.T) {
 	}
 
 	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
-	info = m.subagentInfoFor("main", e)
+	info = m.subagentInfoFor(e)
 	if info.State != stateDone || info.Tail != ([2]string{}) {
 		t.Errorf("after end: state %q tail %q, want done and no tail", info.State, info.Tail)
 	}
@@ -184,22 +184,22 @@ func TestSubagentElapsed(t *testing.T) {
 	m.sessions["c1"] = &SessionView{ID: "c1", Depth: 1, StartedAt: start, EndedAt: start.Add(65 * time.Second), EndReason: "done"}
 	m.sessions["main"].Timeline = []TimelineEntry{{Kind: KindTool, ToolName: "subagent", Status: "success", ChildSessionID: "c1", Text: `{"task":"a"}`}}
 	e := &m.sessions["main"].Timeline[0]
-	if got := m.subagentInfoFor("main", e).Elapsed; got != 65*time.Second {
+	if got := m.subagentInfoFor(e).Elapsed; got != 65*time.Second {
 		t.Errorf("finished Elapsed = %v, want 65s", got)
 	}
 	m.sessions["c1"].EndedAt = time.Time{}
-	if got := m.subagentInfoFor("main", e).Elapsed; got != 0 {
+	if got := m.subagentInfoFor(e).Elapsed; got != 0 {
 		t.Errorf("unknown end: Elapsed = %v, want 0", got)
 	}
 	m.sessions["c1"].ChildRunning = true
-	if got := m.subagentInfoFor("main", e).Elapsed; got != 90200*time.Millisecond {
+	if got := m.subagentInfoFor(e).Elapsed; got != 90200*time.Millisecond {
 		t.Errorf("running Elapsed = %v, want 1m30.2s", got)
 	}
 	m.sessions["c1"].Timeline = []TimelineEntry{
 		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 10}},
 		{Kind: KindStats, TurnStats: &TurnStatsData{TPS: 33}},
 	}
-	if got := m.subagentInfoFor("main", e).TPS; got != 33 {
+	if got := m.subagentInfoFor(e).TPS; got != 33 {
 		t.Errorf("TPS = %v, want 33", got)
 	}
 }
@@ -239,7 +239,7 @@ func TestResumedChildOldEntryDoesNotTick(t *testing.T) {
 	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
 	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "tu1", Content: "r"}})
 	tl := m.sessions["main"].Timeline
-	if got := m.subagentInfoFor("main", &tl[0]).Elapsed; got != 5*time.Second {
+	if got := m.subagentInfoFor(&tl[0]).Elapsed; got != 5*time.Second {
 		t.Fatalf("first run Elapsed = %v, want 5s", got)
 	}
 
@@ -247,11 +247,11 @@ func TestResumedChildOldEntryDoesNotTick(t *testing.T) {
 	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "tu2"})
 	clock = clock.Add(7 * time.Second)
 	tl = m.sessions["main"].Timeline
-	old := m.subagentInfoFor("main", &tl[0])
+	old := m.subagentInfoFor(&tl[0])
 	if old.State != stateDone || old.Elapsed != 0 {
 		t.Errorf("old entry: state %q Elapsed %v, want done and 0", old.State, old.Elapsed)
 	}
-	cur := m.subagentInfoFor("main", &tl[len(tl)-1])
+	cur := m.subagentInfoFor(&tl[len(tl)-1])
 	if cur.State != stateRunning || cur.Elapsed != 7*time.Second {
 		t.Errorf("new entry: state %q Elapsed %v, want running and 7s", cur.State, cur.Elapsed)
 	}

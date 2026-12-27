@@ -276,25 +276,6 @@ func TestResumeParked_InvalidInputStaysInvalid(t *testing.T) {
 	}
 }
 
-func TestResumeParked_DenyStopSkipsRest(t *testing.T) {
-	r := newParkRig(t)
-	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
-
-	p := r.start(&approver{deny: []string{"t1"}})
-	err := p.a.ResumeParked(context.Background(), p.sess)
-	var de *DeniedError
-	if !errors.As(err, &de) {
-		t.Fatalf("ResumeParked = %v, want a DeniedError", err)
-	}
-	checkHistory(t, p.sess.History)
-	if got := p.sess.History[2].Content[1].ResultText; got != denySkipMsg {
-		t.Errorf("t2 result = %q, want %q", got, denySkipMsg)
-	}
-	if n := len(p.client.Requests()); n != 0 {
-		t.Errorf("%d requests, want 0", n)
-	}
-}
-
 func TestResumeParked_ParksAgain(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
@@ -404,7 +385,7 @@ func TestResumeParked_SteerWaitsForFirstCall(t *testing.T) {
 	}
 }
 
-func TestResumeParked_DenyStopLeavesSteer(t *testing.T) {
+func TestResumeParked_DenyStopSkipsRestAndLeavesSteer(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
 
@@ -416,6 +397,10 @@ func TestResumeParked_DenyStopLeavesSteer(t *testing.T) {
 	}
 	if len(p.fe.steerCh) != 1 {
 		t.Error("the run read the steer, so it cannot go back to the user")
+	}
+	checkHistory(t, p.sess.History)
+	if got := toolResultText(p.sess.History, "t2"); got != denySkipMsg || len(p.client.Requests()) != 0 {
+		t.Errorf("t2 result = %q after %d requests, want %q and none", got, len(p.client.Requests()), denySkipMsg)
 	}
 	if ev, ok := p.fe.first(EventSteerDelivered); ok {
 		t.Errorf("steer delivered: %+v", ev)
@@ -578,22 +563,16 @@ func TestChildPanicEndsTheChild(t *testing.T) {
 		"new": func(r *parkRig) *parkProc {
 			p := r.start(&approver{}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"), textTurns("parent answer")[0])
 			p.fe.approvalFunc = broken
-			if err := p.a.Run(context.Background(), p.sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, p.a, p.sess)
 			return p
 		},
 		"resumed": func(r *parkRig) *parkProc {
 			p := r.start(&approver{}, toolTurn("", "subagent:s0"), textTurns("first")[0], textTurns("noted")[0])
-			if err := p.a.Run(context.Background(), p.sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, p.a, p.sess)
 			r.stop(p)
 			p = r.start(&approver{}, resumeTurn(), toolTurn("", "fake:c1"), textTurns("parent answer")[0])
 			p.fe.approvalFunc = broken
-			if err := p.a.Run(context.Background(), p.sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, p.a, p.sess)
 			return p
 		},
 		"parked": func(r *parkRig) *parkProc {
@@ -636,9 +615,7 @@ func TestResumeParked_ChildQuotesOnlyThisRun(t *testing.T) {
 	r := newParkRig(t)
 	turns := [][]common.StreamEvent{toolTurn("", "subagent:s1"), textTurns("old answer")[0], textTurns("noted")[0]}
 	p := r.start(&approver{}, turns...)
-	if err := p.a.Run(context.Background(), p.sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, p.a, p.sess)
 	r.stop(p)
 
 	second := toolTurn("", "subagent:s2")
@@ -679,13 +656,15 @@ func TestSpawn_ResumeIDOnParkedChild(t *testing.T) {
 	checkHistory(t, child.History)
 }
 
-func toolResultText(hist []common.Message, id string) string {
+func toolResult(hist []common.Message, id string) common.Block {
 	for _, msg := range hist {
 		for _, b := range msg.Content {
 			if b.Kind == common.BlockToolResult && b.ToolUseID == id {
-				return b.ResultText
+				return b
 			}
 		}
 	}
-	return ""
+	return common.Block{}
 }
+
+func toolResultText(hist []common.Message, id string) string { return toolResult(hist, id).ResultText }

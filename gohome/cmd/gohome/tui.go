@@ -49,6 +49,14 @@ type tuiRun struct {
 	repairSaved bool
 }
 
+func (a *app) setUpModel(m *tui.Model) {
+	m.SetSettings(a.settings)
+	m.SetTheme(a.settings.Theme)
+	m.SetGitBranch(gitBranch(a.cwd))
+	m.SetCWD(a.cwd)
+	m.SetHomeDir(a.userHome)
+}
+
 func runTUI(a *app, yolo, auto bool) int {
 	for a.viewerPath != "" {
 		takeOver, code := runViewer(a)
@@ -67,19 +75,17 @@ func runTUI(a *app, yolo, auto bool) int {
 	g.SetYolo(yolo)
 
 	m := tui.New(fe, a.sess.ID)
-	for _, w := range a.guardWarnings() {
-		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
-	}
-	for _, w := range tuiSkillWarnings(a.skills) {
-		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: w})
-	}
-	m.SetSkillNames(skillNames(a.skills))
+	notices := append(a.guardWarnings(), tuiSkillWarnings(a.skills)...)
 	if a.projectErr != nil {
-		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr)})
+		notices = append(notices, fmt.Sprintf("Project settings skipped for this run: %v. The file was not changed. Fix it and restart gohome.", a.projectErr))
 	}
 	if msg := logindNotice(); msg != "" {
-		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: msg})
+		notices = append(notices, msg)
 	}
+	for _, text := range notices {
+		m.ShowNotice(text)
+	}
+	m.SetSkillNames(skillNames(a.skills))
 	m.SetActiveModel(a.cfgName, a.mc.ModelName, a.mc.ContextWindow)
 	state := a.state
 	m.SetYolo(yolo)
@@ -93,11 +99,7 @@ func runTUI(a *app, yolo, auto bool) int {
 	m.SetAuto(auto)
 
 	settings := a.settings
-	m.SetSettings(settings)
-	m.SetTheme(settings.Theme)
-	m.SetGitBranch(gitBranch(a.cwd))
-	m.SetCWD(a.cwd)
-	m.SetHomeDir(a.userHome)
+	a.setUpModel(m)
 	clipDir := filepath.Join(a.home, clipboard.DirName)
 	m.SetClipboardDir(clipDir)
 	if err := clipboard.Clean(clipDir, 24*time.Hour, time.Now()); err != nil {

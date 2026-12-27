@@ -46,7 +46,8 @@ func checkSkillBlocks(t *testing.T, blocks []common.Block, text string) {
 }
 
 func TestAddUserMessage_ExpandsSkill(t *testing.T) {
-	a, sess, w := newTestAgent(t, &llmtest.Client{}, &fakeRecorder{})
+	fe := &fakeRecorder{}
+	a, sess, w := newTestAgent(t, &llmtest.Client{}, fe)
 	a.Skills, _ = testSkills(t)
 
 	a.AddUserMessage(sess, UserInput{Text: "/x fix it"})
@@ -61,6 +62,9 @@ func TestAddUserMessage_ExpandsSkill(t *testing.T) {
 		t.Fatalf("saved = %+v", saved)
 	}
 	checkSkillBlocks(t, saved[0], "/x fix it")
+	if n := countNotice(fe, "Loaded skill: x"); n != 1 {
+		t.Errorf("notices = %q, want Loaded skill: x once", fe.notices())
+	}
 }
 
 func TestAddUserMessage_NoSkill(t *testing.T) {
@@ -138,8 +142,8 @@ func TestAddUserMessage_WithImages(t *testing.T) {
 func TestSpawn_ChildGetsSkills(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
-		{{Kind: common.EventTextDelta, TextDelta: "steered"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		finalTurn("first"),
+		finalTurn("steered"),
 	}}
 	a := buildSpawnParent(t, client, home)
 	set, _ := testSkills(t)
@@ -166,18 +170,6 @@ func TestSpawn_ChildGetsSkills(t *testing.T) {
 	msgs := reqs[1].Messages
 	steer := msgs[len(msgs)-1].Content
 	checkSkillBlocks(t, steer[len(steer)-2:], "/x")
-}
-
-func TestAddUserMessage_SkillLoadedNotice(t *testing.T) {
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, &llmtest.Client{}, fe)
-	a.Skills, _ = testSkills(t)
-
-	a.AddUserMessage(sess, UserInput{Text: "/x go"})
-
-	if n := countNotice(fe, "Loaded skill: x"); n != 1 {
-		t.Errorf("notices = %q, want Loaded skill: x once", fe.notices())
-	}
 }
 
 func TestRun_SkillTextIsNotRepeated(t *testing.T) {
@@ -212,13 +204,9 @@ func TestRun_SkillTextIsNotRepeated(t *testing.T) {
 				t.Fatal(err)
 			}
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("s1", "skill", `{"name":"x"}`), finalTurn("done")}}
-			reg := tools.NewRegistry()
-			reg.Register(tools.SkillTool{Set: set})
-			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.SkillTool{Set: set})
 			sess.History = c.history
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatal(err)
-			}
+			mustRun(t, a, sess)
 			if got := toolResultText(sess.History, "s1"); got != c.want {
 				t.Errorf("result = %q, want %q", got, c.want)
 			}

@@ -98,25 +98,10 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 		{`{"type":"user_message","content":"hi"}` + "\n", true},
 	} {
 		dir := t.TempDir()
-		wl := guard.LoadWhitelist("", "")
-		dl := guard.LoadDenylist("", "")
 		path := filepath.Join(dir, "s.jsonl")
-		writer := sessiontest.OpenWriter(t, path)
-		sess := session.NewSession("s1", dir, "m", "m")
-		writer.Emit(session.SessionStart{ID: sess.ID, CWD: dir, Model: "m", ModelConfig: "m", StartedAt: sess.StartedAt})
-		created := &createdFiles{}
-		created.add(path)
-
-		a := &app{
-			home: dir, cwd: dir, cfgName: "m",
-			mc:     config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
-			client: &llmtest.Client{Err: errors.New("boom")},
-			wl:     wl, dl: dl, registry: tools.NewRegistry(),
-			sess: sess, writer: writer, created: created,
-		}
-		if err := a.startState(); err != nil {
-			t.Fatal(err)
-		}
+		a := headlessApp(t, dir, &llmtest.Client{Err: errors.New("boom")})
+		a.writer.Emit(a.sess.StartEvent())
+		a.created.add(path)
 		var stdout, stderr bytes.Buffer
 		runHeadless(headlessRun{
 			app:    a,
@@ -155,16 +140,16 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 		Prompt:   sysprompt.Prompt{Identity: "test"},
 	}
 
-	var errs []error
-	loop := &inputLoop{a: a, fe: fe, onRunEnd: func(err error) { errs = append(errs, err) }}
+	var ends []string
+	loop := &inputLoop{a: a, fe: fe, onRunEnd: func(outcome, text string) { ends = append(ends, outcome+": "+text) }}
 	loop.run(context.Background())
 
-	if len(errs) != 2 {
-		t.Fatalf("onRunEnd called %d times, want 2", len(errs))
+	if len(ends) != 2 {
+		t.Fatalf("onRunEnd called %d times, want 2", len(ends))
 	}
-	for i, err := range errs {
-		if err == nil || !strings.Contains(err.Error(), "boom") {
-			t.Errorf("run %d: err = %v, want boom", i, err)
+	for i, end := range ends {
+		if !strings.HasPrefix(end, "error: ") || !strings.Contains(end, "boom") {
+			t.Errorf("run %d: %q, want the error boom", i, end)
 		}
 	}
 	if n := len(sess.History); n < 2 {
@@ -172,15 +157,19 @@ func TestInputLoopOnRunEnd(t *testing.T) {
 	}
 }
 
-func TestBuildRegistry_Skill(t *testing.T) {
-	root := t.TempDir()
-	dir := filepath.Join(root, "x")
+func writeSkill(t *testing.T, root, name, front string) string {
+	t.Helper()
+	dir := filepath.Join(root, name)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\nDo x.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeCfg(t, dir, "SKILL.md", "---\n"+front+"\n---\ntext\n")
+	return dir
+}
+
+func TestBuildRegistry_Skill(t *testing.T) {
+	root := t.TempDir()
+	writeSkill(t, root, "x", "description: d")
 	cases := []struct {
 		name string
 		set  *skills.Set
@@ -204,22 +193,8 @@ func TestBuildRegistry_Skill(t *testing.T) {
 
 func TestHeadlessQuestionTool(t *testing.T) {
 	for _, p := range []headless.Policy{headless.PolicyDeny, headless.PolicyAuto, headless.PolicyAsk, headless.PolicyYolo} {
-		dir := t.TempDir()
-		wl := guard.LoadWhitelist("", "")
-		dl := guard.LoadDenylist("", "")
-		a := &app{
-			home: dir, cwd: dir, cfgName: "m",
-			mc:       config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
-			settings: config.Settings{}.WithDefaults(),
-			client:   &llmtest.Client{},
-			wl:       wl, dl: dl, registry: tools.NewRegistry(),
-			sess:    session.NewSession("s1", dir, "m", "m"),
-			writer:  sessiontest.OpenWriter(t, filepath.Join(dir, "s.jsonl")),
-			created: &createdFiles{},
-		}
-		if err := a.startState(); err != nil {
-			t.Fatal(err)
-		}
+		a := headlessApp(t, t.TempDir(), &llmtest.Client{})
+		a.settings = a.settings.WithDefaults()
 		var stdout, stderr bytes.Buffer
 		runHeadless(headlessRun{app: a, prompt: "-", verbose: true, policy: p,
 			stdin: strings.NewReader(`{"type":"exit"}` + "\n"), stdout: &stdout, stderr: &stderr})
@@ -264,13 +239,7 @@ func TestNewGuard_SkillDirWritesAsk(t *testing.T) {
 func TestSkillCommandWarnings(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"model", "review"} {
-		dir := filepath.Join(root, name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\ndescription: d\n---\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeSkill(t, root, name, "description: d")
 	}
 	got := skillCommandWarnings(skills.Scan(root, "", nil))
 	want := []string{"Skill model has the name of a built-in command: /model runs the built-in. The model can still load the skill."}
@@ -294,13 +263,7 @@ func TestCompactConfig_ReattachSkills(t *testing.T) {
 
 func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 	cwd, userHome := t.TempDir(), t.TempDir()
-	real := filepath.Join(cwd, ".claude", "skills", "review")
-	if err := os.MkdirAll(real, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(real, "SKILL.md"), []byte("---\ndescription: d\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	real := writeSkill(t, filepath.Join(cwd, ".claude", "skills"), "review", "description: d")
 	skillsDir := filepath.Join(cwd, ".agents", "skills")
 	if err := os.MkdirAll(skillsDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -377,15 +340,8 @@ func TestNewGuard_TargetsOfSkippedSkillLinksAsk(t *testing.T) {
 
 func TestTUISkillWarnings(t *testing.T) {
 	root := t.TempDir()
-	for name, body := range map[string]string{"model": "---\ndescription: d\n---\n", "broken": "---\nname: broken\n---\n"} {
-		dir := filepath.Join(root, name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeSkill(t, root, "model", "description: d")
+	writeSkill(t, root, "broken", "name: broken")
 	set := skills.Scan(root, "", nil)
 	got := tuiSkillWarnings(set)
 	if len(got) != 2 || !strings.Contains(got[0], "no description") || !strings.Contains(got[1], "built-in command") {

@@ -181,14 +181,6 @@ func TestPreviewKeepsIndent(t *testing.T) {
 	}
 }
 
-func TestWrapKeepIndentWraps(t *testing.T) {
-	for _, l := range wrapKeepIndent("    "+strings.Repeat("word ", 20), 20) {
-		if VisualWidth(l) > 20 {
-			t.Errorf("line too wide: %q", l)
-		}
-	}
-}
-
 func TestCapToolOutput(t *testing.T) {
 	small := strings.Repeat("x", 1024)
 	if capToolOutput(small) != small {

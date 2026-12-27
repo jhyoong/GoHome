@@ -97,9 +97,7 @@ func TestRun_ImageRejectedFallsBackToText(t *testing.T) {
 			a, sess, src := newFallbackAgent(t, wire.client(srv.URL), fe)
 
 			a.AddUserMessage(sess, UserInput{Text: "what is in " + src})
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			if got := srv.requests(); len(got) != 2 || !got[0] || got[1] {
 				t.Fatalf("requests with images = %v, want [true false]", got)
 			}
@@ -114,9 +112,7 @@ func TestRun_ImageRejectedFallsBackToText(t *testing.T) {
 			}
 
 			a.AddUserMessage(sess, UserInput{Text: "and again " + src})
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("second Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			if got := srv.requests(); len(got) != 3 || got[2] {
 				t.Fatalf("requests with images = %v, want a third request without images", got)
 			}
@@ -135,7 +131,7 @@ func TestTurn_ToolResultImageRejectedFallsBackToText(t *testing.T) {
 			fe := &fakeRecorder{}
 			a, sess, src := newFallbackAgent(t, client, fe)
 			sess.History = []common.Message{
-				{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "read it"}}},
+				textMsg(common.RoleUser, "read it"),
 				{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "read", InputJSON: `{}`}}},
 				{Role: common.RoleTool, Content: []common.Block{{
 					Kind: common.BlockToolResult, ToolUseID: "t1", ResultText: "Image: shot.png (10x10)",
@@ -143,9 +139,7 @@ func TestTurn_ToolResultImageRejectedFallsBackToText(t *testing.T) {
 				}}},
 			}
 
-			if _, err := a.Turn(context.Background(), sess); err != nil {
-				t.Fatalf("Turn: %v", err)
-			}
+			mustTurn(t, a, sess)
 			if got := srv.requests(); len(got) != 2 || !got[0] || got[1] {
 				t.Fatalf("requests with images = %v, want [true false]", got)
 			}
@@ -218,7 +212,7 @@ func TestTurn_RejectedWithoutImagesNotRetried(t *testing.T) {
 	client := &llmtest.Client{Err: rejected}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
-	sess.History = []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}}
+	sess.History = []common.Message{textMsg(common.RoleUser, "hi")}
 
 	if _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
 		t.Fatalf("err = %v, want %v", err, rejected)
@@ -242,6 +236,9 @@ func TestTurn_FallbackFailureReported(t *testing.T) {
 	if len(reqs) != 2 || !common.HasImages(reqs[0].Messages) || common.HasImages(reqs[1].Messages) {
 		t.Fatalf("got %d requests, want one with images then one without", len(reqs))
 	}
+	if n := countNotice(fe, imagesRejectedNotice); n != 0 || a.State.ImagesOff() {
+		t.Errorf("notices = %d, images off = %v; want 0, false", n, a.State.ImagesOff())
+	}
 	if n := fe.count(EventError); n != 1 {
 		t.Errorf("error events = %d, want 1", n)
 	}
@@ -253,9 +250,7 @@ func TestImageFallback_ResetOnModelSwitch(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, src := newFallbackAgent(t, client, fe)
 	a.AddUserMessage(sess, UserInput{Text: "see " + src})
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	if !a.State.ImagesOff() {
 		t.Fatal("images not turned off after the fallback")
 	}
@@ -265,9 +260,7 @@ func TestImageFallback_ResetOnModelSwitch(t *testing.T) {
 		t.Fatal("images still off after a model switch")
 	}
 	a.AddUserMessage(sess, UserInput{Text: "again"})
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("second Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	if got := srv.requests(); len(got) != 4 || !got[2] {
 		t.Fatalf("requests with images = %v, want the first request after the switch to carry images", got)
 	}
@@ -301,23 +294,5 @@ func TestSessionState_ImagesOff(t *testing.T) {
 	t.Cleanup(func() { _ = s.Writer().Close() })
 	if s.ImagesOff() {
 		t.Error("a session swap did not reset images")
-	}
-}
-
-func TestTurn_ImagesStayOnWhenTextRetryFails(t *testing.T) {
-	rejected := &common.StatusError{Prefix: "openai", Code: 400, Body: "context too long"}
-	client := &llmtest.Client{Err: rejected}
-	fe := &fakeRecorder{}
-	a, sess, src := newFallbackAgent(t, client, fe)
-	a.AddUserMessage(sess, UserInput{Text: "see " + src})
-
-	if _, err := a.Turn(context.Background(), sess); !errors.Is(err, rejected) {
-		t.Fatalf("err = %v, want %v", err, rejected)
-	}
-	if n := len(client.Requests()); n != 2 {
-		t.Errorf("requests = %d, want 2", n)
-	}
-	if n := countNotice(fe, imagesRejectedNotice); n != 0 || a.State.ImagesOff() {
-		t.Errorf("notices = %d, images off = %v; want 0, false", n, a.State.ImagesOff())
 	}
 }

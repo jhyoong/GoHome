@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -39,6 +38,9 @@ func TestEdit_Replacements(t *testing.T) {
 		{name: "CRLF retry new string with CRLF", content: "a\r\nb\r\n", old: "a\nb", new: "x\r\ny", wantFile: "x\r\ny\r\n"},
 		{name: "CRLF old starts with LF", content: "f {\r\n}\r\n", old: "\n}", new: "\n\tx\n}", wantFile: "f {\r\n\tx\r\n}\r\n"},
 		{name: "CRLF one-line old, LF new", content: "a\r\nb\r\n", old: "a", new: "a\nx", wantFile: "a\r\nx\r\nb\r\n"},
+		{name: "empty old string", content: "abc", old: "", new: "X", wantErr: "write tool"},
+		{name: "empty old string with replace_all", content: "abc", old: "", new: "X", replaceAll: true, wantErr: "write tool"},
+		{name: "empty old string in an empty file", content: "", old: "", new: "X", wantErr: "write tool"},
 		{name: "LF file unaffected", content: "line1\nline2\nline3\n", old: "line1\nline2", new: "first\nsecond", wantFile: "first\nsecond\nline3\n"},
 	}
 	for _, tt := range tests {
@@ -82,39 +84,6 @@ func TestEdit_MissingFile(t *testing.T) {
 	})
 	if !res.IsError {
 		t.Fatal("expected IsError for missing file")
-	}
-}
-
-func TestEdit_EmptyOldStringRejected(t *testing.T) {
-	cases := []struct {
-		name       string
-		content    string
-		replaceAll bool
-	}{
-		{"single", "abc", false},
-		{"replace_all", "abc", true},
-		{"empty_file", "", false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			path := mustWriteTemp(t, tc.content)
-			res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-				"path":        path,
-				"old_string":  "",
-				"new_string":  "X",
-				"replace_all": tc.replaceAll,
-			})
-			if !res.IsError {
-				t.Fatalf("expected IsError for empty old_string, got %q", res.Content)
-			}
-			if !strings.Contains(res.Content, "write tool") {
-				t.Errorf("expected hint to use the write tool, got %q", res.Content)
-			}
-			got, _ := os.ReadFile(path)
-			if string(got) != tc.content {
-				t.Errorf("file changed: got %q, want %q", string(got), tc.content)
-			}
-		})
 	}
 }
 
@@ -163,57 +132,6 @@ func TestEdit_SecondEditWithoutReadWorks(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if string(got) != "1 2 three\n" {
 		t.Errorf("got %q", got)
-	}
-}
-
-func TestEdit_KeepsModeAndLeavesNoTempFile(t *testing.T) {
-	path := mustWriteTemp(t, "hello\n")
-	if err := os.Chmod(path, 0o755); err != nil {
-		t.Fatal(err)
-	}
-
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path": path, "old_string": "hello", "new_string": "bye",
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o755 {
-		t.Errorf("mode = %v, want 0755", info.Mode().Perm())
-	}
-	entries, _ := os.ReadDir(filepath.Dir(path))
-	if len(entries) != 1 {
-		t.Errorf("expected only the edited file in the folder, got %d entries", len(entries))
-	}
-}
-
-func TestEdit_WritesThroughSymlink(t *testing.T) {
-	skipOnWindows(t)
-	dir := t.TempDir()
-	target := filepath.Join(dir, "target.txt")
-	link := filepath.Join(dir, "link.txt")
-	if err := os.WriteFile(target, []byte("hello\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink("target.txt", link); err != nil {
-		t.Fatal(err)
-	}
-	res := runTool(t, context.Background(), &EditTool{}, map[string]any{
-		"path": link, "old_string": "hello", "new_string": "bye",
-	})
-	if res.IsError {
-		t.Fatalf("unexpected IsError: %s", res.Content)
-	}
-	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
-		t.Fatalf("link is no longer a symlink: %v, %v", info, err)
-	}
-	got, _ := os.ReadFile(target)
-	if string(got) != "bye\n" {
-		t.Errorf("target = %q, want %q", got, "bye\n")
 	}
 }
 

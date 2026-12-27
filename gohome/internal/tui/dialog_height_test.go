@@ -33,10 +33,11 @@ func surround(m *Model, tabs, warning, busy bool) {
 		sendEv(m, "c1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "t1"})
 	}
 	if warning {
-		m.SetSessionUsage("main", common.Usage{InputTokens: m.contextWindow})
+		m.mainSession().Usage = common.Usage{InputTokens: m.contextWindow}
 	}
 	if busy {
-		m.spinner.Start("Working")
+		m.StartRunForTest()
+		m.setActivity("main", "Working")
 		m.SetPendingMessages([]string{"q1", "q2", "q3"})
 		m.statusMsg = strings.Repeat("status ", 20)
 	}
@@ -89,7 +90,7 @@ func TestSettingsEditorFitsTheWindow(t *testing.T) {
 		}, []string{"▸", "Name for the new", "✗ already exists"}},
 		{"delete a model", func(t *testing.T, e *SettingsEditor) {
 			openModel(t, e, "a")
-			e.HandleInput(seRune('x'))
+			e.HandleInput(runeKey('x'))
 		}, []string{"▸", "y/n"}},
 		{"skipped project file", func(_ *testing.T, e *SettingsEditor) {
 			e.skipped = errors.New(strings.Repeat("long reason ", 20))

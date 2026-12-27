@@ -21,150 +21,132 @@ var htmlBlockBreaks = map[string]int{
 	"br": 1, "li": 1, "tr": 1,
 }
 
+type pageWriter struct {
+	out, title        []byte
+	pending           int
+	bullet, inTitle   bool
+	liDepth, preDepth int
+	skipTag           string
+	skipDepth         int
+}
+
 func htmlToText(r io.Reader) (title, text string, err error) {
 	z := html.NewTokenizer(r)
-	var out []byte
-	bullet := false
-	liDepth := 0
-	var titleB strings.Builder
-	pending := 0
-	skipTag, skipDepth := "", 0
-	inTitle, preDepth := false, 0
-
-	flush := func() {
-		if pending > 0 && len(out) > 0 {
-			out = out[:len(bytes.TrimRight(out, " \t"))]
-			out = append(out, strings.Repeat("\n", pending)...)
-		}
-		pending = 0
-	}
-	write := func(s string) {
-		flush()
-		if bullet {
-			out = append(out, "- "...)
-			bullet = false
-		}
-		out = append(out, s...)
-	}
-	brk := func(n int) {
-		if bullet {
-			return
-		}
-		if n > pending {
-			pending = n
-		}
-	}
-	atLineStart := func() bool {
-		return len(out) == 0 || out[len(out)-1] == '\n'
-	}
-
+	var w pageWriter
 	for {
-		tt := z.Next()
-		if tt == html.ErrorToken {
+		switch tt := z.Next(); tt {
+		case html.ErrorToken:
 			if e := z.Err(); !errors.Is(e, io.EOF) {
 				err = e
 			}
-			break
-		}
-		switch tt {
+			return strings.Join(strings.Fields(string(w.title)), " "), w.text(), err
 		case html.StartTagToken, html.SelfClosingTagToken:
-			nameB, _ := z.TagName()
-			name := string(nameB)
-			if skipTag != "" {
-				if name == skipTag && tt == html.StartTagToken {
-					skipDepth++
-				}
-				continue
-			}
-			if htmlSkipTags[name] {
-				if tt == html.StartTagToken {
-					skipTag, skipDepth = name, 1
-				}
-				continue
-			}
-			if name == "title" && tt == html.StartTagToken {
-				inTitle = true
-				continue
-			}
-			if n, ok := htmlBlockBreaks[name]; ok {
-				if name == "br" {
-					pending = min(pending+1, 2)
-				} else {
-					brk(n)
-				}
-				if name == "pre" && tt == html.StartTagToken {
-					preDepth++
-				}
-				if name == "li" {
-					liDepth++
-					bullet = true
-				}
-			}
+			name, _ := z.TagName()
+			w.startTag(string(name), tt == html.StartTagToken)
 		case html.EndTagToken:
-			nameB, _ := z.TagName()
-			name := string(nameB)
-			if skipTag != "" {
-				if name == skipTag {
-					skipDepth--
-					if skipDepth == 0 {
-						skipTag = ""
-					}
-				}
-				continue
-			}
-			if name == "title" {
-				inTitle = false
-				continue
-			}
-			if name == "pre" && preDepth > 0 {
-				preDepth--
-			}
-			if n, ok := htmlBlockBreaks[name]; ok && name != "br" {
-				if liDepth > 0 {
-					n = 1
-				}
-				brk(n)
-				if name == "li" && liDepth > 0 {
-					liDepth--
-				}
-				if name == "ul" || name == "ol" {
-					liDepth = 0
-				}
-			}
+			name, _ := z.TagName()
+			w.endTag(string(name))
 		case html.TextToken:
-			if skipTag != "" {
-				continue
-			}
-			s := string(z.Text())
-			if inTitle {
-				titleB.WriteString(s)
-				continue
-			}
-			if preDepth > 0 {
-				write(s)
-				continue
-			}
-			collapsed := collapseSpaces(s)
-			if collapsed == "" {
-				continue
-			}
-			if pending > 0 || atLineStart() {
-				collapsed = strings.TrimLeft(collapsed, " ")
-				if collapsed == "" {
-					continue
-				}
-			}
-			write(collapsed)
+			w.addText(string(z.Text()))
 		}
 	}
+}
 
-	title = strings.Join(strings.Fields(titleB.String()), " ")
-	text = string(out)
+func (w *pageWriter) startTag(name string, hasEnd bool) {
+	breaks := htmlBlockBreaks[name]
+	switch {
+	case w.skipTag != "":
+		if name == w.skipTag && hasEnd {
+			w.skipDepth++
+		}
+	case htmlSkipTags[name]:
+		if hasEnd {
+			w.skipTag, w.skipDepth = name, 1
+		}
+	case name == "title" && hasEnd:
+		w.inTitle = true
+	case name == "br":
+		w.pending = min(w.pending+1, 2)
+	case name == "li":
+		w.lineBreak(breaks)
+		w.liDepth++
+		w.bullet = true
+	default:
+		w.lineBreak(breaks)
+		if name == "pre" && hasEnd {
+			w.preDepth++
+		}
+	}
+}
+
+func (w *pageWriter) endTag(name string) {
+	if w.skipTag != "" {
+		if name == w.skipTag {
+			w.skipDepth--
+		}
+		if w.skipDepth == 0 {
+			w.skipTag = ""
+		}
+		return
+	}
+	breaks := htmlBlockBreaks[name]
+	if w.liDepth > 0 {
+		breaks = min(breaks, 1)
+	}
+	switch name {
+	case "title":
+		w.inTitle = false
+	case "br":
+		return
+	case "pre":
+		w.preDepth = max(w.preDepth-1, 0)
+	case "li":
+		w.liDepth = max(w.liDepth-1, 0)
+	case "ul", "ol":
+		w.liDepth = 0
+	}
+	w.lineBreak(breaks)
+}
+
+func (w *pageWriter) addText(s string) {
+	switch {
+	case w.skipTag != "":
+		return
+	case w.inTitle:
+		w.title = append(w.title, s...)
+		return
+	case w.preDepth == 0:
+		s = collapseSpaces(s)
+		if w.pending > 0 || len(w.out) == 0 || w.out[len(w.out)-1] == '\n' {
+			s = strings.TrimLeft(s, " ")
+		}
+		if s == "" {
+			return
+		}
+	}
+	if w.pending > 0 && len(w.out) > 0 {
+		w.out = append(bytes.TrimRight(w.out, " \t"), strings.Repeat("\n", w.pending)...)
+	}
+	w.pending = 0
+	if w.bullet {
+		w.out = append(w.out, "- "...)
+		w.bullet = false
+	}
+	w.out = append(w.out, s...)
+}
+
+func (w *pageWriter) lineBreak(n int) {
+	if !w.bullet {
+		w.pending = max(w.pending, n)
+	}
+}
+
+func (w *pageWriter) text() string {
+	text := string(w.out)
 	for strings.Contains(text, "\n\n\n") {
 		text = strings.ReplaceAll(text, "\n\n\n", "\n\n")
 	}
-	text = strings.TrimRight(strings.Trim(text, "\n"), " \t")
-	return title, text, err
+	return strings.TrimRight(strings.Trim(text, "\n"), " \t")
 }
 
 func collapseSpaces(s string) string {

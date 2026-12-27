@@ -19,7 +19,6 @@ type visionNotices struct {
 	detect    func(ctx context.Context, mc config.ModelConfig, apiKey string) bool
 
 	mu     sync.Mutex
-	gen    int
 	cancel context.CancelFunc
 	warned map[string]bool
 }
@@ -30,6 +29,7 @@ func newVisionNotices(ctx context.Context, state *agent.SessionState, emit func(
 		ctx:       ctx,
 		sessionID: func() string { return state.Session().ID },
 		emit:      emit,
+		warned:    map[string]bool{},
 		detect: func(ctx context.Context, mc config.ModelConfig, apiKey string) bool {
 			return vision.Detect(ctx, hc, mc, apiKey)
 		},
@@ -43,11 +43,8 @@ func (v *visionNotices) check(cfgName string, mc config.ModelConfig) {
 		return
 	}
 	v.mu.Lock()
-	v.gen++
-	gen := v.gen
 	if v.cancel != nil {
 		v.cancel()
-		v.cancel = nil
 	}
 	if v.warned[cfgName] {
 		v.mu.Unlock()
@@ -59,19 +56,16 @@ func (v *visionNotices) check(cfgName string, mc config.ModelConfig) {
 
 	go func() {
 		defer cancel()
-		if v.detect(ctx, mc, apiKey) || ctx.Err() != nil {
+		if v.detect(ctx, mc, apiKey) {
 			return
 		}
 		v.mu.Lock()
-		stale := gen != v.gen || v.warned[cfgName]
-		if !stale {
-			if v.warned == nil {
-				v.warned = map[string]bool{}
-			}
+		current := ctx.Err() == nil
+		if current {
 			v.warned[cfgName] = true
 		}
 		v.mu.Unlock()
-		if stale {
+		if !current {
 			return
 		}
 		v.emit(v.sessionID(), agent.Event{

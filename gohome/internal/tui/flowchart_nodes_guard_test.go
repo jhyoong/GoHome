@@ -68,7 +68,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_denied", Area: "guard", Label: "Deny: the run stops", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied"}},
 		{ID: "g_denied_steer", Area: "guard", Label: "Deny with message: the tool result says that the user denied the call, then the message", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied_steer"}},
 		{ID: "g_denied_continue", Area: "guard", Label: "Deny and continue: model told to try another way", Anchor: "internal/guard.DenyContinueMsg", Covers: []string{"reason:user_denied_continue"}},
-		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless or background policy): refusal text is the tool result", Anchor: "internal/guard.refusedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
+		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless or background policy): refusal text is the tool result", Anchor: "internal/guard.deniedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
 		{ID: "g_unknown", Area: "guard", Label: "Unknown outcome: not allowed", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:unknown_outcome"}},
 
 		{ID: "a_req", Area: "tui_approval", Label: "Approval request reaches the TUI", Anchor: "internal/tui.(*Model).handleApprovalReq"},
@@ -79,7 +79,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "a_show", Area: "tui_approval", Label: "Prompt shown: the main argument, then every other key of the input by name, keys that the tool knows first. Each real line of a command has a mark in front ($, then >), and a wrapped row has none. An edit or write shows its texts as a diff or as content. Control characters, invisible characters and spaces that are not ASCII show as codes, with a warning. In a low window the other keys become a count such as +2 args", Anchor: "internal/tui.renderApprovalOverlay",
 			Screen: &fcScreen{Marker: "Esc deny and stop", Build: fcApproval(fcShellReq)}},
 		{ID: "a_held", Area: "tui_approval", Label: "Ctrl+Z menu open? hold the approval or question back (FIFO); the line above the chat says how many calls wait. A policy leaves them unanswered for the background policy; back, or a failed detach, shows the first one; Ctrl+C or the end of the run denies them", Anchor: "internal/tui.(*Model).closeBackgroundMenu",
-			Screen: &fcScreen{Marker: "1 tool call(s) waiting for you", Build: func(m *tui.Model) *tui.Model { return fcApproval(fcShellReq)(fcBackgroundMenu(m, false)) }}},
+			Screen: &fcScreen{Marker: "1 tool call(s) waiting for you", Build: func(m *tui.Model) *tui.Model { return fcApproval(fcShellReq)(fcBackgroundMenu(false)(m)) }}},
 		{ID: "a_guarded", Area: "tui_approval", Label: "First prompt of a parked run (--resume, --session, /resume, take-over), a prompt within one second after the Ctrl+Z menu closed, Ctrl+Z pressed at a prompt, or a key or paste less than one second before the prompt opened: drop all input but Ctrl+C for one second, because a key for the screen before it can still arrive. The status line says that a key was ignored", Anchor: "internal/tui.(*Model).openPrompt"},
 		{ID: "a_park_again", Area: "tui_approval", Label: "Ctrl+C at the prompt of the call a resumed session waited at (approval or question): not now. The call stays parked without an answer, and gohome quits", Anchor: "internal/tui.(*Model).parkAgain"},
 		{ID: "a_menu", Area: "tui_approval", Label: "Menu: arrows and Enter, or keys 1-5. Left and Right switch between Allow and Deny when they are side by side", Anchor: "internal/tui.(*Model).handleApprovalKey"},
@@ -219,10 +219,6 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{"g_sudo", "b_req", "background"},
 		{"a_show", "b_req", "detached while open"},
 		{"b_req", "b_sudo", "password only"},
-		{"b_req", "b_park", "park"},
-		{"b_req", "b_deny", "deny"},
-		{"b_req", "b_auto", "auto"},
-		{"b_req", "b_yolo", "yolo"},
 		{"b_sudo", "g_sudo_result", "known"},
 		{"b_sudo", "b_park", "not known, park"},
 		{"b_sudo", "g_refuse", "not known, other policies"},
@@ -237,7 +233,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 	return nodes, edges
 }
 
-func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Model {
+func fcApproval(req guard.ApprovalRequest, more ...any) scene {
 	return func(m *tui.Model) *tui.Model {
 		m = apply(m, tui.ApprovalReqOn(req, make(chan guard.ApprovalDecision, 1)))
 		for _, x := range more {
@@ -268,7 +264,7 @@ var fcQuestions = []tools.Question{
 var fcQuestionEntry = gTool("question", `{"questions":[{"label":"Database","question":"Which database should the cache use?"},{"label":"Auth","question":"Which login methods should it support?"},{"label":"Table name","question":"What should the sessions table be called?"}]}`,
 	"Database: SQLite\nAuth: Password, OAuth\nTable name: (no answer: use your own judgement)", "success", 0)
 
-func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Model) *tui.Model {
+func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) scene {
 	return func(m *tui.Model) *tui.Model {
 		m = apply(m, tui.QuestionReqOn(tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, make(chan tui.QuestionReply, 1)))
 		for _, msg := range more {
@@ -278,7 +274,7 @@ func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Mode
 	}
 }
 
-func fcCachedSudo(req guard.ApprovalRequest) func(*tui.Model) *tui.Model {
+func fcCachedSudo(req guard.ApprovalRequest) scene {
 	return func(m *tui.Model) *tui.Model {
 		m.SetSettings(config.Settings{CacheSudoPassword: true})
 		m = fcApproval(fcSudoReq, fcRunes("1"), fcRunes("hunter2"), fcKeyEnter)(m)

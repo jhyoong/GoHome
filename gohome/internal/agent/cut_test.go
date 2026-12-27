@@ -13,7 +13,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func userCancelCtx(t *testing.T) (context.Context, func()) {
@@ -78,7 +77,7 @@ func TestCut_CancelDuringReply(t *testing.T) {
 	client, _ := llmtest.Blocking(t)
 	ctx, cancel := userCancelCtx(t)
 	fe := &fakeRecorder{onEmit: cancelOnDelta(cancel)}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.appendUserMessage(sess, userBlocks("earlier", nil))
 
 	a.AddUserMessage(sess, UserInput{Text: "hello"})
@@ -96,8 +95,9 @@ func TestCut_PlainCancelKeepsMarker(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	fe := &fakeRecorder{onEmit: cancelOnDelta(cancel)}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 
+	a.save(sess.StartEvent())
 	a.AddUserMessage(sess, UserInput{Text: "hello"})
 	runCancelled(t, ctx, a, sess)
 
@@ -105,19 +105,22 @@ func TestCut_PlainCancelKeepsMarker(t *testing.T) {
 		t.Fatalf("history len = %d, want 2", len(sess.History))
 	}
 	assertNotCut(t, fe, sess, "partial\n\n"+cancelledMarker)
+	if ev, _ := fe.first(EventTurnDone); ev.StopReason != "cancelled" {
+		t.Errorf("turn_done event = %+v, want stop reason cancelled", ev)
+	}
+	loaded := reload(t, a, sess)
+	if len(loaded.History) != 2 {
+		t.Fatalf("loaded history = %+v, want 2 messages", loaded.History)
+	}
+	assertCancelMarker(t, loaded.History, "partial\n\n"+cancelledMarker)
 }
 
 func TestCut_NotAfterToolRan(t *testing.T) {
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
-		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("tc1", "write", `{}`)}}
 	ctx, cancel := userCancelCtx(t)
-	tool := &cancellingTool{cancel: cancel}
-	reg := tools.NewRegistry()
-	reg.Register(tool)
+	tool := cancellingTool(cancel)
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tool)
 
 	a.AddUserMessage(sess, UserInput{Text: "write it"})
 	runCancelled(t, ctx, a, sess)
@@ -134,14 +137,12 @@ func TestCut_ApprovalPending(t *testing.T) {
 		{Kind: common.EventTurnDone, StopReason: "tool_use", Usage: &common.Usage{InputTokens: 900}},
 	}}}
 	ctx, cancel := userCancelCtx(t)
-	tool := &cancellingTool{cancel: cancel}
-	reg := tools.NewRegistry()
-	reg.Register(tool)
+	tool := cancellingTool(cancel)
 	fe := &fakeRecorder{approvalFunc: func(ctx context.Context, _ guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 		cancel()
 		return guard.ApprovalDecision{}, ctx.Err()
 	}}
-	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), tool)
 	sess.History = chat("earlier", "answer")
 	a.markSize(sess, common.Usage{InputTokens: 100})
 	before := a.sizeMark
@@ -169,7 +170,7 @@ func TestCut_NotAfterSteer(t *testing.T) {
 	ctx, cancel := userCancelCtx(t)
 	fe := &fakeRecorder{steerCh: make(chan string, 1), onEmit: cancelOnDelta(cancel)}
 	fe.steerCh <- "more"
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 
 	a.AddUserMessage(sess, UserInput{Text: "hello"})
 	runCancelled(t, ctx, a, sess)
@@ -182,20 +183,15 @@ func TestCut_NotAfterSteer(t *testing.T) {
 
 func TestCut_NotAfterApprovalMessage(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{
-			{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "write", InputJSON: `{}`},
-			{Kind: common.EventTurnDone, StopReason: "tool_use"},
-		},
+		toolUseTurn("tc1", "write", `{}`),
 		{{Kind: common.EventTextDelta, TextDelta: "partial"}},
 	}}
 	ctx, cancel := userCancelCtx(t)
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "write"})
 	fe := &fakeRecorder{
 		approval: guard.ApprovalDecision{Outcome: guard.DenySteer, SteerMessage: "use foo.go instead"},
 		onEmit:   cancelOnDelta(cancel),
 	}
-	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), &fakeTool{name: "write"})
 
 	a.AddUserMessage(sess, UserInput{Text: "write it"})
 	runCancelled(t, ctx, a, sess)
@@ -208,16 +204,14 @@ func TestCut_NotAfterApprovalMessage(t *testing.T) {
 
 func TestCut_NotAfterCompaction(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{{Kind: common.EventTextDelta, TextDelta: "sum"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		finalTurn("sum"),
 		{{Kind: common.EventTextDelta, TextDelta: "partial"}},
 	}}
 	ctx, cancel := userCancelCtx(t)
 	fe := &fakeRecorder{onEmit: cancelOnDelta(cancel)}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
-	ms := a.State.ModelSettings()
-	ms.ContextWindow = 1000
-	a.State.SetModelSettings(ms)
+	setWindow(a, 1000)
 	sess.History = compactRunHistory()
 	a.markSize(sess, common.Usage{InputTokens: 900})
 
@@ -234,7 +228,7 @@ func TestCut_ChildWithoutMarkKeepsMarker(t *testing.T) {
 	client, _ := llmtest.Blocking(t)
 	ctx, cancel := userCancelCtx(t)
 	fe := &fakeRecorder{onEmit: cancelOnDelta(cancel)}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.appendUserMessage(sess, userBlocks("task", nil))
 
 	runCancelled(t, ctx, a, sess)
@@ -248,7 +242,7 @@ func TestCut_NextRunStartsFresh(t *testing.T) {
 	}}
 	ctx, cancel := userCancelCtx(t)
 	fe := &fakeRecorder{onEmit: cancelOnDelta(cancel)}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 
 	a.AddUserMessage(sess, UserInput{Text: "first"})
 	runCancelled(t, ctx, a, sess)
@@ -258,9 +252,7 @@ func TestCut_NextRunStartsFresh(t *testing.T) {
 	if a.mark.cut {
 		t.Error("the mark of the cut run is still set")
 	}
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	raw := sessionFile(t, a, sess)
 	if strings.Contains(raw, "first") || strings.Count(raw, "\n") != 2 || !strings.HasPrefix(raw, "{") {
 		t.Errorf("session file = %q, want the second message and its reply", raw)
@@ -289,7 +281,7 @@ func TestCut_KeepsModelSwitch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			client, _ := llmtest.Blocking(t)
 			fe := &fakeRecorder{}
-			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 			a.save(session.SessionStart{ID: sess.ID, CWD: sess.CWD(), Model: start.Name, ModelConfig: start.ConfigName, StartedAt: time.Now()})
 			for _, ms := range tc.before {
 				a.State.SetModelSettings(ms)
@@ -318,10 +310,7 @@ func TestCut_KeepsModelSwitch(t *testing.T) {
 			if n := strings.Count(raw, `"type":"model_change"`); n != tc.wantRecs || strings.Contains(raw, "hello") {
 				t.Errorf("model_change records = %d, want %d and no message:\n%s", n, tc.wantRecs, raw)
 			}
-			loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
-			if err != nil {
-				t.Fatalf("Load: %v", err)
-			}
+			loaded := reload(t, a, sess)
 			if loaded.Model != tc.want.Name || loaded.ModelConfig != tc.want.ConfigName {
 				t.Errorf("loaded model = %s/%s, want %s/%s", loaded.Model, loaded.ModelConfig, tc.want.Name, tc.want.ConfigName)
 			}
@@ -343,7 +332,7 @@ func TestCut_NotAfterTheRunIsFinished(t *testing.T) {
 	ctx, cancel := userCancelCtx(t)
 	fe := &fakeRecorder{}
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("answer")}}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.Frontend = steerHookFrontend{fe, cancel}
 
 	a.AddUserMessage(sess, UserInput{Text: "hello"})
@@ -363,10 +352,8 @@ func TestCut_NotAfterADenyEndedTheRun(t *testing.T) {
 			cancel()
 		}
 	}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "write"})
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "write:t1")}}
-	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), &fakeTool{name: "write"})
 
 	a.AddUserMessage(sess, UserInput{Text: "hello"})
 	if err := a.Run(ctx, sess); !errors.Is(err, ErrToolDenied) {

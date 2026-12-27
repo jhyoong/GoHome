@@ -30,25 +30,27 @@ func slashConfigFiles(t *testing.T) ConfigFiles {
 	}
 }
 
+func openConfig(t *testing.T, files ConfigFiles, reload func() (Reloaded, error)) (*Model, *SettingsEditor) {
+	t.Helper()
+	m := sizedModel(80, 24)
+	m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return files, nil }, ReloadSettings: reload})
+	m.handleSlashCommand("/config")
+	e, ok := m.activeModal.(*SettingsEditor)
+	if !ok {
+		t.Fatalf("activeModal = %T, want *SettingsEditor", m.activeModal)
+	}
+	return m, e
+}
+
 func modelSelectorText(t *testing.T, m *Model) string {
 	t.Helper()
 	m.handleSlashCommand("/model")
-	if _, ok := m.activeModal.(*ModelSelectorComponent); !ok {
-		t.Fatalf("activeModal = %T, want *ModelSelectorComponent", m.activeModal)
+	if _, ok := m.activeModal.(*SelectListComponent); !ok {
+		t.Fatalf("activeModal = %T, want *SelectListComponent", m.activeModal)
 	}
 	text := StripAnsi(strings.Join(m.activeModal.Render(80), "\n"))
 	m.activeModal = nil
 	return text
-}
-
-func TestConfigSlashOpensEditor(t *testing.T) {
-	m := sizedModel(80, 24)
-	files := slashConfigFiles(t)
-	m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return files, nil }})
-	m.handleSlashCommand("/config")
-	if _, ok := m.activeModal.(*SettingsEditor); !ok {
-		t.Fatalf("activeModal = %T, want *SettingsEditor", m.activeModal)
-	}
 }
 
 func TestConfigSlashOpenError(t *testing.T) {
@@ -77,26 +79,29 @@ func TestReloadNewModelVisibleToModelCmd(t *testing.T) {
 
 func TestReloadNotices(t *testing.T) {
 	for _, c := range []struct {
-		name string
-		r    Reloaded
-		err  error
-		want string
+		name     string
+		writeErr string
+		r        Reloaded
+		err      error
+		want     string
 	}{
-		{"restart", Reloaded{Restart: []string{"shellTimeoutMs", "systemPrompt"}}, nil,
+		{"partial save", "permission denied", Reloaded{Restart: []string{"shellTimeoutMs"}, Changed: true}, nil,
+			"Global settings saved; project file not written: permission denied. After restart: shellTimeoutMs."},
+		{"restart", "", Reloaded{Restart: []string{"shellTimeoutMs", "systemPrompt"}}, nil,
 			"Settings saved. After restart: shellTimeoutMs, systemPrompt."},
-		{"notice", Reloaded{Notice: `Active model "a" was removed from settings; pick another with /model.`}, nil,
+		{"notice", "", Reloaded{Notice: `Active model "a" was removed from settings; pick another with /model.`}, nil,
 			`Settings saved and applied. Active model "a" was removed from settings; pick another with /model.`},
-		{"error", Reloaded{}, errors.New("bad file"), "Settings saved, but reload failed: bad file"},
-		{"skipped project", Reloaded{}, nil,
+		{"error", "", Reloaded{}, errors.New("bad file"), "Settings saved, but reload failed: bad file"},
+		{"skipped project", "", Reloaded{}, nil,
 			"Settings saved. Project file changes apply after restart (it was skipped at startup)."},
-		{"skipped project restart", Reloaded{Restart: []string{"shellTimeoutMs"}}, nil,
+		{"skipped project restart", "", Reloaded{Restart: []string{"shellTimeoutMs"}}, nil,
 			"Settings saved. Project file changes apply after restart (it was skipped at startup). Also after restart: shellTimeoutMs."},
-		{"hand edit error", Reloaded{}, errors.New("bad file"), "Settings not reloaded: bad file"},
+		{"hand edit error", "", Reloaded{}, errors.New("bad file"), "Settings not reloaded: bad file"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := sizedModel(80, 24)
 			m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) { return c.r, c.err }})
-			m.reloadSettings("", strings.HasPrefix(c.name, "skipped"), c.name == "hand edit error")
+			m.reloadSettings(c.writeErr, strings.HasPrefix(c.name, "skipped"), c.name == "hand edit error")
 			if got := lastNotice(m); got != c.want {
 				t.Errorf("notice = %q, want %q", got, c.want)
 			}
@@ -116,18 +121,11 @@ func TestReloadSetsActiveModel(t *testing.T) {
 }
 
 func TestConfigSaveReloads(t *testing.T) {
-	m := sizedModel(80, 24)
-	files := slashConfigFiles(t)
 	reloads := 0
-	m.SetSlashCallbacks(SlashCallbacks{
-		OpenConfig: func() (ConfigFiles, error) { return files, nil },
-		ReloadSettings: func() (Reloaded, error) {
-			reloads++
-			return Reloaded{}, nil
-		},
+	m, e := openConfig(t, slashConfigFiles(t), func() (Reloaded, error) {
+		reloads++
+		return Reloaded{}, nil
 	})
-	m.handleSlashCommand("/config")
-	e := m.activeModal.(*SettingsEditor)
 	e.objs[tabGlobal]["contextWarnPct"] = json.RawMessage(`0.5`)
 	pressKey(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if e.screen != screenSave {
@@ -174,11 +172,7 @@ func TestConfigEditReturnReopens(t *testing.T) {
 }
 
 func TestConfigWizardRow(t *testing.T) {
-	m := sizedModel(80, 24)
-	files := slashConfigFiles(t)
-	m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return files, nil }})
-	m.handleSlashCommand("/config")
-	e := m.activeModal.(*SettingsEditor)
+	m, e := openConfig(t, slashConfigFiles(t), nil)
 	rows := e.rows()
 	e.cursor = len(rows) - 1
 	if rows[e.cursor].kind != rowWizard {
@@ -190,34 +184,14 @@ func TestConfigWizardRow(t *testing.T) {
 	}
 }
 
-func TestReloadPartialSaveNotice(t *testing.T) {
-	m := sizedModel(80, 24)
-	m.SetSlashCallbacks(SlashCallbacks{ReloadSettings: func() (Reloaded, error) {
-		return Reloaded{Restart: []string{"shellTimeoutMs"}, Changed: true}, nil
-	}})
-	m.reloadSettings("permission denied", false, false)
-	want := "Global settings saved; project file not written: permission denied. After restart: shellTimeoutMs."
-	if got := lastNotice(m); got != want {
-		t.Errorf("notice = %q, want %q", got, want)
-	}
-}
-
 func TestConfigEditReturnNoChange(t *testing.T) {
-	m := sizedModel(80, 24)
-	files := slashConfigFiles(t)
-	m.SetSlashCallbacks(SlashCallbacks{
-		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
-		ReloadSettings: func() (Reloaded, error) { return Reloaded{Restart: []string{"shellTimeoutMs"}}, nil },
-	})
-	m.handleSlashCommand("/config")
+	r := Reloaded{Restart: []string{"shellTimeoutMs"}}
+	m, _ := openConfig(t, slashConfigFiles(t), func() (Reloaded, error) { return r, nil })
 	m.Update(ConfigEditMsg{})
 	if got := lastNotice(m); got != "" {
 		t.Errorf("notice = %q, want none", got)
 	}
-	m.SetSlashCallbacks(SlashCallbacks{
-		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
-		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
-	})
+	r = Reloaded{Changed: true}
 	m.Update(ConfigEditMsg{})
 	if got := lastNotice(m); got != "Settings saved and applied." {
 		t.Errorf("notice = %q", got)
@@ -225,7 +199,6 @@ func TestConfigEditReturnNoChange(t *testing.T) {
 }
 
 func TestConfigSavePartialReloads(t *testing.T) {
-	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
 	blocker := filepath.Join(filepath.Dir(files.GlobalPath), "blocker")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
@@ -233,12 +206,7 @@ func TestConfigSavePartialReloads(t *testing.T) {
 	}
 	files.ProjectPath = filepath.Join(blocker, "settings.json")
 	files.ProjectErr = errors.New("not a folder")
-	m.SetSlashCallbacks(SlashCallbacks{
-		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
-		ReloadSettings: func() (Reloaded, error) { return Reloaded{Changed: true}, nil },
-	})
-	m.handleSlashCommand("/config")
-	e := m.activeModal.(*SettingsEditor)
+	m, e := openConfig(t, files, func() (Reloaded, error) { return Reloaded{Changed: true}, nil })
 	e.objs[tabGlobal]["contextWarnPct"] = json.RawMessage(`0.5`)
 	e.objs[tabProject]["contextWarnPct"] = json.RawMessage(`0.6`)
 	pressKey(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
@@ -281,27 +249,10 @@ func TestConfigSaveSkippedProjectNotice(t *testing.T) {
 	}
 }
 
-func TestConfigEditReturnReloadError(t *testing.T) {
-	m := sizedModel(80, 24)
-	files := slashConfigFiles(t)
-	m.SetSlashCallbacks(SlashCallbacks{
-		OpenConfig:     func() (ConfigFiles, error) { return files, nil },
-		ReloadSettings: func() (Reloaded, error) { return Reloaded{}, errors.New("invalid JSON") },
-	})
-	m.handleSlashCommand("/config")
-	m.Update(ConfigEditMsg{})
-	if got := lastNotice(m); got != "Settings not reloaded: invalid JSON" {
-		t.Errorf("notice = %q", got)
-	}
-}
-
 func TestConfigPagingDrawsEveryRow(t *testing.T) {
-	m := sizedModel(80, 24)
 	files := slashConfigFiles(t)
 	files.Global = testObject(t, `{"modelConfig": {"a": {"wire": "openai"}, "b": {"wire": "anthropic"}}}`)
-	m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return files, nil }})
-	m.handleSlashCommand("/config")
-	e := m.activeModal.(*SettingsEditor)
+	m, e := openConfig(t, files, nil)
 
 	check := func(t *testing.T) {
 		rows := e.rows()

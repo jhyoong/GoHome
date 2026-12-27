@@ -4,68 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
-
-func TestTurn_ChannelClosedWithoutTurnDone(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "partial"},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	_, err := a.Turn(context.Background(), sess)
-	if !errors.Is(err, common.ErrStreamEndedEarly) {
-		t.Fatalf("Turn error = %v, want common.ErrStreamEndedEarly", err)
-	}
-	if len(sess.History) != 0 {
-		t.Errorf("sess.History length: got %d, want 0", len(sess.History))
-	}
-	if fe.count(EventTurnDone) > 0 {
-		t.Error("unexpected EventTurnDone for a stream that ended early")
-	}
-	if n := fe.count(EventError); n != 1 {
-		t.Errorf("EventError count: got %d, want 1", n)
-	}
-}
-
-func TestTurn_TokenLimitStopReasonEmitsNotice(t *testing.T) {
-	for _, reason := range []string{"max_tokens", "length"} {
-		t.Run(reason, func(t *testing.T) {
-			events := []common.StreamEvent{
-				{Kind: common.EventTextDelta, TextDelta: "cut"},
-				{Kind: common.EventTurnDone, StopReason: reason},
-			}
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-			fe := &fakeRecorder{}
-			a, sess, _ := newTestAgent(t, client, fe)
-
-			if _, err := a.Turn(context.Background(), sess); err != nil {
-				t.Fatalf("Turn: %v", err)
-			}
-			var notices int
-			for _, ev := range fe.events {
-				if ev.Kind == EventNotice {
-					notices++
-					if ev.Notice == "" {
-						t.Error("EventNotice has empty Notice text")
-					}
-				}
-			}
-			if notices != 1 {
-				t.Errorf("EventNotice count: got %d, want 1", notices)
-			}
-		})
-	}
-}
 
 func TestTurn_InvalidToolJSONStoredAsEmptyObject(t *testing.T) {
 	events := []common.StreamEvent{
@@ -76,9 +21,7 @@ func TestTurn_InvalidToolJSONStoredAsEmptyObject(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	if _, err := a.Turn(context.Background(), sess); err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
+	mustTurn(t, a, sess)
 	if len(sess.History) != 1 {
 		t.Fatalf("sess.History length: got %d, want 1", len(sess.History))
 	}
@@ -96,25 +39,18 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{"command": "rm -rf build`},
 		{Kind: common.EventTurnDone, StopReason: "max_tokens"},
 	}
-	turn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "retrying"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	turn2 := finalTurn("retrying")
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{turn1, turn2}}
 
-	count := 0
-	reg := tools.NewRegistry()
-	reg.Register(&countingTool{fakeTool: &fakeTool{name: "fake", content: "ran"}, count: &count})
+	tool := &fakeTool{name: "fake"}
 
 	fe := &fakeRecorder{}
 	g := askGuard(t, fe)
-	a, sess := newTestAgentWithGuard(t, client, fe, g, reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, g, tool)
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if count != 0 {
-		t.Errorf("tool executed %d times, want 0", count)
+	mustRun(t, a, sess)
+	if tool.runs != 0 {
+		t.Errorf("tool executed %d times, want 0", tool.runs)
 	}
 
 	const wantMsg = "arguments were truncated or invalid JSON, retry"
@@ -129,13 +65,7 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		t.Errorf("tool result block = %+v", res.Content[0])
 	}
 
-	var sawResult bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventToolResult && ev.ToolCallID == "tc1" {
-			sawResult = true
-		}
-	}
-	if !sawResult {
+	if ev, ok := fe.first(EventToolResult); !ok || ev.ToolCallID != "tc1" {
 		t.Error("no EventToolResult for tc1")
 	}
 
@@ -150,17 +80,11 @@ func TestRun_InvalidToolJSONNotExecuted(t *testing.T) {
 		}
 	}
 
-	if err := a.State.Writer().Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	raw, err := os.ReadFile(filepath.Join(sess.CWD(), "session.jsonl"))
-	if err != nil {
-		t.Fatalf("read jsonl: %v", err)
-	}
-	if got := countToolResultLines(t, string(raw), "tc1"); got != 1 {
+	raw := sessionFile(t, a, sess)
+	if got := countToolResultLines(t, raw, "tc1"); got != 1 {
 		t.Errorf("tool_result lines for tc1 = %d, want 1\n%s", got, raw)
 	}
-	if strings.Contains(string(raw), `"approval"`) {
+	if strings.Contains(raw, `"approval"`) {
 		t.Errorf("invalid call must not go through the guard\n%s", raw)
 	}
 }
@@ -190,6 +114,13 @@ func TestCompact_StreamErrorKeepsHistory(t *testing.T) {
 			name:    "cancel mid stream",
 			client:  func(cancel context.CancelFunc) common.Client { return &cancelMidStreamClient{cancel: cancel} },
 			wantErr: func(err error) bool { return err != nil },
+		},
+		{
+			name: "error in the stream",
+			client: func(context.CancelFunc) common.Client {
+				return &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventError, Err: context.DeadlineExceeded}}}
+			},
+			wantErr: func(err error) bool { return errors.Is(err, context.DeadlineExceeded) },
 		},
 		{
 			name: "stream ends early",

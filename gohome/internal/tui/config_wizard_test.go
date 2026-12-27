@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,25 +15,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
 
-func TestConfigWizard_InitialStep(t *testing.T) {
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	if w.step != wizardStepWire {
-		t.Errorf("initial step: got %s, want %s", w.step, wizardStepWire)
-	}
-}
-
-func TestConfigWizard_Render_ShowsWireOptions(t *testing.T) {
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	lines := w.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "anthropic") {
-		t.Error("expected 'anthropic' option in wire step")
-	}
-	if !strings.Contains(joined, "openai") {
-		t.Error("expected 'openai' option in wire step")
-	}
-}
-
 func TestConfigWizard_FullFlow(t *testing.T) {
 	dir := t.TempDir()
 	outPath := dir + "/settings.json"
@@ -41,6 +22,9 @@ func TestConfigWizard_FullFlow(t *testing.T) {
 	var savedPath string
 	w := NewConfigWizard(WizardOptions{}, func() {}, func(path string) { savedPath = path })
 	w.opts.Path = outPath
+	if out := rendered(w); w.step != wizardStepWire || rowWith(out, "anthropic") == "" || rowWith(out, "openai") == "" {
+		t.Errorf("step %s, want both wire formats:\n%s", w.step, out)
+	}
 
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if w.step != wizardStepBaseURL {
@@ -217,12 +201,21 @@ func TestConfigWizard_CancelOnConfirmStep(t *testing.T) {
 	}
 }
 
-func wizardAtConfirm(outPath string) *ConfigWizard {
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	w.opts.Path = outPath
-	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
+func toConfirm(w *ConfigWizard) *ConfigWizard {
+	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://new", "env", "K"
 	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
 	w.step = wizardStepConfirm
+	w.buildStep()
+	return w
+}
+
+func wizardAtConfirm(outPath string) *ConfigWizard {
+	return toConfirm(NewConfigWizard(WizardOptions{Path: outPath}, func() {}, func(string) {}))
+}
+
+func wizardAtDenylist(outPath string, onClose func()) *ConfigWizard {
+	w := NewConfigWizard(WizardOptions{Path: outPath}, onClose, func(string) {})
+	w.step = wizardStepDenylistOffer
 	w.buildStep()
 	return w
 }
@@ -280,12 +273,7 @@ func TestConfigWizard_SaveFailureStaysAndShowsError(t *testing.T) {
 		t.Fatal(err)
 	}
 	saved := false
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) { saved = true })
-	w.opts.Path = filepath.Join(blocker, "settings.json")
-	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "env", "K"
-	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
-	w.step = wizardStepConfirm
-	w.buildStep()
+	w := toConfirm(NewConfigWizard(WizardOptions{Path: filepath.Join(blocker, "settings.json")}, func() {}, func(string) { saved = true }))
 
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if w.step != wizardStepConfirm {
@@ -306,10 +294,7 @@ func TestConfigWizard_DenylistFailureStaysAndShowsError(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	w.opts.Path = filepath.Join(blocker, "settings.json")
-	w.step = wizardStepDenylistOffer
-	w.buildStep()
+	w := wizardAtDenylist(filepath.Join(blocker, "settings.json"), func() {})
 
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if w.step != wizardStepDenylistOffer {
@@ -318,25 +303,6 @@ func TestConfigWizard_DenylistFailureStaysAndShowsError(t *testing.T) {
 	joined := StripAnsi(strings.Join(w.Render(80), "\n"))
 	if !strings.Contains(joined, "Denylist setup failed") {
 		t.Errorf("render missing error:\n%s", joined)
-	}
-}
-
-func TestConfigWizard_DenylistUsesBuiltInPatterns(t *testing.T) {
-	outPath := filepath.Join(t.TempDir(), "settings.json")
-	w := wizardAtConfirm(outPath)
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(outPath), "denylist.json"))
-	if err != nil {
-		t.Fatalf("read denylist: %v", err)
-	}
-	var df map[string][]string
-	if err := json.Unmarshal(data, &df); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if !reflect.DeepEqual(df["shell"], guard.DefaultDenyPatterns) {
-		t.Errorf("wizard denylist = %v, want built-in %v", df["shell"], guard.DefaultDenyPatterns)
 	}
 }
 
@@ -381,10 +347,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 	if !ok {
 		t.Fatalf("activeModal = %T, want *ConfigWizard", m.activeModal)
 	}
-	w.wire, w.baseURL, w.keySource, w.keyValue = "anthropic", "http://x", "literal", "secret"
-	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
-	w.step = wizardStepConfirm
-	w.buildStep()
+	toConfirm(w)
 
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	m.Update(enter)
@@ -425,10 +388,7 @@ func TestStartupWizard_ShowsDenylistOfferAfterSave(t *testing.T) {
 func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 	outPath := filepath.Join(t.TempDir(), "settings.json")
 	closed := false
-	w := NewConfigWizard(WizardOptions{}, func() { closed = true }, func(string) {})
-	w.opts.Path = outPath
-	w.step = wizardStepDenylistOffer
-	w.buildStep()
+	w := wizardAtDenylist(outPath, func() { closed = true })
 
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if closed {
@@ -447,10 +407,7 @@ func TestConfigWizard_DenylistShowsConfirmation(t *testing.T) {
 
 func TestConfigWizard_DenylistNoClosesWithoutConfirmation(t *testing.T) {
 	closed := false
-	w := NewConfigWizard(WizardOptions{}, func() { closed = true }, func(string) {})
-	w.opts.Path = filepath.Join(t.TempDir(), "settings.json")
-	w.step = wizardStepDenylistOffer
-	w.buildStep()
+	w := wizardAtDenylist(filepath.Join(t.TempDir(), "settings.json"), func() { closed = true })
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if !closed {
@@ -543,31 +500,26 @@ func TestConfigWizard_SaveRefusesInvalidFile(t *testing.T) {
 	}
 }
 
-func TestConfigWizard_DenylistKeepsExistingPatterns(t *testing.T) {
-	outPath := filepath.Join(t.TempDir(), "settings.json")
-	dlPath := filepath.Join(filepath.Dir(outPath), "denylist.json")
-	custom := "my-dangerous-cmd"
-	seed, _ := json.Marshal(map[string][]string{"shell": {custom, guard.DefaultDenyPatterns[0]}})
-	if err := os.WriteFile(dlPath, seed, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	w := NewConfigWizard(WizardOptions{}, func() {}, func(string) {})
-	w.opts.Path = outPath
-	w.step = wizardStepDenylistOffer
-	w.buildStep()
-	w.HandleInput(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	data, err := os.ReadFile(dlPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var df map[string][]string
-	if err := json.Unmarshal(data, &df); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	want := append([]string{custom}, guard.DefaultDenyPatterns...)
-	if !reflect.DeepEqual(df["shell"], want) {
-		t.Errorf("denylist = %v, want %v", df["shell"], want)
+func TestConfigWizard_DenylistPatterns(t *testing.T) {
+	const own = "my-dangerous-cmd"
+	seed, _ := json.Marshal(map[string][]string{"shell": {own, guard.DefaultDenyPatterns[0]}})
+	for name, c := range map[string]struct {
+		file string
+		want []string
+	}{
+		"no file":      {"", guard.DefaultDenyPatterns},
+		"own patterns": {string(seed), append([]string{own}, guard.DefaultDenyPatterns...)},
+	} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "denylist.json")
+		if c.file != "" {
+			overwrite(t, path, c.file)
+		}
+		pressEnter(wizardAtDenylist(filepath.Join(dir, "settings.json"), func() {}), 1)
+		var got []string
+		if err := json.Unmarshal([]byte(fileValue(t, path, "shell")), &got); err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%s: denylist = %v (%v), want %v", name, got, err, c.want)
+		}
 	}
 }
 

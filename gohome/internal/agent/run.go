@@ -56,7 +56,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 		}
 	}
 
-	tctx := tools.WithSession(ctx, sess)
+	ctx = tools.WithSession(ctx, sess)
 
 	defer func() {
 		if cancelled := runErr != nil && errors.Is(runErr, ctx.Err()); cancelled {
@@ -64,99 +64,104 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 		}
 	}()
 
-	for {
-		var toolUseBlocks, resultBlocks []common.Block
-		first := 0
-		var err error
-		if resume != nil {
-			toolUseBlocks, resultBlocks, first, err = takeParkedCalls(sess, resume.ToolUseID)
-		} else {
-			toolUseBlocks, err = a.request(tctx, sess)
-		}
+	if resume != nil {
+		calls, results, err := takeParkedCalls(sess, resume.ToolUseID)
 		if err != nil {
 			return err
 		}
-
-		if len(toolUseBlocks) == 0 {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			if steerText := a.drainSteer(); steerText != "" {
-				a.deliverSteer(sess, steerText)
-				continue
-			}
-			return nil
+		if err := a.runCalls(ctx, sess, calls, results, resume.ChildID); err != nil {
+			return err
 		}
+	}
 
-		var firstDenied *DeniedError
-		var steerText string
-		for i := first; i < len(toolUseBlocks); i++ {
-			block := toolUseBlocks[i]
-			if staysParked(ctx, sess) {
-				return a.park(sess, resultBlocks, block.ToolUseID, &ParkedError{ChildID: sess.Parked.ChildID})
-			}
-			if i > first && steerText == "" && firstDenied == nil && ctx.Err() == nil {
-				steerText = a.drainSteer()
-			}
-
-			var res tools.Result
-			switch {
-			case ctx.Err() != nil:
-				res = skippedResult(common.SkipCancelled, cancelSkipMsg)
-			case firstDenied != nil:
-				res = skippedResult(common.SkipAfterDenied, denySkipMsg)
-			case steerText != "":
-				res = skippedResult(common.SkipSteered, steerSkipMsg)
-			case block.InvalidInput:
-				res = errorResult(invalidToolInputMsg)
-			default:
-				if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
-					res = errorResult(fmt.Sprintf(wrongKeyMsg, err))
-				}
-			}
-
-			var elapsed time.Duration
-			if res.Content == "" {
-				var err error
-				if resume != nil && i == first && resume.ChildID != "" {
-					res, elapsed, err = a.dispatchParkedChild(tctx, sess, block, resume.ChildID)
-				} else {
-					res, elapsed, err = a.dispatchTool(tctx, sess, block)
-				}
-				switch {
-				case !callStillWaits(err):
-					errors.As(err, &firstDenied)
-				case ctx.Err() == nil || staysParked(ctx, sess):
-					return a.park(sess, resultBlocks, block.ToolUseID, err)
-				default:
-					res = skippedResult(common.SkipCancelled, cancelSkipMsg)
-				}
-			}
-			res = capResult(block.ToolName, res, resultBlocks, a.State.ModelSettings().ContextWindow)
-			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
-			sess.Parked = nil
+	for {
+		calls, err := a.request(ctx, sess)
+		if err != nil {
+			return err
 		}
-		resume = nil
-		appendResults(sess, resultBlocks)
-
+		if len(calls) > 0 {
+			if err := a.runCalls(ctx, sess, calls, nil, ""); err != nil {
+				return err
+			}
+			continue
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-
-		if firstDenied != nil {
-			a.emit(sess.ID, Event{
-				Kind: EventToolDenied,
-			})
-			return firstDenied
-		}
-
+		steerText := a.drainSteer()
 		if steerText == "" {
+			return nil
+		}
+		a.deliverSteer(sess, steerText)
+	}
+}
+
+func (a *Agent) runCalls(ctx context.Context, sess *session.Session, calls, results []common.Block, parkedChildID string) error {
+	var firstDenied *DeniedError
+	var steerText string
+	for i, block := range calls {
+		if staysParked(ctx, sess) {
+			return a.park(sess, results, block.ToolUseID, &ParkedError{ChildID: sess.Parked.ChildID})
+		}
+		if i > 0 && steerText == "" && firstDenied == nil && ctx.Err() == nil {
 			steerText = a.drainSteer()
 		}
-		if steerText != "" {
-			a.deliverSteer(sess, steerText)
+
+		res, skipped := a.skipCall(ctx, block, firstDenied != nil, steerText != "")
+		var elapsed time.Duration
+		if !skipped {
+			var err error
+			if i == 0 && parkedChildID != "" {
+				res, elapsed, err = a.dispatchParkedChild(ctx, sess, block, parkedChildID)
+			} else {
+				res, elapsed, err = a.dispatchTool(ctx, sess, block)
+			}
+			switch {
+			case !callStillWaits(err):
+				errors.As(err, &firstDenied)
+			case ctx.Err() == nil || staysParked(ctx, sess):
+				return a.park(sess, results, block.ToolUseID, err)
+			default:
+				res = skippedResult(common.SkipCancelled, cancelSkipMsg)
+			}
 		}
+		res = capResult(block.ToolName, res, results, a.State.ModelSettings().ContextWindow)
+		results = append(results, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
+		sess.Parked = nil
 	}
+	appendResults(sess, results)
+
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if firstDenied != nil {
+		a.emit(sess.ID, Event{Kind: EventToolDenied})
+		return firstDenied
+	}
+	if steerText == "" {
+		steerText = a.drainSteer()
+	}
+	if steerText != "" {
+		a.deliverSteer(sess, steerText)
+	}
+	return nil
+}
+
+func (a *Agent) skipCall(ctx context.Context, block common.Block, denied, steered bool) (res tools.Result, skipped bool) {
+	switch {
+	case ctx.Err() != nil:
+		return skippedResult(common.SkipCancelled, cancelSkipMsg), true
+	case denied:
+		return skippedResult(common.SkipAfterDenied, denySkipMsg), true
+	case steered:
+		return skippedResult(common.SkipSteered, steerSkipMsg), true
+	case block.InvalidInput:
+		return errorResult(invalidToolInputMsg), true
+	}
+	if err := a.Tools.CheckKeys(block.ToolName, json.RawMessage(block.InputJSON)); err != nil {
+		return errorResult(fmt.Sprintf(wrongKeyMsg, err)), true
+	}
+	return tools.Result{}, false
 }
 
 func (a *Agent) request(ctx context.Context, sess *session.Session) ([]common.Block, error) {
@@ -200,19 +205,19 @@ func toolCalls(hist []common.Message) []common.Block {
 	return calls
 }
 
-func takeParkedCalls(sess *session.Session, id string) (calls, results []common.Block, first int, err error) {
+func takeParkedCalls(sess *session.Session, id string) (calls, results []common.Block, err error) {
 	hist := sess.History
 	if n := len(hist); n > 0 && hist[n-1].Role == common.RoleTool {
 		results = slices.Clip(hist[n-1].Content)
 		hist = slices.Clip(hist[:n-1])
 	}
 	calls = toolCalls(hist)
-	first = slices.IndexFunc(calls, func(b common.Block) bool { return b.ToolUseID == id })
+	first := slices.IndexFunc(calls, func(b common.Block) bool { return b.ToolUseID == id })
 	if first < 0 {
-		return nil, nil, 0, fmt.Errorf("the parked tool call %s is not in the last reply", id)
+		return nil, nil, fmt.Errorf("the parked tool call %s is not in the last reply", id)
 	}
 	sess.History = hist
-	return calls, results, first, nil
+	return calls[first:], results, nil
 }
 
 func appendResults(sess *session.Session, results []common.Block) {
@@ -243,8 +248,12 @@ func staysParked(ctx context.Context, sess *session.Session) bool {
 
 func (a *Agent) markRunFailed(sess *session.Session, err error) {
 	blocks := []common.Block{{Kind: common.BlockText, Text: runFailedPrefix + err.Error()}}
-	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
-	a.save(session.AssistantMessage{Content: blocks, StopReason: "error"})
+	a.appendReply(sess, session.AssistantMessage{Content: blocks, StopReason: "error"})
+}
+
+func (a *Agent) appendReply(sess *session.Session, msg session.AssistantMessage) {
+	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: msg.Content, StopReason: msg.StopReason})
+	a.save(msg)
 }
 
 const runFailedPrefix = "[Run failed] "
@@ -258,8 +267,7 @@ func (a *Agent) markCancelled(sess *session.Session, partial string) {
 		text = partial + "\n\n" + cancelledMarker
 	}
 	blocks := []common.Block{{Kind: common.BlockText, Text: text}}
-	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
-	a.save(session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
+	a.appendReply(sess, session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
 }
 
 type runMark struct {

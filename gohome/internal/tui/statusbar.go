@@ -25,6 +25,13 @@ func formatTokens(n int) string {
 	return fmt.Sprintf("%.1fk", k)
 }
 
+func usedPct(used, total int) int {
+	if total <= 0 {
+		return 0
+	}
+	return min(int(float64(used)/float64(total)*100), 100)
+}
+
 func shortenPath(path, home string) string {
 	h := home
 	for len(h) > 0 && os.IsPathSeparator(h[len(h)-1]) {
@@ -43,10 +50,7 @@ func shortenPath(path, home string) string {
 }
 
 func (m *Model) statusBar() string {
-	sv, ok := m.sessions[m.focused]
-	if !ok {
-		return ""
-	}
+	sv := m.focusedSession()
 
 	modelDisplay := cmp.Or(m.configName, m.modelName, "?")
 	if m.modelName != "" && m.configName != "" && m.modelName != m.configName {
@@ -58,11 +62,6 @@ func (m *Model) statusBar() string {
 
 	bar := progressBar(used, total, 10)
 
-	pct := 0
-	if total > 0 {
-		pct = min(int(float64(used)/float64(total)*100), 100)
-	}
-
 	project := m.focused
 	if m.cwd != "" {
 		project = filepath.Base(m.cwd)
@@ -73,7 +72,7 @@ func (m *Model) statusBar() string {
 
 	cwdDisplay := shortenPath(m.cwd, m.homeDir)
 
-	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct)
+	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), usedPct(used, total))
 	tags := ""
 	if m.yolo {
 		tags += " · " + yoloStyle.Render("[YOLO]")
@@ -89,11 +88,7 @@ func (m *Model) statusBar() string {
 		var parts []string
 		if !m.chat.IsAutoScroll() {
 			currentLine, totalLines := m.chat.ScrollInfo(m.winW)
-			scrollPct := 0
-			if totalLines > 0 {
-				scrollPct = int(float64(currentLine) / float64(totalLines) * 100)
-			}
-			parts = append(parts, fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, scrollPct))
+			parts = append(parts, fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, usedPct(currentLine, totalLines)))
 		}
 		parts = append(parts, m.navHints(sv)...)
 		right = strings.Join(parts, " · ")
@@ -154,7 +149,7 @@ func fitStatusLeft(project, cwd, model, tokens string, width int) string {
 func (m *Model) navHints(sv *SessionView) []string {
 	var hints []string
 	if e := m.selectedEntry(); m.timelineHasKeys() && e != nil {
-		if e.Kind == KindTool && e.ToolName == "subagent" && m.sessions[e.ChildSessionID] != nil {
+		if isSubagentCall(e) && m.sessions[e.ChildSessionID] != nil {
 			hints = append(hints, "enter to open")
 		}
 	}

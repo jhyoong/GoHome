@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -76,24 +77,27 @@ func (f *answerFrontend) RequestApproval(context.Context, guard.ApprovalRequest)
 	return f.dec, f.err
 }
 
-func parkedHistory() []common.Message {
-	return []common.Message{
+func startParkedLoop(t *testing.T, client common.Client, approvalErr error) (*testLoop, *answerFrontend) {
+	t.Helper()
+	fe := &answerFrontend{
+		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
+		dec:              guard.ApprovalDecision{Outcome: guard.AllowOnce},
+		err:              approvalErr,
+	}
+	l := startLoop(t, fe, client)
+	l.sess.History = []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
 		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "fake", InputJSON: `{}`}}},
 	}
+	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+	return l, fe
 }
 
 func TestInputLoop_ResumeParkedInput(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
 		{Kind: common.EventTextDelta, TextDelta: "done"}, turnEnd("end_turn"),
 	}}}
-	fe := &answerFrontend{
-		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
-		dec:              guard.ApprovalDecision{Outcome: guard.AllowOnce},
-	}
-	l := startLoop(t, fe, client)
-	l.sess.History = parkedHistory()
-	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+	l, fe := startParkedLoop(t, client, nil)
 
 	fe.input <- agent.UserInput{ResumeParked: true}
 	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
@@ -103,14 +107,8 @@ func TestInputLoop_ResumeParkedInput(t *testing.T) {
 	for _, m := range l.sess.History {
 		roles = append(roles, m.Role)
 	}
-	want := []common.Role{common.RoleUser, common.RoleAssistant, common.RoleTool, common.RoleAssistant}
-	if len(roles) != len(want) {
+	if want := []common.Role{common.RoleUser, common.RoleAssistant, common.RoleTool, common.RoleAssistant}; !slices.Equal(roles, want) {
 		t.Fatalf("roles = %v, want %v", roles, want)
-	}
-	for i := range want {
-		if roles[i] != want[i] {
-			t.Fatalf("roles = %v, want %v", roles, want)
-		}
 	}
 	if l.sess.Parked != nil {
 		t.Errorf("Parked = %+v, want nil", l.sess.Parked)
@@ -120,28 +118,26 @@ func TestInputLoop_ResumeParkedInput(t *testing.T) {
 	}
 }
 
-func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
-	var logs bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+func captureLogs(t *testing.T) *bytes.Buffer {
+	logs, old := &bytes.Buffer{}, slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, nil)))
 	t.Cleanup(func() { slog.SetDefault(old) })
+	return logs
+}
 
-	fe := &answerFrontend{
-		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
-		err:              tools.ErrParked,
-	}
-	l := startLoop(t, fe, &llmtest.Client{})
-	l.sess.History = parkedHistory()
-	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
-	var runErr error
-	l.loop.onRunEnd = func(err error) { runErr = err }
+func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
+	logs := captureLogs(t)
+
+	l, fe := startParkedLoop(t, &llmtest.Client{}, tools.ErrParked)
+	var end string
+	l.loop.onRunEnd = func(outcome, _ string) { end = outcome }
 
 	fe.input <- agent.UserInput{ResumeParked: true}
 	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
 	l.stop(t)
 
-	if !errors.Is(runErr, tools.ErrParked) {
-		t.Errorf("run error = %v, want ErrParked", runErr)
+	if end != "parked" {
+		t.Errorf("outcome = %q, want parked", end)
 	}
 	if strings.Contains(logs.String(), "agent run failed") {
 		t.Errorf("the park was logged as a failure: %s", logs.String())
@@ -149,10 +145,7 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 }
 
 func TestInputLoop_CancelIsNotAFailure(t *testing.T) {
-	var logs bytes.Buffer
-	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
-	t.Cleanup(func() { slog.SetDefault(old) })
+	logs := captureLogs(t)
 
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, blockingClient(t))
@@ -169,18 +162,9 @@ func TestInputLoop_CancelIsNotAFailure(t *testing.T) {
 
 func TestInputLoop_UnsavedApprovalKeepsTheCallWaiting(t *testing.T) {
 	client := &llmtest.Client{}
-	fe := &answerFrontend{
-		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
-		dec:              guard.ApprovalDecision{Outcome: guard.AllowOnce},
-	}
-	l := startLoop(t, fe, client)
-	l.sess.History = parkedHistory()
-	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+	l, fe := startParkedLoop(t, client, nil)
 	var ends []string
-	l.loop.onRunEnd = func(err error) {
-		outcome, text := runOutcome(err)
-		ends = append(ends, outcome+": "+text)
-	}
+	l.loop.onRunEnd = func(outcome, text string) { ends = append(ends, outcome+": "+text) }
 	if err := l.writer.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -217,10 +201,10 @@ func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	}}
 	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
 	l := startLoop(t, fe, client)
-	var errs []error
+	var ends []string
 	ended := make(chan struct{}, 1)
-	l.loop.onRunEnd = func(err error) {
-		if errs = append(errs, err); len(errs) == 1 {
+	l.loop.onRunEnd = func(outcome, _ string) {
+		if ends = append(ends, outcome); len(ends) == 1 {
 			l.loop.cancelRun()
 		}
 		ended <- struct{}{}
@@ -230,8 +214,8 @@ func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 		<-ended
 	}
 	l.stop(t)
-	if errs[0] != nil || errs[1] != nil {
-		t.Errorf("run errors = %v, want none", errs)
+	if !slices.Equal(ends, []string{"done", "done"}) {
+		t.Errorf("outcomes = %v, want both done", ends)
 	}
 	if n := len(client.Requests()); n != 2 {
 		t.Errorf("%d model requests, want 2", n)
@@ -243,17 +227,6 @@ func TestInputLoop_RunEndAfterTheSessionIsWritten(t *testing.T) {
 	l := startLoop(t, fe, &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
 	}})
-	notSaved := func() int {
-		fe.mu.Lock()
-		defer fe.mu.Unlock()
-		n := 0
-		for _, ev := range fe.events {
-			if ev.Kind == agent.EventNotice && strings.HasPrefix(ev.Notice, "session not saved") {
-				n++
-			}
-		}
-		return n
-	}
 	bad := false
 	big := strings.Repeat("x", 1<<20)
 	fe.onEmit = func(ev agent.Event) {
@@ -273,13 +246,13 @@ func TestInputLoop_RunEndAfterTheSessionIsWritten(t *testing.T) {
 	}
 	ends := make(chan seen, 1)
 	path := l.path
-	l.loop.onRunEnd = func(error) {
+	l.loop.onRunEnd = func(_, _ string) {
 		st, err := os.Stat(path)
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		ends <- seen{st.Size(), notSaved()}
+		ends <- seen{st.Size(), len(fe.notices())}
 	}
 
 	fe.input <- agent.UserInput{Text: "go"}
@@ -326,14 +299,8 @@ func TestInputLoop_CancelledInputDoesNotRun(t *testing.T) {
 }
 
 func TestInputLoop_CancelledParkedInput(t *testing.T) {
-	fe := &answerFrontend{
-		recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)},
-		dec:              guard.ApprovalDecision{Outcome: guard.AllowOnce},
-	}
 	client := &llmtest.Client{}
-	l := startLoop(t, fe, client)
-	l.sess.History = parkedHistory()
-	l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+	l, fe := startParkedLoop(t, client, nil)
 
 	fe.input <- cancelledInput(agent.UserInput{ResumeParked: true})
 	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
@@ -365,17 +332,7 @@ func TestInputLoop_ForeignWriteIsANotice(t *testing.T) {
 		l.loop.cancelRun()
 	}
 	notices := make(chan string, 1)
-	l.loop.onRunEnd = func(error) {
-		fe.mu.Lock()
-		defer fe.mu.Unlock()
-		text := ""
-		for _, ev := range fe.events {
-			if ev.Kind == agent.EventNotice {
-				text += ev.Notice
-			}
-		}
-		notices <- text
-	}
+	l.loop.onRunEnd = func(_, _ string) { notices <- strings.Join(fe.notices(), "") }
 
 	fe.input <- agent.UserInput{Text: "mine"}
 	got := <-notices

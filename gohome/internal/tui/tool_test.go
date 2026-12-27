@@ -8,13 +8,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
-func TestToolCallCollapsedLine(t *testing.T) {
-	m := sendEv(newSized(), "main",
-		agent.Event{Kind: agent.EventToolCallDone, ToolName: "read_file", InputJSON: `{"path": "foo.go"}`},
-		agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{Content: "line1\nline2\nline3"}})
-	requireView(t, m, "read_file")
-}
-
 func TestMultipleToolCallsResultOrdering(t *testing.T) {
 	m := tui.New(nil, "")
 

@@ -44,7 +44,7 @@ The suggested pattern for **Allow always** is the exact full command (ending in 
 
 ## Questions from the model
 
-The model can ask you 1 to 4 questions during a run with the `question` tool, and continues with your answers. The questions show in place of the editor, in whichever view you are in. A question from a subagent starts with its session ID.
+The model can ask you 1 to 4 questions during a run with the `question` tool, and continues with your answers. The questions show in place of the editor, in whichever view you are in. The title of a question from a subagent names the task of that subagent.
 
 | Key | Action |
 |---|---|

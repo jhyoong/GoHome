@@ -27,7 +27,7 @@ func TestCheckApprovalDir(t *testing.T) {
 	sub := filepath.Join(proj, "sub")
 	for _, tc := range []struct{ dir, want string }{{proj, ""}, {sub, sub}} {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-		g := NewGuard(emptyWhitelist(t), fe, nil)
+		g := NewGuard(shellRules(), fe, nil)
 		ctx := tools.WithSession(context.Background(), toolstest.NewSession(proj, tc.dir))
 		if _, err := g.Check(ctx, "s", "shell", shellInput("ls")); err != nil {
 			t.Fatal(err)

@@ -1,6 +1,9 @@
 package config
 
-import "time"
+import (
+	"cmp"
+	"time"
+)
 
 const (
 	DefaultContextWindow     = 128_000
@@ -34,43 +37,27 @@ const (
 	DefaultMaxClassifierRetries = 1
 )
 
+func orDefault[T int | float64](v, def T) T {
+	if v <= 0 {
+		return def
+	}
+	return v
+}
+
 func (s Settings) WithDefaults() Settings {
-	if s.ShellTimeoutMs <= 0 {
-		s.ShellTimeoutMs = DefaultShellTimeoutMs
-	}
-	if s.MaxShellTimeoutMs <= 0 {
-		s.MaxShellTimeoutMs = DefaultMaxShellTimeoutMs
-	}
-
-	if s.ContextWarnPct <= 0 {
-		s.ContextWarnPct = DefaultContextWarnPct
-	}
-	if s.ContextCritPct <= 0 {
-		s.ContextCritPct = DefaultContextCritPct
-	}
-
-	if s.RenderThrottleMs == 0 {
-		s.RenderThrottleMs = DefaultRenderThrottleMs
-	}
-
-	if s.AutoCompactMode == "" {
-		s.AutoCompactMode = CompactModePercentage
-	}
-	if s.AutoCompactPct <= 0 {
-		s.AutoCompactPct = DefaultAutoCompactPct
-	}
-	if s.AutoCompactLeftover <= 0 {
-		s.AutoCompactLeftover = DefaultAutoCompactLeftover
-	}
+	s.ShellTimeoutMs = orDefault(s.ShellTimeoutMs, DefaultShellTimeoutMs)
+	s.MaxShellTimeoutMs = orDefault(s.MaxShellTimeoutMs, DefaultMaxShellTimeoutMs)
+	s.ContextWarnPct = orDefault(s.ContextWarnPct, DefaultContextWarnPct)
+	s.ContextCritPct = orDefault(s.ContextCritPct, DefaultContextCritPct)
+	s.RenderThrottleMs = cmp.Or(s.RenderThrottleMs, DefaultRenderThrottleMs)
+	s.AutoCompactMode = cmp.Or(s.AutoCompactMode, CompactModePercentage)
+	s.AutoCompactPct = orDefault(s.AutoCompactPct, DefaultAutoCompactPct)
+	s.AutoCompactLeftover = orDefault(s.AutoCompactLeftover, DefaultAutoCompactLeftover)
 
 	if s.WebSearch != nil {
 		ws := *s.WebSearch
-		if ws.MaxResults == 0 {
-			ws.MaxResults = DefaultWebMaxResults
-		}
-		if ws.FetchMaxBytes == 0 {
-			ws.FetchMaxBytes = DefaultWebFetchMaxBytes
-		}
+		ws.MaxResults = cmp.Or(ws.MaxResults, DefaultWebMaxResults)
+		ws.FetchMaxBytes = cmp.Or(ws.FetchMaxBytes, DefaultWebFetchMaxBytes)
 		s.WebSearch = &ws
 	}
 	return s

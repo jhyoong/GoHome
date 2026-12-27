@@ -10,15 +10,12 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
 var galleryFlag = flag.Bool("gallery", false, "write docs/design/gallery.html")
-
-const galleryOut = "../../../docs/design/gallery.html"
 
 const termCSS = `body { background:#111; color:#ccc; font-family: -apple-system, sans-serif; margin: 24px; }
 h1 { font-size: 20px; } h2 { font-size: 14px; font-weight: normal; color:#999; margin: 28px 0 6px; }
@@ -31,22 +28,16 @@ type galleryState struct {
 	height  int
 	entries []tui.TimelineEntry
 	sel     int
-	build   func(*tui.Model) *tui.Model
+	build   scene
 }
 
 func galleryModel(w, h int, st galleryState) *tui.Model {
-	m := newModel(nil)
-	m = apply(m, tea.WindowSizeMsg{Width: w, Height: h})
-	for _, e := range st.entries {
-		m.AddTimelineEntry("main", e)
-	}
+	m := entries(st.entries...)(sizedModel(w, h))
 	if st.build != nil {
 		m = st.build(m)
 	}
-	if st.sel >= 0 {
-		for range st.sel {
-			m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-		}
+	for range st.sel {
+		m = apply(m, fcKeyDown)
 	}
 	return m
 }
@@ -95,54 +86,63 @@ func galleryStates() []galleryState {
 		{Kind: tui.KindUser, Text: "now run everything"}, pending}
 
 	return []galleryState{
-		{name: "user prompt and reply", entries: []tui.TimelineEntry{user, reply}, sel: -1},
-		{name: "multi-line user prompt", entries: []tui.TimelineEntry{{Kind: tui.KindUser, Text: gUserMulti}, intro}, sel: -1},
-		{name: "thinking collapsed and expanded", entries: []tui.TimelineEntry{user, thinking, intro, thinkingExp}, sel: -1},
-		{name: "shell tool collapsed", entries: []tui.TimelineEntry{user, intro, shell}, sel: -1},
-		{name: "shell tool expanded", entries: []tui.TimelineEntry{user, intro, shellExp}, sel: -1},
-		{name: "failed tool", entries: []tui.TimelineEntry{user, failed}, sel: -1},
-		{name: "running tool", entries: []tui.TimelineEntry{user, pending}, sel: -1},
-		{name: "edit diff: success, pending, denied", entries: []tui.TimelineEntry{edit("success"), edit("pending"), edit("error")}, height: 40, sel: -1},
-		{name: "subagent lines: done, running with tail, waiting, skipped", entries: []tui.TimelineEntry{user}, sel: -1,
-			build: func(m *tui.Model) *tui.Model {
-				return subagentScene(m, []string{"done", "running", "waiting", "skipped"})
-			}},
-		{name: "subagent lines: failed, stopped, cancelled", entries: []tui.TimelineEntry{user}, sel: -1,
-			build: func(m *tui.Model) *tui.Model { return subagentScene(m, []string{"failed", "stopped", "cancelled"}) }},
-		{name: "notice", entries: []tui.TimelineEntry{user, intro, notice}, sel: -1},
-		{name: "user prompt with images", entries: []tui.TimelineEntry{userImages, intro}, sel: -1},
-		{name: "read tool returning an image", entries: []tui.TimelineEntry{{Kind: tui.KindUser, Text: "what does docs/shot.png show?"}, readImage}, sel: -1},
-		{name: "vision notice", entries: []tui.TimelineEntry{visionNotice}, sel: -1},
-		{name: "turn stats", entries: []tui.TimelineEntry{user, reply, stats}, sel: -1},
+		{name: "user prompt and reply", entries: []tui.TimelineEntry{user, reply}},
+		{name: "multi-line user prompt", entries: []tui.TimelineEntry{{Kind: tui.KindUser, Text: gUserMulti}, intro}},
+		{name: "thinking collapsed and expanded", entries: []tui.TimelineEntry{user, thinking, intro, thinkingExp}},
+		{name: "shell tool collapsed", entries: []tui.TimelineEntry{user, intro, shell}},
+		{name: "shell tool expanded", entries: []tui.TimelineEntry{user, intro, shellExp}},
+		{name: "failed tool", entries: []tui.TimelineEntry{user, failed}},
+		{name: "running tool", entries: []tui.TimelineEntry{user, pending}},
+		{name: "edit diff: success, pending, denied", entries: []tui.TimelineEntry{edit("success"), edit("pending"), edit("error")}, height: 40},
+		{name: "subagent lines: done, running with tail, waiting, skipped", entries: []tui.TimelineEntry{user},
+			build: subagentScene("done", "running", "waiting", "skipped")},
+		{name: "subagent lines: failed, stopped, cancelled", entries: []tui.TimelineEntry{user},
+			build: subagentScene("failed", "stopped", "cancelled")},
+		{name: "notice", entries: []tui.TimelineEntry{user, intro, notice}},
+		{name: "user prompt with images", entries: []tui.TimelineEntry{userImages, intro}},
+		{name: "read tool returning an image", entries: []tui.TimelineEntry{{Kind: tui.KindUser, Text: "what does docs/shot.png show?"}, readImage}},
+		{name: "vision notice", entries: []tui.TimelineEntry{visionNotice}},
+		{name: "turn stats", entries: []tui.TimelineEntry{user, reply, stats}},
 		{name: "selected tool, collapsed", entries: []tui.TimelineEntry{user, intro, shell, reply}, sel: 2},
 		{name: "selected tool, expanded", entries: []tui.TimelineEntry{user, intro, shellExp, reply}, sel: 2},
-		{name: "approval: shell command, with subagent tabs", entries: []tui.TimelineEntry{user, intro}, height: 30, sel: -1,
+		{name: "approval: shell command, with subagent tabs", entries: []tui.TimelineEntry{user, intro}, height: 30,
 			build: func(m *tui.Model) *tui.Model {
-				m = subagentScene(m, []string{"done", "running", "waiting"})
+				m = subagentScene("done", "running", "waiting")(m)
 				childReq := fcShellReq
 				childReq.SessionID = "main-sub-2"
 				return fcApproval(fcShellReq, childReq)(m)
 			}},
-		{name: "approval: edit from a subagent", entries: []tui.TimelineEntry{user, intro}, height: 36, sel: -1,
+		{name: "approval: edit from a subagent", entries: []tui.TimelineEntry{user, intro}, height: 36,
 			build: func(m *tui.Model) *tui.Model {
-				m = subagentScene(m, []string{"done", "running"})
+				m = subagentScene("done", "running")(m)
 				return fcApproval(guard.ApprovalRequest{SessionID: "main-sub-2", Tool: "edit", Input: []byte(previewEditInput)})(m)
 			}},
-		{name: "approval: editing the rule", entries: []tui.TimelineEntry{user, intro}, sel: -1, build: fcApproval(fcShellReq, fcRunes("e"))},
-		{name: "approval: a write that has no rule", entries: []tui.TimelineEntry{user, intro}, sel: -1, build: fcApproval(fcConfigReq)},
-		{name: "sudo password", entries: []tui.TimelineEntry{user, intro}, sel: -1, build: fcApproval(fcSudoReq, fcRunes("1"), fcRunes("pw"))},
-		{name: "background menu, yolo mode", sel: -1, build: func(m *tui.Model) *tui.Model { return fcBackgroundMenu(m, true) }},
-		{name: "question prompt, several questions", entries: []tui.TimelineEntry{user, intro}, sel: -1,
+		{name: "approval: editing the rule", entries: []tui.TimelineEntry{user, intro}, build: fcApproval(fcShellReq, fcRunes("e"))},
+		{name: "approval: a write that has no rule", entries: []tui.TimelineEntry{user, intro}, build: fcApproval(fcConfigReq)},
+		{name: "sudo password", entries: []tui.TimelineEntry{user, intro}, build: fcApproval(fcSudoReq, fcRunes("1"), fcRunes("pw"))},
+		{name: "background menu, yolo mode", build: fcBackgroundMenu(true)},
+		{name: "question prompt, several questions", entries: []tui.TimelineEntry{user, intro},
 			build: fcQuestion("main", fcQuestions, fcRunes("1"), fcRunes("1"), fcRunes("2"))},
-		{name: "answered questions", entries: []tui.TimelineEntry{user, fcQuestionEntry, reply}, sel: -1},
-		{name: "long session", entries: long, height: 40, sel: -1},
+		{name: "answered questions", entries: []tui.TimelineEntry{user, fcQuestionEntry, reply}},
+		{name: "long session", entries: long, height: 40},
 	}
 }
 
 func TestGallery(t *testing.T) {
-	if !*galleryFlag {
-		t.Skip("run with -gallery to write docs/design/gallery.html")
+	writePage(t, *galleryFlag, "gallery.html", galleryHTML)
+}
+
+func writePage(t *testing.T, on bool, name string, page func() string) {
+	t.Helper()
+	if !on {
+		t.Skip("run with -gallery or -flowchart to write docs/design/" + name)
 	}
+	if err := os.WriteFile(filepath.Join("../../../docs/design", name), []byte(page()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func galleryHTML() string {
 	var sb strings.Builder
 	sb.WriteString(`<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>gohome TUI gallery</title>
@@ -160,11 +160,5 @@ func TestGallery(t *testing.T) {
 		}
 	}
 	sb.WriteString("</body></html>\n")
-
-	if err := os.MkdirAll(filepath.Dir(galleryOut), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(galleryOut, []byte(sb.String()), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	return sb.String()
 }

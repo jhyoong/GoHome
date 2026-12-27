@@ -44,10 +44,6 @@ func (ed *fieldEdit) cycles() bool {
 	return false
 }
 
-func (e *SettingsEditor) pending(tab int) map[string]json.RawMessage {
-	return e.objs[tab]
-}
-
 func (e *SettingsEditor) handleEdit(msg tea.KeyPressMsg) {
 	ed := e.edit
 	switch msg.String() {

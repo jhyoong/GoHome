@@ -49,14 +49,7 @@ func ResolveModel(name string, cfg ModelConfig) (ResolvedModel, error) {
 	if missing := cfg.Missing(); len(missing) > 0 {
 		return ResolvedModel{}, atKey(fmt.Errorf("model config %q: %s %w", name, missing[0], errRequired), "modelConfig", name, missing[0])
 	}
-	return ResolvedModel{Thinking: thinking, ThinkingBudget: budget, MaxTokens: maxTokensOf(cfg)}, nil
-}
-
-func maxTokensOf(cfg ModelConfig) int {
-	if cfg.MaxTokens <= 0 {
-		return DefaultMaxTokens
-	}
-	return cfg.MaxTokens
+	return ResolvedModel{Thinking: thinking, ThinkingBudget: budget, MaxTokens: orDefault(cfg.MaxTokens, DefaultMaxTokens)}, nil
 }
 
 func ResolveThinking(name string, cfg ModelConfig) (common.ThinkingMode, int, error) {
@@ -80,11 +73,8 @@ func ResolveThinking(name string, cfg ModelConfig) (common.ThinkingMode, int, er
 		return mode, cfg.ThinkingBudget, nil
 	}
 
-	budget := cfg.ThinkingBudget
-	if budget <= 0 {
-		budget = DefaultThinkingBudget
-	}
-	maxTokens := maxTokensOf(cfg)
+	budget := orDefault(cfg.ThinkingBudget, DefaultThinkingBudget)
+	maxTokens := orDefault(cfg.MaxTokens, DefaultMaxTokens)
 	if budget < MinThinkingBudget {
 		return "", 0, atKey(fmt.Errorf("model config %q: thinkingBudget %d is below the minimum of %d", name, budget, MinThinkingBudget),
 			"modelConfig", name, "thinkingBudget")

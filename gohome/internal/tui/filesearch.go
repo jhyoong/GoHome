@@ -62,32 +62,13 @@ func (p *FileSearchPopup) search(query string) tea.Cmd {
 	return searchFilesCmd(ctx, query)
 }
 
-func (p *FileSearchPopup) MoveDown() {
-	if len(p.results) == 0 {
+func (p *FileSearchPopup) move(delta int) {
+	n := len(p.results)
+	if n == 0 {
 		return
 	}
-	p.selected = (p.selected + 1) % len(p.results)
-	p.clampOffset()
-}
-
-func (p *FileSearchPopup) MoveUp() {
-	if len(p.results) == 0 {
-		return
-	}
-	p.selected--
-	if p.selected < 0 {
-		p.selected = len(p.results) - 1
-	}
-	p.clampOffset()
-}
-
-func (p *FileSearchPopup) clampOffset() {
-	if p.selected < p.offset {
-		p.offset = p.selected
-	}
-	if p.selected >= p.offset+maxVisibleFiles {
-		p.offset = p.selected - maxVisibleFiles + 1
-	}
+	p.selected = (p.selected + delta + n) % n
+	p.offset = min(max(p.offset, p.selected-maxVisibleFiles+1), p.selected)
 }
 
 func (p *FileSearchPopup) SelectedPath() string {
@@ -109,11 +90,7 @@ func (p *FileSearchPopup) SetResults(query string, results []ScoredResult) {
 
 func (p *FileSearchPopup) Hide() {
 	p.stop()
-	p.visible = false
-	p.results = nil
-	p.selected = 0
-	p.offset = 0
-	p.query = ""
+	*p = *NewFileSearchPopup()
 }
 
 func (p *FileSearchPopup) Render(width int) []string {
@@ -132,10 +109,7 @@ func (p *FileSearchPopup) Render(width int) []string {
 		if i == p.selected {
 			prefix = selMarker + " "
 		}
-		line := prefix + sanitizeText(r.Path)
-		if VisualWidth(line) > width {
-			line = TruncateText(line, width)
-		}
+		line := TruncateText(prefix+sanitizeText(r.Path), width)
 		if i == p.selected {
 			line = selectRow(line, width)
 		}

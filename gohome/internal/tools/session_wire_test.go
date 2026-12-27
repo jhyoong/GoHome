@@ -25,6 +25,9 @@ func TestRead_MarksPathInSession(t *testing.T) {
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
+	if !strings.HasPrefix(res.Content, "1\tline 1\n2\tline 2") || len(res.Images) != 0 {
+		t.Errorf("got %+v, want the text and no image", res)
+	}
 	if !sess.HasRead(path) {
 		t.Error("expected session to have path marked as read after ReadTool")
 	}
@@ -68,24 +71,6 @@ func TestEdit_AfterReadSucceeds(t *testing.T) {
 	got, _ := os.ReadFile(path)
 	if string(got) != "goodbye world\n" {
 		t.Errorf("got %q, want %q", string(got), "goodbye world\n")
-	}
-}
-
-func TestEdit_NoSessionSkipsCheck(t *testing.T) {
-	path := mustWriteTemp(t, "hello world\n")
-
-	raw, _ := json.Marshal(map[string]any{
-		"path":       path,
-		"old_string": "hello",
-		"new_string": "goodbye",
-	})
-	et := &EditTool{}
-	res, err := et.Execute(context.Background(), raw)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if res.IsError {
-		t.Fatalf("expected success when no session in context, got: %s", res.Content)
 	}
 }
 

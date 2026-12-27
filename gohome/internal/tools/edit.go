@@ -43,47 +43,43 @@ type editInput struct {
 func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp editInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return Result{IsError: true, Content: "edit: invalid input: " + err.Error()}, nil
+		return failf("edit: invalid input: %v", err)
 	}
 	inp.Path = ResolvePath(ctx, inp.Path)
 
 	if inp.OldString == "" {
-		return Result{IsError: true, Content: "edit: old_string must not be empty; use the write tool to create or overwrite a file"}, nil
+		return failf("edit: old_string must not be empty; use the write tool to create or overwrite a file")
 	}
 
 	if s := SessionFrom(ctx); s != nil {
 		if !s.HasRead(inp.Path) {
-			return Result{IsError: true, Content: "edit: file must be read first"}, nil
+			return failf("edit: file must be read first")
 		}
 		if s.ChangedSinceRead(inp.Path) {
-			return Result{IsError: true, Content: fmt.Sprintf("edit: %q changed since it was read; read it again before editing", inp.Path)}, nil
+			return failf("edit: %q changed since it was read; read it again before editing", inp.Path)
 		}
 	}
 
 	data, err := ReadForEdit(inp.Path)
 	if err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot read %q: %v", inp.Path, err)}, nil
+		return failf("edit: cannot read %q: %v", inp.Path, err)
 	}
 
 	content := string(data)
 	oldStr, newStr, count := MatchEdit(content, inp.OldString, inp.NewString)
 
 	if count == 0 {
-		return Result{IsError: true, Content: fmt.Sprintf("edit: no match for old_string in %q", inp.Path)}, nil
+		return failf("edit: no match for old_string in %q", inp.Path)
 	}
 
-	replaceAll := inp.ReplaceAll
-	if count > 1 && !replaceAll {
-		return Result{
-			IsError: true,
-			Content: fmt.Sprintf("edit: old_string is not unique in %q (%d occurrences); use replace_all to replace all", inp.Path, count),
-		}, nil
+	if count > 1 && !inp.ReplaceAll {
+		return failf("edit: old_string is not unique in %q (%d occurrences); use replace_all to replace all", inp.Path, count)
 	}
 
 	updated := strings.ReplaceAll(content, oldStr, newStr)
 
 	if err := WriteFileAtomic(inp.Path, []byte(updated), newFileMode); err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot write %q: %v", inp.Path, err)}, nil
+		return failf("edit: cannot write %q: %v", inp.Path, err)
 	}
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)

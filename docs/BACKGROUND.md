@@ -9,11 +9,11 @@ A run can go on after its terminal goes away, and you can come back to it from a
 | Park | The run stops at the call and the gohome process exits. The session file records the call, and waits for you. A call that is already allowed and only needs the sudo password runs when that password is cached |
 | Carry on, deny | The call is refused, and the model tries another way. Not available while yolo or auto mode is on |
 | Carry on, auto | The auto mode classifier decides. Calls it rejects, and classifier failures, are refused |
-| Carry on, yolo | Every call is allowed, except writes to gohome config files or skill folders and `sudo` with no known password, which are refused. The denylist still applies |
+| Carry on, yolo | Every call is allowed, except the two kinds named below this table. The denylist still applies |
 
 A question from the model (see [Questions from the model](APPROVALS.md#questions-from-the-model)) also needs you. With Park, the run stops at the question, and it shows again when you open the session. With the carry-on policies nobody answers it: the model is told to use its own judgement. An answer you gave before you left still counts.
 
-The carry-on policies decide as the headless policies do. Writes to gohome config files or skill folders, and `sudo` calls that need a password gohome does not have, are refused. A sudo password you already gave and cached is used.
+The carry-on policies decide as the headless policies do. Two kinds of calls are refused under each of them: writes to gohome config files or skill folders, and `sudo` calls that need a password gohome does not have. A sudo password you already gave and cached is used.
 
 While the menu is open, a tool call that needs approval or asks a question waits, and a line above the chat says so. Its prompt shows when you go back to the session. If you pick a policy, the policy decides the call.
 

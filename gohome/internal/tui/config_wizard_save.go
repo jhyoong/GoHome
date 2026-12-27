@@ -2,88 +2,70 @@ package tui
 
 import (
 	"encoding/json"
-	"maps"
 	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-func (w *ConfigWizard) entryOwned() []string {
-	owned := []string{"wire", "baseURL", "apiKey", "apiKeyEnv", "modelName", "contextWindow",
-		"maxTokens", "reasoningEffort", "maxTokensField", "thinkingBudget", "promptCache"}
-	if w.wire != string(config.WireOpenAI) {
-		owned = append(owned, "thinking", "chatTemplateEnableThinking")
-	}
-	return owned
+type wizardKey struct {
+	path  []string
+	value any
 }
 
-func (w *ConfigWizard) entryValues() map[string]any {
-	v := map[string]any{
-		"wire":          w.wire,
-		"baseURL":       w.baseURL,
-		"modelName":     w.modelName,
-		"contextWindow": w.ctxWindow,
-	}
-	switch w.keySource {
-	case "env":
-		v["apiKeyEnv"] = w.keyValue
-	case "literal":
-		v["apiKey"] = w.keyValue
-	}
-	if w.maxTokens > 0 {
-		v["maxTokens"] = w.maxTokens
-	}
-	if w.reasoningEffort != "" {
-		v["reasoningEffort"] = w.reasoningEffort
-	}
-	if w.wire == string(config.WireOpenAI) {
-		if w.maxTokensField != "" {
-			v["maxTokensField"] = w.maxTokensField
+func (w *ConfigWizard) keys() []wizardKey {
+	openai := w.wire == string(config.WireOpenAI)
+	var keys []wizardKey
+	add := func(use bool, value any, path ...string) {
+		if !use {
+			value = nil
 		}
-		return v
+		keys = append(keys, wizardKey{path, value})
 	}
-	if w.thinking != "" {
-		v["thinking"] = w.thinking
+	entry := func(key string, value any, use bool) { add(use, value, "modelConfig", w.configName, key) }
+	entry("wire", w.wire, true)
+	entry("baseURL", w.baseURL, true)
+	entry("modelName", w.modelName, true)
+	entry("contextWindow", w.ctxWindow, true)
+	entry("apiKey", w.keyValue, w.keySource == "literal")
+	entry("apiKeyEnv", w.keyValue, w.keySource == "env")
+	entry("maxTokens", w.maxTokens, w.maxTokens > 0)
+	entry("reasoningEffort", w.reasoningEffort, w.reasoningEffort != "")
+	entry("maxTokensField", w.maxTokensField, openai && w.maxTokensField != "")
+	entry("thinkingBudget", w.thinkingBudget, !openai && w.thinking == "budget" && w.thinkingBudget > 0)
+	entry("promptCache", true, !openai && w.promptCache)
+	if !openai {
+		entry("thinking", w.thinking, w.thinking != "")
+		entry("chatTemplateEnableThinking", nil, false)
 	}
-	if w.thinking == "budget" && w.thinkingBudget > 0 {
-		v["thinkingBudget"] = w.thinkingBudget
+
+	add(true, w.configName, "defaultModel")
+	add(true, w.sudoCache, "cacheSudoPassword")
+	if w.webSearch {
+		add(true, "searxng", "webSearch", "backend")
+		add(true, w.webSearchURL, "webSearch", "baseURL")
+	} else {
+		add(false, nil, "webSearch")
 	}
-	if w.promptCache {
-		v["promptCache"] = true
-	}
-	return v
+	add(w.appendText != "", w.appendText, "systemPrompt", "append")
+	add(w.themeSelection != "", w.themeSelection, "theme", "selection")
+	add(w.themeInlineCode != "", w.themeInlineCode, "theme", "inlineCodeHighlights")
+	return keys
 }
 
 func (w *ConfigWizard) buildObject(base map[string]json.RawMessage) map[string]json.RawMessage {
-	obj := make(map[string]json.RawMessage, len(base))
-	maps.Copy(obj, base)
-	editObject(obj, "modelConfig", func(models map[string]json.RawMessage) {
-		editObject(models, w.configName, func(e map[string]json.RawMessage) {
-			for _, k := range w.entryOwned() {
-				delete(e, k)
-			}
-			for k, v := range w.entryValues() {
-				e[k] = rawJSON(v)
-			}
-		})
-	})
-	obj["defaultModel"] = rawJSON(w.configName)
-	obj["cacheSudoPassword"] = rawJSON(w.sudoCache)
-	if w.webSearch {
-		editObject(obj, "webSearch", func(ws map[string]json.RawMessage) {
-			ws["backend"] = rawJSON("searxng")
-			ws["baseURL"] = rawJSON(w.webSearchURL)
-		})
-	} else {
-		delete(obj, "webSearch")
+	obj := config.CloneObject(base)
+	for _, group := range []string{"systemPrompt", "theme"} {
+		if len(rawObject(obj, group)) == 0 {
+			delete(obj, group)
+		}
 	}
-	editObject(obj, "systemPrompt", func(sp map[string]json.RawMessage) {
-		setOrDelete(sp, "append", w.appendText)
-	})
-	editObject(obj, "theme", func(th map[string]json.RawMessage) {
-		setOrDelete(th, "selection", w.themeSelection)
-		setOrDelete(th, "inlineCodeHighlights", w.themeInlineCode)
-	})
+	for _, k := range w.keys() {
+		if k.value == nil {
+			config.DeleteValue(obj, k.path)
+		} else {
+			config.SetValue(obj, k.path, rawJSON(k.value))
+		}
+	}
 	return obj
 }
 
@@ -112,26 +94,7 @@ func (w *ConfigWizard) save() error {
 }
 
 func (w *ConfigWizard) ownedPath(p []string) bool {
-	switch len(p) {
-	case 1:
-		switch p[0] {
-		case "defaultModel", "cacheSudoPassword":
-			return true
-		case "webSearch":
-			return !w.webSearch
-		}
-	case 2:
-		switch p[0] + "." + p[1] {
-		case "webSearch.backend", "webSearch.baseURL", "systemPrompt.append",
-			"theme.selection", "theme.inlineCodeHighlights":
-			return true
-		}
-	case 3:
-		if p[0] == "modelConfig" && p[1] == w.configName {
-			return slices.Contains(w.entryOwned(), p[2])
-		}
-	}
-	return false
+	return slices.ContainsFunc(w.keys(), func(k wizardKey) bool { return slices.Equal(k.path, p) })
 }
 
 func (w *ConfigWizard) check(obj map[string]json.RawMessage) error {
@@ -140,30 +103,6 @@ func (w *ConfigWizard) check(obj map[string]json.RawMessage) error {
 		return err
 	}
 	return config.CheckUsedModels(s, w.configName)
-}
-
-func editObject(obj map[string]json.RawMessage, key string, fn func(map[string]json.RawMessage)) {
-	var sub map[string]json.RawMessage
-	if raw, ok := obj[key]; ok {
-		_ = json.Unmarshal(raw, &sub)
-	}
-	if sub == nil {
-		sub = map[string]json.RawMessage{}
-	}
-	fn(sub)
-	if len(sub) == 0 {
-		delete(obj, key)
-		return
-	}
-	obj[key] = rawJSON(sub)
-}
-
-func setOrDelete(obj map[string]json.RawMessage, key, v string) {
-	if v == "" {
-		delete(obj, key)
-		return
-	}
-	obj[key] = rawJSON(v)
 }
 
 func rawJSON(v any) json.RawMessage {

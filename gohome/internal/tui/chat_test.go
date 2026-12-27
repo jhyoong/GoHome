@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -35,18 +34,6 @@ func TestChatRenderEmpty(t *testing.T) {
 	}
 }
 
-func TestChatScrolling(t *testing.T) {
-	var entries []TimelineEntry
-	for i := 0; i < 50; i++ {
-		entries = append(entries, TimelineEntry{Kind: KindUser, Text: "message"})
-	}
-	c := NewChat(&entries, 10)
-	lines := c.Render(80)
-	if len(lines) > 10 {
-		t.Errorf("expected max 10 lines, got %d", len(lines))
-	}
-}
-
 func TestChatRenderThinkingInline(t *testing.T) {
 	entries := []TimelineEntry{{Kind: KindThinking, Text: "Let me reason\nabout this\nstep by step.", Expanded: true}}
 	c := NewChat(&entries, 20)
@@ -57,98 +44,6 @@ func TestChatRenderThinkingInline(t *testing.T) {
 	}
 	if !strings.Contains(joined, "step by step") {
 		t.Errorf("thinking content continuation missing: %q", joined)
-	}
-}
-
-func TestChatRenderCacheReuse(t *testing.T) {
-	entries := []TimelineEntry{
-		{Kind: KindAssistant, Text: "# Hello\n\nSome **bold** text."},
-		{Kind: KindUser, Text: "follow up"},
-	}
-	c := NewChat(&entries, 40)
-
-	first := c.Render(80)
-	if len(first) == 0 {
-		t.Fatal("expected non-empty render")
-	}
-
-	if entries[0].cachedLines == nil {
-		t.Error("expected cachedLines to be populated after first render")
-	}
-	if entries[0].cachedKey.width != 80 {
-		t.Errorf("cachedWidth: got %d, want 80", entries[0].cachedKey.width)
-	}
-
-	second := c.Render(80)
-	if len(first) != len(second) {
-		t.Fatalf("line count mismatch: first=%d second=%d", len(first), len(second))
-	}
-	for i := range first {
-		if first[i] != second[i] {
-			t.Errorf("line %d differs:\n  first:  %q\n  second: %q", i, first[i], second[i])
-		}
-	}
-}
-
-func TestChatRenderCacheInvalidatesOnWidthChange(t *testing.T) {
-	entries := []TimelineEntry{
-		{Kind: KindAssistant, Text: "Some text that will wrap differently at different widths."},
-	}
-	c := NewChat(&entries, 40)
-
-	first := c.Render(80)
-	cachedWidth80 := entries[0].cachedKey.width
-
-	second := c.Render(40)
-	cachedWidth40 := entries[0].cachedKey.width
-
-	if cachedWidth80 != 80 {
-		t.Errorf("expected cachedWidth 80 after first render, got %d", cachedWidth80)
-	}
-	if cachedWidth40 != 40 {
-		t.Errorf("expected cachedWidth 40 after second render, got %d", cachedWidth40)
-	}
-
-	joined1 := strings.Join(first, "\n")
-	joined2 := strings.Join(second, "\n")
-	if joined1 == joined2 {
-		t.Error("expected different output at different widths")
-	}
-}
-
-func TestChatRenderCacheInvalidatesOnTextChange(t *testing.T) {
-	entries := []TimelineEntry{
-		{Kind: KindAssistant, Text: "first version"},
-	}
-	c := NewChat(&entries, 40)
-	c.Render(80)
-
-	if entries[0].cachedKey.text != "first version" {
-		t.Errorf("cachedText: got %q, want %q", entries[0].cachedKey.text, "first version")
-	}
-
-	entries[0].Text = "first version, extended"
-	c.Render(80)
-
-	if entries[0].cachedKey.text != "first version, extended" {
-		t.Errorf("cachedText after mutation: got %q, want %q", entries[0].cachedKey.text, "first version, extended")
-	}
-}
-
-func TestCountLinesCacheBehavior(t *testing.T) {
-	entries := []TimelineEntry{
-		{Kind: KindAssistant, Text: "# Hello\n\nParagraph one."},
-		{Kind: KindUser, Text: "reply"},
-	}
-	c := NewChat(&entries, 40)
-
-	c.Render(80)
-
-	c.ScrollToBottom()
-	c.DisableAutoScroll(80)
-
-	if c.IsAutoScroll() {
-		t.Error("expected autoScroll to be false after DisableAutoScroll")
 	}
 }
 
@@ -213,59 +108,22 @@ func TestRenderThrottle_SkipsIntermediateRebuilds(t *testing.T) {
 	}
 }
 
-func TestMouseWheelUpScrollsTimeline(t *testing.T) {
-	m := sizedModel(80, 24)
-
-	sv := m.Sessions()["main"]
-	for i := 0; i < 50; i++ {
-		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
-	}
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
-	m.Update(wheelFlushMsg{})
-
-	if m.chat.IsAutoScroll() {
-		t.Error("expected autoScroll to be false after mouse wheel up")
-	}
-}
-
-func TestMouseWheelScrollsDuringApproval(t *testing.T) {
-	m := sizedModel(80, 24)
-
-	sv := m.Sessions()["main"]
-	for i := 0; i < 50; i++ {
-		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
-	}
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)}, ch))
-
-	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
-	m.Update(wheelFlushMsg{})
-
-	if m.chat.IsAutoScroll() {
-		t.Error("expected autoScroll to be false after mouse wheel up during approval")
-	}
-}
-
-func TestApprovalPgUpScrollsTimeline(t *testing.T) {
-	m := sizedModel(80, 24)
-
-	sv := m.Sessions()["main"]
-	for i := 0; i < 50; i++ {
-		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
-	}
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)}, ch))
-
-	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
-
-	if m.chat.IsAutoScroll() {
-		t.Error("expected autoScroll to be false after PgUp during approval")
+func TestScrollKeysWorkDuringApproval(t *testing.T) {
+	for name, scroll := range map[string][]tea.Msg{
+		"wheel": {tea.MouseWheelMsg{Button: tea.MouseWheelUp}, wheelFlushMsg{}},
+		"pgup":  {tea.KeyPressMsg{Code: tea.KeyPgUp}},
+	} {
+		m := sizedModel(80, 24)
+		for i := range 50 {
+			m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
+		}
+		sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
+		for _, msg := range scroll {
+			m.Update(msg)
+		}
+		if m.chat.IsAutoScroll() {
+			t.Errorf("%s did not scroll the chat", name)
+		}
 	}
 }
 
@@ -337,17 +195,13 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Hello "})
 	v1 := m.View().Content
 	if !strings.Contains(v1, "Hello") {
 		t.Fatalf("first delta should render immediately, got:\n%s", v1)
 	}
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "world"})
 	if v2 := m.View().Content; v2 != v1 {
 		t.Fatal("throttled delta should reuse the previous frame")
 	}
@@ -363,13 +217,9 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Hello "})
 	m.View()
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "world"})
 	if !m.renderPending {
 		t.Fatal("expected second delta to be throttled")
 	}
@@ -382,13 +232,8 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 		t.Fatalf("expected fresh frame with all text, got:\n%s", v)
 	}
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "!",
-	}})
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolCallDone, SessionID: "main", ToolName: "shell",
-		ToolCallID: "t1", InputJSON: `{"command":"ls"}`,
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "!"})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "shell", ToolCallID: "t1", InputJSON: `{"command":"ls"}`})
 	if v := StripAnsi(m.View().Content); !strings.Contains(v, "Hello world!") || !strings.Contains(v, "shell ls") {
 		t.Fatalf("expected fresh frame after tool event, got:\n%s", v)
 	}

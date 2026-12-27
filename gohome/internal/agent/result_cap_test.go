@@ -95,17 +95,13 @@ func TestRun_LargeResultsStayInTheWindow(t *testing.T) {
 				n++
 				return turns[n-1]
 			}}
-			reg := tools.NewRegistry()
-			reg.Register(&fakeTool{name: "big", content: numberedLines(60 * 1024)})
 			fe := &fakeRecorder{}
-			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), &fakeTool{name: "big", content: numberedLines(60 * 1024)})
 			a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.8}
 			setWindow(a, window)
 			a.AddUserMessage(sess, UserInput{Text: "go"})
 
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			if fe.count(EventCompacted) == 0 {
 				t.Error("no compaction, so the test does not cover the kept messages")
 			}
@@ -223,14 +219,10 @@ func TestCapResult_ImagesUseTheLimit(t *testing.T) {
 
 func TestRun_CutResultIsTheSameEverywhere(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "big:t1"), finalTurn("done")}}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "big", content: numberedLines(50_000)})
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), &fakeTool{name: "big", content: numberedLines(50_000)})
 	setWindow(a, 12_000)
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatal(err)
-	}
+	mustRun(t, a, sess)
 
 	inHistory := toolResultText(sess.History, "t1")
 	if !strings.Contains(inHistory, "[Cut: ") {
@@ -308,8 +300,6 @@ func TestRun_CutSkillIsMarkedIncomplete(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	reg := tools.NewRegistry()
-	reg.Register(tools.SkillTool{Set: skills.Scan(root, "", nil)})
 	var a *Agent
 	calls := 0
 	client := &respondClient{respond: func(common.Request) []common.StreamEvent {
@@ -322,11 +312,9 @@ func TestRun_CutSkillIsMarkedIncomplete(t *testing.T) {
 		}
 		return toolUseTurn(fmt.Sprintf("t%d", calls), "skill", `{"name":"x"}`)
 	}}
-	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.SkillTool{Set: skills.Scan(root, "", nil)})
 	setWindow(a, 12_000)
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatal(err)
-	}
+	mustRun(t, a, sess)
 	for _, id := range []string{"t1", "t2"} {
 		if got := toolResultText(sess.History, id); !strings.HasSuffix(got, "These instructions are incomplete. Read the rest of SKILL.md with the read tool before you follow them.]") {
 			t.Errorf("%s: a cut skill does not say so: ...%q", id, got[max(0, len(got)-200):])

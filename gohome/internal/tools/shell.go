@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -118,10 +116,10 @@ func sudoPasswordPipe(password string) (*os.File, error) {
 func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result, err error) {
 	var inp shellInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return Result{IsError: true, Content: "shell: invalid input: " + err.Error()}, nil
+		return failf("shell: invalid input: %v", err)
 	}
 	if inp.CWD != nil {
-		return Result{IsError: true, Content: "shell: the cwd field is not supported; run cd <dir> instead, and later calls start in that folder"}, nil
+		return failf("shell: the cwd field is not supported; run cd <dir> instead, and later calls start in that folder")
 	}
 
 	defaultTimeout, maxTimeout := s.timeouts()
@@ -140,7 +138,7 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		dir, notice = startDir(sess)
 		f, err := os.CreateTemp("", "gohome-pwd-*")
 		if err != nil {
-			return Result{IsError: true, Content: "shell: folder tracking file: " + err.Error()}, nil
+			return failf("shell: folder tracking file: %v", err)
 		}
 		pwdFile = f.Name()
 		_ = f.Close()
@@ -153,7 +151,7 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 	if pw := SudoPasswordFrom(ctx); pw != "" && runtime.GOOS != "windows" {
 		f, err := sudoPasswordPipe(pw)
 		if err != nil {
-			return Result{IsError: true, Content: "shell: sudo password pipe: " + err.Error()}, nil
+			return failf("shell: sudo password pipe: %v", err)
 		}
 		defer func() { _ = f.Close() }()
 		passwordFile = f
@@ -191,19 +189,8 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		cmd.ExtraFiles = []*os.File{passwordFile}
 	}
 
-	pr, pw := io.Pipe()
-
-	cmd.Stdout = pw
-	cmd.Stderr = pw
-
-	captureBuf := newCappedBuffer(shellOutputKeep, shellOutputKeep)
-	var wg sync.WaitGroup
-
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		_, _ = io.Copy(captureBuf, pr)
-	}()
+	output := newCappedBuffer(shellOutputKeep, shellOutputKeep)
+	cmd.Stdout, cmd.Stderr = output, output
 
 	startErr := cmd.Start()
 	var waitErr error
@@ -211,34 +198,22 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		tree.add(cmd.Process)
 		waitErr = cmd.Wait()
 	}
-	pw.CloseWithError(io.EOF)
-	wg.Wait()
 
 	stopped := killed.Load() || (startErr != nil && ctx.Err() != nil)
 	if stopped && ctx.Err() == context.DeadlineExceeded {
-		return Result{IsError: true, Content: withPartialOutput(fmt.Sprintf("shell: timed out after %dms", timeoutMs), captureBuf.String())}, nil
+		return Result{IsError: true, Content: withPartialOutput(fmt.Sprintf("shell: timed out after %dms", timeoutMs), output.String())}, nil
 	}
 	if stopped && ctx.Err() == context.Canceled {
-		return Result{IsError: true, Content: withPartialOutput("shell: cancelled", captureBuf.String())}, nil
+		return Result{IsError: true, Content: withPartialOutput("shell: cancelled", output.String())}, nil
 	}
 
 	if startErr != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("shell: failed to start: %v", startErr)}, nil
+		return failf("shell: failed to start: %v", startErr)
 	}
 
-	exitCode := 0
-	bgNote := false
-	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		bgNote = true
-		if cmd.ProcessState != nil {
-			exitCode = cmd.ProcessState.ExitCode()
-		}
-	} else if waitErr != nil {
-		if exitErr, ok := waitErr.(*exec.ExitError); ok {
-			exitCode = exitErr.ExitCode()
-		} else {
-			return Result{IsError: true, Content: fmt.Sprintf("shell: command error: %v", waitErr)}, nil
-		}
+	outputStillOpen := errors.Is(waitErr, exec.ErrWaitDelay)
+	if _, exited := waitErr.(*exec.ExitError); waitErr != nil && !exited && !outputStillOpen {
+		return failf("shell: command error: %v", waitErr)
 	}
 
 	if sess != nil {
@@ -247,12 +222,12 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 		}
 	}
 
-	captured := strings.TrimRight(captureBuf.String(), "\n")
-	content := fmt.Sprintf("[exit code %d]\n%s", exitCode, captured)
+	captured := strings.TrimRight(output.String(), "\n")
+	content := fmt.Sprintf("[exit code %d]\n%s", cmd.ProcessState.ExitCode(), captured)
 	if captured != "" {
 		content += "\n"
 	}
-	if bgNote {
+	if outputStillOpen {
 		content += "[shell: a background process still holds the output open; remaining output ignored]\n"
 	}
 

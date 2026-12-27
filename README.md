@@ -128,7 +128,7 @@ In the TUI, `Ctrl+H` shows the keys and commands, `Esc` `Esc` cancels a run, and
 | [Control mode](docs/CONTROL.md) | The `--control` protocol and the session commands |
 | [Background runs](docs/BACKGROUND.md) | Leaving a run, parking, the viewer |
 | [Docker](docs/DOCKER.md) | The release images and local testing |
-| [Troubleshooting](docs/TROUBLESHOOTING.md) | Windows Defender |
+| [Troubleshooting](docs/TROUBLESHOOTING.md) | Windows Defender, damaged session files, timeouts, replies that are not a stream, the debug log |
 | [Changelog](CHANGELOG.md) | Changes in each release |
 
 For contributors: [AGENTS.md](AGENTS.md) has the build, test and architecture notes, [docs/GOAL.md](docs/GOAL.md) the goals, and [docs/ADR.md](docs/ADR.md) the design decisions.

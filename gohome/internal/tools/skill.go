@@ -42,14 +42,14 @@ func (t SkillTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		Name string `json:"name"`
 	}
 	if err := json.Unmarshal(in, &args); err != nil {
-		return Result{Content: "invalid input: " + err.Error(), IsError: true}, nil
+		return failf("invalid input: %v", err)
 	}
 	if args.Name == "" {
-		return Result{Content: "name is required", IsError: true}, nil
+		return failf("name is required")
 	}
 	text, err := t.Set.Load(args.Name)
 	if err != nil {
-		return Result{Content: err.Error(), IsError: true}, nil
+		return failf("%v", err)
 	}
 	if shown, ok := ctx.Value(skillTextShownKey{}).(func(string) bool); ok && shown(text) {
 		return Result{Content: SkillAlreadyLoaded(args.Name)}, nil

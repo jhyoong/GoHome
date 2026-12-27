@@ -26,7 +26,7 @@ func maskQuotes(cmd string) string {
 			i = end
 		case '\'':
 			ansiC := i > 0 && cmd[i-1] == '$'
-			end := singleQuoteEnd(cmd, i+1, ansiC)
+			end := closingQuote(cmd, i+1, '\'', ansiC)
 			writeQuoted(&b, cmd[i+1:end], strings.Repeat("x", end-i-1))
 			i = end + 1
 		case '"':
@@ -49,13 +49,13 @@ func writeQuoted(b *strings.Builder, raw, masked string) {
 	b.WriteString(masked)
 }
 
-func singleQuoteEnd(cmd string, start int, ansiC bool) int {
+func closingQuote(cmd string, start int, quote byte, escapes bool) int {
 	for j := start; j < len(cmd); j++ {
-		if ansiC && cmd[j] == '\\' {
+		if escapes && cmd[j] == '\\' {
 			j++
 			continue
 		}
-		if cmd[j] == '\'' {
+		if cmd[j] == quote {
 			return j
 		}
 	}
@@ -77,7 +77,7 @@ func doubleQuote(cmd string, start int) (end int, masked string) {
 			b.WriteString("$(" + maskQuotes(cmd[j+2:e]) + ")")
 			j = e + 1
 		case cmd[j] == '`':
-			e := backtickEnd(cmd, j+1)
+			e := closingQuote(cmd, j+1, '`', true)
 			b.WriteString("`" + maskQuotes(cmd[j+1:e]) + "`")
 			j = e + 1
 		default:
@@ -95,7 +95,7 @@ func substEnd(cmd string, start int) int {
 		case '\\':
 			j++
 		case '\'':
-			j = singleQuoteEnd(cmd, j+1, j > 0 && cmd[j-1] == '$')
+			j = closingQuote(cmd, j+1, '\'', j > 0 && cmd[j-1] == '$')
 		case '"':
 			j, _ = doubleQuote(cmd, j+1)
 		case '(':
@@ -105,19 +105,6 @@ func substEnd(cmd string, start int) int {
 			if depth == 0 {
 				return j
 			}
-		}
-	}
-	return len(cmd)
-}
-
-func backtickEnd(cmd string, start int) int {
-	for j := start; j < len(cmd); j++ {
-		if cmd[j] == '\\' {
-			j++
-			continue
-		}
-		if cmd[j] == '`' {
-			return j
 		}
 	}
 	return len(cmd)

@@ -13,71 +13,18 @@ import (
 )
 
 func TestGenerateEditDiff(t *testing.T) {
-	fileContent := "line1\nline2\nline3\nfunc Old() {\nline5\nline6\nline7\n"
-
-	tests := []struct {
-		name      string
-		content   string
-		oldStr    string
-		newStr    string
-		wantEmpty bool
-	}{
-		{
-			name:    "simple single-line replacement",
-			content: fileContent,
-			oldStr:  "func Old() {",
-			newStr:  "func New() {",
-		},
-		{
-			name:    "multi-line replacement",
-			content: fileContent,
-			oldStr:  "func Old() {\nline5",
-			newStr:  "func New() {\n    return nil",
-		},
-		{
-			name:      "no match returns empty",
-			content:   fileContent,
-			oldStr:    "nonexistent",
-			newStr:    "replacement",
-			wantEmpty: true,
-		},
-		{
-			name:    "match at start of file",
-			content: fileContent,
-			oldStr:  "line1",
-			newStr:  "lineA",
-		},
-		{
-			name:    "match at end of file",
-			content: "line1\nline2\nline3\n",
-			oldStr:  "line3",
-			newStr:  "lineZ",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			diff := generateEditDiff(tt.content, tt.oldStr, tt.newStr)
-			if tt.wantEmpty {
-				if diff != "" {
-					t.Errorf("expected empty diff, got:\n%s", diff)
-				}
-				return
-			}
-			if diff == "" {
-				t.Error("expected non-empty diff")
-			}
-			t.Logf("diff output:\n%s", diff)
-		})
-	}
-}
-
-func TestGenerateEditDiffLineBreaks(t *testing.T) {
 	const file = "a:\n    b\ne\nf\n"
+	const seven = "line1\nline2\nline3\nfunc Old() {\nline5\nline6\nline7\n"
 	for _, c := range []struct {
 		name, content, old, new string
 		want                    []string
 	}{
+		{"one line", seven, "func Old() {", "func New() {", []string{"2    line2", "3    line3", "4  - func Old() {", "4  + func New() {", "5    line5", "6    line6"}},
+		{"two lines", seven, "func Old() {\nline5", "func New() {\n    return nil",
+			[]string{"2    line2", "3    line3", "4  - func Old() {", "5  - line5", "4  + func New() {", "5  +     return nil", "6    line6", "7    line7"}},
+		{"no match", seven, "nonexistent", "replacement", []string{""}},
+		{"start of the file", seven, "line1", "lineA", []string{"1  - line1", "1  + lineA", "2    line2", "3    line3"}},
+		{"end of the file", "line1\nline2\nline3\n", "line3", "lineZ", []string{"1    line1", "2    line2", "3  - line3", "3  + lineZ"}},
 		{"both end with a break", file, "    b\n", "    c\n", []string{"1    a:", "2  -     b", "2  +     c", "3    e", "4    f"}},
 		{"line removed", file, "    b\n", "", []string{"1    a:", "2  -     b", "3    e", "4    f"}},
 		{"line added", file, "    b\n", "    b\n    c\n", []string{"1    a:", "2  -     b", "2  +     b", "3  +     c", "3    e", "4    f"}},

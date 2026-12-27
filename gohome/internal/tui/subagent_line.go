@@ -31,14 +31,14 @@ func firstLine(s string) string {
 	return strings.TrimSpace(expandTabs(s))
 }
 
-func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo {
+func (m *Model) subagentInfoFor(e *TimelineEntry) subagentInfo {
 	var info subagentInfo
-	info.State, info.Reason = m.subagentStateOf(parentID, e)
+	info.State, info.Reason = m.subagentStateOf(e)
 	arg, _ := rawToolArg("subagent", e.Text)
 	info.Task = firstLine(arg)
 
-	child, ok := m.sessions[e.ChildSessionID]
-	if e.ChildSessionID == "" || !ok {
+	child := m.sessions[e.ChildSessionID]
+	if child == nil {
 		return info
 	}
 	if info.Task == "" {
@@ -81,27 +81,24 @@ func (m *Model) subagentInfoFor(parentID string, e *TimelineEntry) subagentInfo 
 }
 
 func (m *Model) refreshSubagentInfo() {
-	sv, ok := m.sessions[m.focused]
-	if !ok {
-		return
-	}
-	for i := range sv.Timeline {
-		e := &sv.Timeline[i]
-		if e.Kind != KindTool || e.ToolName != "subagent" {
+	entries := m.focusedSession().Timeline
+	for i := range entries {
+		e := &entries[i]
+		if !isSubagentCall(e) {
 			continue
 		}
-		if info := m.subagentInfoFor(m.focused, e); e.Subagent == nil || *e.Subagent != info {
+		if info := m.subagentInfoFor(e); e.Subagent == nil || *e.Subagent != info {
 			e.Subagent = &info
 		}
 	}
 }
 
 func (m *Model) focusedChildRunning() bool {
-	for child, parent := range m.childToParent {
-		if parent != m.focused {
-			continue
-		}
-		if sv, ok := m.sessions[child]; ok && sv.ChildRunning {
+	if m.focused != m.mainID {
+		return false
+	}
+	for _, sv := range m.sessions {
+		if sv.ChildRunning {
 			return true
 		}
 	}
@@ -205,10 +202,7 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 		}
 	}
 	if !fits(taskW, stats) && task != "" {
-		room := max(width-prefixW-2-VisualWidth(stats), minTaskWidth)
-		if taskW > room {
-			task = TruncateText(task, room-1) + "…"
-		}
+		task = ellipsize(task, max(width-prefixW-2-VisualWidth(stats), minTaskWidth))
 	}
 
 	markStyle := subagentMarkStyle(info.State)
@@ -246,15 +240,10 @@ func renderSubagentLine(info subagentInfo, width int) []string {
 	var tail []string
 	for _, h := range info.Tail {
 		if h != "" {
-			tail = append(tail, h)
+			tail = append(tail, tlTheme.Shadow.Render(h))
 		}
 	}
-	for i, h := range tail {
-		g := gutterMid
-		if i == len(tail)-1 {
-			g = gutterEnd
-		}
-		l := "    " + tlTheme.Gutter.Render(g) + " " + tlTheme.Shadow.Render(h)
+	for _, l := range gutterRows(tail) {
 		lines = append(lines, TruncateText(l, width))
 	}
 	return lines

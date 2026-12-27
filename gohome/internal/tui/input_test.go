@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -12,8 +11,7 @@ import (
 func startRun(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)
-	typeRunes(m, "go")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "go")
 	if !m.runActive() {
 		t.Fatal("setup: run not active")
 	}
@@ -69,18 +67,9 @@ func TestSlowEscPressesDoNotCancel(t *testing.T) {
 	}
 }
 
-func TestSpinnerHintMentionsDoubleEsc(t *testing.T) {
-	s := NewSpinner()
-	s.Start("Working...")
-	if got := StripAnsi(s.Render(80)[0]); !strings.Contains(got, "(Esc Esc to cancel)") {
-		t.Errorf("hint missing in %q", got)
-	}
-}
-
 func TestUnknownSlashInputIsSentAsMessage(t *testing.T) {
 	m := sizedModel(80, 24)
-	typeRunes(m, "/usr/bin/python3 crashes, why?")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "/usr/bin/python3 crashes, why?")
 
 	if m.run != runRunning {
 		t.Fatal("message was not sent")
@@ -114,8 +103,7 @@ func TestDownToLastEntryResumesAutoScroll(t *testing.T) {
 func TestPromptHistoryRecall(t *testing.T) {
 	m := sizedModel(80, 24)
 	for _, s := range []string{"first", "second"} {
-		typeRunes(m, s)
-		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		submit(m, s)
 		m.endRun()
 	}
 
@@ -154,8 +142,7 @@ func TestHistoryPrevWithoutBrowsingReturnsDraft(t *testing.T) {
 func TestCancelWhenIdle(t *testing.T) {
 	m := sizedModel(80, 24)
 	before := len(m.mainSession().Timeline)
-	typeRunes(m, "/cancel")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "/cancel")
 
 	if m.statusText() != "Nothing to cancel" {
 		t.Errorf("statusMsg = %q", m.statusText())
@@ -168,8 +155,7 @@ func TestCancelWhenIdle(t *testing.T) {
 func TestCtrlPCtrlNPromptHistory(t *testing.T) {
 	m := sizedModel(80, 24)
 	for _, s := range []string{"first", "second"} {
-		typeRunes(m, s)
-		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		submit(m, s)
 		m.endRun()
 	}
 	typeRunes(m, "draft")

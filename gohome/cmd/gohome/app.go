@@ -241,15 +241,7 @@ func findSaved(home, cwd, id string) (string, error) {
 		}
 		return "", err
 	}
-	path, err := session.Find(home, cwd, id)
-	if err == nil && path == "" {
-		err = noSessionError(id)
-	}
-	return path, err
-}
-
-func noSessionError(id string) error {
-	return fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
+	return findSession(home, cwd, id)
 }
 
 func (a *app) startState() error {

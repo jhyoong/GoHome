@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -89,31 +90,34 @@ func TestHeadless_QuickSecondSignalKillsShellCommand(t *testing.T) {
 	gaps := []time.Duration{120 * time.Microsecond, time.Millisecond, 2 * time.Millisecond, 5 * time.Millisecond}
 	for i := range 3 * len(gaps) {
 		gap := gaps[i%len(gaps)]
-		w := newPTYWorld(t)
-		_, stdout := pipe(t)
-		p, stderr := w.headless(t, stdout, "", "--prompt", "go", "--yolo")
-		w.model.answer(t, sseShell("t1", "echo $$ > pid.tmp && mv pid.tmp pid; sleep 60"))
-		file := filepath.Join(w.cwd, "pid")
-		p.waitUntil(t, "the shell command", func() bool {
-			_, err := os.Stat(file)
-			return err == nil
-		})
-		shell, err := strconv.Atoi(strings.TrimSpace(readText(t, file)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = syscall.Kill(-shell, syscall.SIGKILL) })
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			t.Parallel()
+			w := newPTYWorld(t)
+			_, stdout := pipe(t)
+			p, stderr := w.headless(t, stdout, "", "--prompt", "go", "--yolo")
+			w.model.answer(t, sseShell("t1", "echo $$ > pid.tmp && mv pid.tmp pid; sleep 60"))
+			file := filepath.Join(w.cwd, "pid")
+			p.waitUntil(t, "the shell command", func() bool {
+				_, err := os.Stat(file)
+				return err == nil
+			})
+			shell, err := strconv.Atoi(strings.TrimSpace(readText(t, file)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = syscall.Kill(-shell, syscall.SIGKILL) })
 
-		if err := p.cmd.Process.Signal(syscall.SIGINT); err != nil {
-			t.Fatal(err)
-		}
-		time.Sleep(gap)
-		_ = p.cmd.Process.Signal(syscall.SIGTERM)
-		if st := p.waitEnd(t); st.ExitStatus() != exitInterrupted {
-			t.Errorf("gap %v: ended with %v, want exit code %d\n%s", gap, p.err, exitInterrupted, stderr)
-		}
-		if err := syscall.Kill(shell, 0); !errors.Is(err, syscall.ESRCH) {
-			t.Errorf("gap %v: the shell command still runs (%v)", gap, err)
-		}
+			if err := p.cmd.Process.Signal(syscall.SIGINT); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(gap)
+			_ = p.cmd.Process.Signal(syscall.SIGTERM)
+			if st := p.waitEnd(t); st.ExitStatus() != exitInterrupted {
+				t.Errorf("gap %v: ended with %v, want exit code %d\n%s", gap, p.err, exitInterrupted, stderr)
+			}
+			if err := syscall.Kill(shell, 0); !errors.Is(err, syscall.ESRCH) {
+				t.Errorf("gap %v: the shell command still runs (%v)", gap, err)
+			}
+		})
 	}
 }

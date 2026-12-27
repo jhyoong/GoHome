@@ -89,7 +89,8 @@ func TestSettingsEditorCycleKeepsTheRealName(t *testing.T) {
 }
 
 func TestTextOverlayCleansText(t *testing.T) {
-	o := NewTextOverlay("[identity: custom]\r\n"+hostileValue+"\nlast", 40, func() {})
+	o := NewTextOverlay("[identity: custom]\r\n"+hostileValue+"\nlast", func() {})
+	o.SetMaxH(40)
 	out := strings.Join(o.Render(80), "\n")
 	if strings.ContainsAny(out, "\r\x1b\x07\u202e\u200b") {
 		t.Errorf("raw text in %q", out)
@@ -100,7 +101,7 @@ func TestTextOverlayCleansText(t *testing.T) {
 }
 
 func TestHelpTextIsNotChanged(t *testing.T) {
-	if got, want := NewHelpOverlay(40, nil).text, strings.Join(helpLines, "\n"); got != want {
+	if got, want := NewHelpOverlay(nil).text, strings.Join(helpLines, "\n"); got != want {
 		t.Errorf("help text = %q, want %q", got, want)
 	}
 }
@@ -174,9 +175,8 @@ func TestStatusLineIsClean(t *testing.T) {
 
 func TestModelSelectorIsClean(t *testing.T) {
 	const name = "a\nb\x1b[8mc\u202ed"
-	ms := NewModelSelector(map[string]config.ModelConfig{name: {ModelName: "m" + name}}, name)
 	var got string
-	ms.SetOnSelect(func(n string) { got = n })
+	ms := NewModelSelector(map[string]config.ModelConfig{name: {ModelName: "m" + name}}, name, func(n string) { got = n })
 	for _, l := range ms.Render(100) {
 		if strings.ContainsAny(l, "\n\u202e") || strings.Contains(l, "\x1b[8m") {
 			t.Errorf("raw text in %q", l)

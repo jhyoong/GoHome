@@ -21,14 +21,7 @@ import (
 )
 
 func oneTextTurnClient(text string) *llmtest.Client {
-	return &llmtest.Client{
-		Turns: [][]common.StreamEvent{
-			{
-				{Kind: common.EventTextDelta, TextDelta: text},
-				{Kind: common.EventTurnDone, StopReason: "end_turn"},
-			},
-		},
-	}
+	return &llmtest.Client{Turns: textTurns(text)}
 }
 
 func buildSpawnParent(t *testing.T, client common.Client, home string) *Agent {
@@ -101,8 +94,8 @@ func TestSpawn_Files(t *testing.T) {
 	if isError {
 		t.Errorf("Spawn: isError = true, want false")
 	}
-	if !strings.HasPrefix(resultText, "child answer"+"\n\n[subagent ") {
-		t.Errorf("Spawn: resultText = %q, want %q", resultText, "child answer")
+	if want := "child answer\n\n[subagent parent-sess-sub-1. To continue it, call subagent with resume_id=\"parent-sess-sub-1\" and a new task.]"; resultText != want {
+		t.Errorf("Spawn: resultText = %q, want %q", resultText, want)
 	}
 
 	if err := a.State.Writer().Close(); err != nil {
@@ -182,8 +175,8 @@ func TestSpawn_IncrementingChildIDs(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{
 		Turns: [][]common.StreamEvent{
-			{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
-			{{Kind: common.EventTextDelta, TextDelta: "second"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+			finalTurn("first"),
+			finalTurn("second"),
 		},
 	}
 	a := buildSpawnParent(t, client, home)
@@ -208,14 +201,6 @@ func TestSpawn_IncrementingChildIDs(t *testing.T) {
 	if len(files) != 2 {
 		t.Errorf("expected 2 child JSONL files, got %d: %v", len(files), files)
 	}
-}
-
-func eventKinds(events []Event) []string {
-	out := make([]string, len(events))
-	for i, ev := range events {
-		out[i] = string(ev.Kind)
-	}
-	return out
 }
 
 func readJSONLLines(t *testing.T, path string) []map[string]json.RawMessage {
@@ -252,12 +237,8 @@ func TestSpawn_ChildIDsUniqueAcrossAgents(t *testing.T) {
 		if _, _, err := a.Spawn(context.Background(), "task", "", ""); err != nil {
 			t.Fatalf("Spawn for %s: %v", parentID, err)
 		}
-		fe := a.Frontend.(*fakeRecorder)
-		for _, ev := range fe.events {
-			if ev.Kind == EventSessionStarted {
-				childIDs = append(childIDs, ev.SessionID)
-			}
-		}
+		ev, _ := a.Frontend.(*fakeRecorder).first(EventSessionStarted)
+		childIDs = append(childIDs, ev.SessionID)
 	}
 
 	want := []string{"aaaaaaaa-sub-1", "bbbbbbbb-sub-1"}
@@ -290,9 +271,7 @@ func TestSpawn_ChildDoesNotReadParentSteer(t *testing.T) {
 	steerCh <- "steer for the parent"
 	a.Frontend.(*fakeRecorder).steerCh = steerCh
 
-	if _, _, err := a.Spawn(context.Background(), "do thing", "", ""); err != nil {
-		t.Fatalf("Spawn: unexpected error: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "do thing", "", "")
 
 	if len(client.Requests()) != 1 {
 		t.Errorf("Stream call count = %d, want 1 (child must not act on the steer)", len(client.Requests()))
@@ -317,27 +296,17 @@ func TestSpawn_SkipsChildIDOnDisk(t *testing.T) {
 	}
 
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
-	if _, _, err := a.Spawn(context.Background(), "task", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	var got string
-	for _, ev := range a.Frontend.(*fakeRecorder).events {
-		if ev.Kind == EventSessionStarted {
-			got = ev.SessionID
-		}
-	}
-	if got != "parent-sess-sub-2" {
-		t.Errorf("child ID = %q, want parent-sess-sub-2", got)
+	mustSpawn(t, a, context.Background(), "task", "", "")
+	if ev, _ := a.Frontend.(*fakeRecorder).first(EventSessionStarted); ev.SessionID != "parent-sess-sub-2" {
+		t.Errorf("child ID = %q, want parent-sess-sub-2", ev.SessionID)
 	}
 }
 
-func TestSpawn_RecordsParentToolUseID(t *testing.T) {
+func TestSpawn_LinksToTheParentCall(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
 	ctx := tools.WithToolUseID(context.Background(), "tu42")
-	if _, _, err := a.Spawn(ctx, "task", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, ctx, "task", "", "")
 	children, err := session.ListChildren(home, home, "parent-sess")
 	if err != nil || len(children) != 1 {
 		t.Fatalf("ListChildren = %v, %v; want one child", children, err)
@@ -349,29 +318,8 @@ func TestSpawn_RecordsParentToolUseID(t *testing.T) {
 	if child.ParentToolUseID != "tu42" {
 		t.Errorf("ParentToolUseID = %q, want tu42", child.ParentToolUseID)
 	}
-}
-
-func TestSpawn_SessionStartedCarriesParentLink(t *testing.T) {
-	home := t.TempDir()
-	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
-	ctx := tools.WithToolUseID(context.Background(), "tu42")
-	if _, _, err := a.Spawn(ctx, "task", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	var started *Event
-	for _, ev := range a.Frontend.(*fakeRecorder).events {
-		if ev.Kind == EventSessionStarted {
-			started = &ev
-		}
-	}
-	if started == nil {
-		t.Fatal("no EventSessionStarted emitted")
-	}
-	if started.ToolCallID != "tu42" {
-		t.Errorf("ToolCallID = %q, want tu42", started.ToolCallID)
-	}
-	if started.ParentSessionID != "parent-sess" {
-		t.Errorf("ParentSessionID = %q, want parent-sess", started.ParentSessionID)
+	if ev, _ := a.Frontend.(*fakeRecorder).first(EventSessionStarted); ev.ToolCallID != "tu42" || ev.ParentSessionID != "parent-sess" {
+		t.Errorf("session_started = %+v, want call tu42 of parent-sess", ev)
 	}
 }
 
@@ -394,8 +342,8 @@ func (f *childSteerRecorder) Emit(id string, ev Event) {
 func TestSpawn_ChildReadsChildSteer(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{{Kind: common.EventTextDelta, TextDelta: "first"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
-		{{Kind: common.EventTextDelta, TextDelta: "steered"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		finalTurn("first"),
+		finalTurn("steered"),
 	}}
 	a := buildSpawnParent(t, client, home)
 	fe := &childSteerRecorder{childSteer: make(chan string, 1)}
@@ -420,9 +368,7 @@ func TestSpawn_DropsLateChildSteer(t *testing.T) {
 	fe := &childSteerRecorder{childSteer: make(chan string, 1), lateSteer: "too late"}
 	a.Frontend = fe
 
-	if _, _, err := a.Spawn(context.Background(), "do thing", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "do thing", "", "")
 	select {
 	case s := <-fe.childSteer:
 		t.Errorf("late steer %q left in the child steer channel", s)
@@ -467,14 +413,8 @@ const stoppedWant = "Subagent parent-sub-1 was stopped: the user denied shell \"
 	"To continue this subagent, call subagent with resume_id=\"parent-sub-1\" and a new task."
 
 func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
-	parentTurn1 := []common.StreamEvent{
-		{Kind: common.EventToolCallDone, ToolCallID: "p1", ToolName: "subagent", InputJSON: `{"task":"go"}`},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}
-	parentTurn2 := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "parent done"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	parentTurn1 := toolUseTurn("p1", "subagent", `{"task":"go"}`)
+	parentTurn2 := finalTurn("parent done")
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{parentTurn1, shellCallTurn("working on it"), parentTurn2}}
 	fe := &fakeRecorder{approvalFunc: func(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 		if req.Tool == "subagent" {
@@ -485,27 +425,14 @@ func TestSpawnDenyStopEndsOnlyChild(t *testing.T) {
 	a := spawnAgentWith(t, client, fe, askGuard(t, fe))
 	a.Tools.Register(tools.NewSubagentTool(a))
 	sess := a.State.Session()
-	sess.History = []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "hi"}}}}
+	sess.History = []common.Message{textMsg(common.RoleUser, "hi")}
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("parent Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	if len(client.Requests()) != 3 {
 		t.Errorf("Stream calls = %d, want 3 (parent continued)", len(client.Requests()))
 	}
-	var got string
-	for _, m := range sess.History {
-		for _, b := range m.Content {
-			if m.Role == common.RoleTool && b.ToolUseID == "p1" {
-				got = b.ResultText
-				if b.IsError {
-					t.Errorf("subagent result IsError = true, want false")
-				}
-			}
-		}
-	}
-	if got != stoppedWant {
-		t.Errorf("result = %q\nwant %q", got, stoppedWant)
+	if got := toolResult(sess.History, "p1"); got.IsError || got.ResultText != stoppedWant {
+		t.Errorf("result = %+v\nwant %q", got, stoppedWant)
 	}
 }
 
@@ -531,18 +458,6 @@ func TestSpawnErrorKeepsLastReply(t *testing.T) {
 	}
 	if !strings.HasSuffix(text, `To continue this subagent, call subagent with resume_id="parent-sub-1" and a new task.`) {
 		t.Errorf("missing resume hint: %q", text)
-	}
-}
-
-func TestSpawnDoneHasResumeHint(t *testing.T) {
-	a := buildSpawnParent(t, oneTextTurnClient("child answer"), t.TempDir())
-	text, isError, err := a.Spawn(context.Background(), "do thing", "", "")
-	if err != nil || isError {
-		t.Fatalf("err=%v isError=%v", err, isError)
-	}
-	want := "child answer\n\n[subagent parent-sess-sub-1. To continue it, call subagent with resume_id=\"parent-sess-sub-1\" and a new task.]"
-	if text != want {
-		t.Errorf("text = %q, want %q", text, want)
 	}
 }
 
@@ -590,10 +505,7 @@ func TestSpawnCapsErrorAndDeniedCall(t *testing.T) {
 		}
 	})
 	t.Run("denied", func(t *testing.T) {
-		turn := []common.StreamEvent{
-			{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "shell", InputJSON: `{"command":"` + huge + `"}`},
-			{Kind: common.EventTurnDone, StopReason: "tool_use"},
-		}
+		turn := toolUseTurn("tc1", "shell", `{"command":"`+huge+`"}`)
 		fe := &fakeRecorder{approvalFunc: func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 			return guard.ApprovalDecision{Outcome: guard.Deny}, nil
 		}}
@@ -686,20 +598,8 @@ func TestSpawnEndReasons(t *testing.T) {
 			if tc.wantErr != (err != nil) {
 				t.Fatalf("Spawn error = %v, wantErr %v", err, tc.wantErr)
 			}
-			found := false
-			for _, ev := range fe.events {
-				if ev.Kind == EventSessionEnded {
-					found = true
-					if ev.SessionID != tc.sessionID {
-						t.Errorf("EventSessionEnded.SessionID = %q, want %q", ev.SessionID, tc.sessionID)
-					}
-					if ev.EndReason != tc.reason {
-						t.Errorf("event EndReason = %q, want %q", ev.EndReason, tc.reason)
-					}
-				}
-			}
-			if !found {
-				t.Fatalf("no EventSessionEnded; got kinds: %v", eventKinds(fe.events))
+			if ev, _ := fe.first(EventSessionEnded); fe.count(EventSessionEnded) != 1 || ev.SessionID != tc.sessionID || ev.EndReason != tc.reason {
+				t.Errorf("session_ended = %+v, want one for %s with reason %q", ev, tc.sessionID, tc.reason)
 			}
 			lines := readJSONLLines(t, childJSONL(t, a.Home))
 			last := lines[len(lines)-1]
@@ -713,37 +613,17 @@ func TestSpawnEndReasons(t *testing.T) {
 func spawnParentWithWriter(t *testing.T, home string, client *llmtest.Client) (*Agent, string) {
 	t.Helper()
 	parentPath := filepath.Join(home, "parent.jsonl")
-	pw := sessiontest.OpenWriter(t, parentPath)
-	parentSess := session.NewSession("parent-sess", home, "model", "anthropic")
-	return &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    compileYoloGuard(t),
-		Frontend: &fakeRecorder{},
-		State:    NewSessionState(parentSess, pw, client),
-		Prompt:   sysprompt.Prompt{Identity: "parent system"},
-		Home:     home,
-	}, parentPath
+	a := buildSpawnParent(t, client, home)
+	a.State = NewSessionState(a.State.Session(), sessiontest.OpenWriter(t, parentPath), client)
+	return a, parentPath
 }
 
 func textTurns(texts ...string) [][]common.StreamEvent {
 	var seqs [][]common.StreamEvent
 	for _, s := range texts {
-		seqs = append(seqs, []common.StreamEvent{
-			{Kind: common.EventTextDelta, TextDelta: s},
-			{Kind: common.EventTurnDone, StopReason: "end_turn"},
-		})
+		seqs = append(seqs, finalTurn(s))
 	}
 	return seqs
-}
-
-func lineTypes(lines []map[string]json.RawMessage) []string {
-	var out []string
-	for _, l := range lines {
-		var typ string
-		_ = json.Unmarshal(l["type"], &typ)
-		out = append(out, typ)
-	}
-	return out
 }
 
 func TestSpawnResume(t *testing.T) {
@@ -752,9 +632,7 @@ func TestSpawnResume(t *testing.T) {
 	a, parentPath := spawnParentWithWriter(t, home, client)
 
 	ctx1 := tools.WithToolUseID(context.Background(), "tu1")
-	if _, _, err := a.Spawn(ctx1, "first task", "be brief", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, ctx1, "first task", "be brief", "")
 	ctx2 := tools.WithToolUseID(context.Background(), "tu2")
 	text, isError, err := a.Spawn(ctx2, "more", "ignored prompt", "parent-sess-sub-1")
 	if err != nil || isError {
@@ -793,7 +671,7 @@ func TestSpawnResume(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Errorf("no subagent_resumed line with tu2; types = %v", lineTypes(lines))
+		t.Errorf("no subagent_resumed line with tu2: %v", lines)
 	}
 	child, err := session.Load(children[0].Path)
 	if err != nil {
@@ -837,9 +715,7 @@ func TestSpawnResume(t *testing.T) {
 func TestSpawnNewWithoutSystemPromptOmitsIt(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
-	if _, _, err := a.Spawn(context.Background(), "task", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "task", "", "")
 	children, _ := session.ListChildren(home, home, "parent-sess")
 	if len(children) != 1 {
 		t.Fatalf("children = %v", children)
@@ -864,9 +740,7 @@ func TestSpawnResumeUnknownID(t *testing.T) {
 
 	other := buildSpawnParent(t, client, home)
 	other.State = NewSessionState(session.NewSession("other-sess", home, "model", "anthropic"), nil, client)
-	if _, _, err := other.Spawn(context.Background(), "t", "", ""); err != nil {
-		t.Fatalf("other Spawn: %v", err)
-	}
+	mustSpawn(t, other, context.Background(), "t", "", "")
 	_, _, err = a.Spawn(context.Background(), "more", "", "other-sess-sub-1")
 	if err == nil || err.Error() != `subagent "other-sess-sub-1" is not a subagent of this session` {
 		t.Errorf("err = %v", err)
@@ -888,17 +762,13 @@ func TestSpawnResumeModelChange(t *testing.T) {
 			home := t.TempDir()
 			client := &llmtest.Client{Turns: textTurns("a", "b")}
 			a, _ := spawnParentWithWriter(t, home, client)
-			if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
-				t.Fatalf("Spawn: %v", err)
-			}
+			mustSpawn(t, a, context.Background(), "t", "", "")
 			if tc.switchModel {
 				ms := a.State.ModelSettings()
 				ms.Name, ms.ConfigName = "model-2", "openai"
 				a.State.SetModelSettings(ms)
 			}
-			if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-				t.Fatalf("resume: %v", err)
-			}
+			mustSpawn(t, a, context.Background(), "more", "", "parent-sess-sub-1")
 			children, _ := session.ListChildren(home, home, "parent-sess")
 			if len(children) != 1 {
 				t.Fatalf("children = %v", children)
@@ -935,10 +805,7 @@ func TestSpawnResumeFailureIgnoresEarlierRun(t *testing.T) {
 		name   string
 		client common.Client
 	}{
-		{"earlier run answered", failSecondClient([]common.StreamEvent{
-			{Kind: common.EventTextDelta, TextDelta: "first answer"},
-			{Kind: common.EventTurnDone, StopReason: "end_turn"},
-		})},
+		{"earlier run answered", failSecondClient(finalTurn("first answer"))},
 		{"earlier run failed", &llmtest.Client{Err: errors.New("boom")}},
 	}
 	for _, tc := range cases {
@@ -963,13 +830,11 @@ func TestSpawnResumeFailureIgnoresEarlierRun(t *testing.T) {
 
 func TestSpawnResumeEmptyReply(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
-		{{Kind: common.EventTextDelta, TextDelta: "first answer"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		finalTurn("first answer"),
 		{{Kind: common.EventTurnDone, StopReason: "end_turn"}},
 	}}
 	a := buildSpawnParent(t, client, t.TempDir())
-	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "t", "", "")
 	text, isError, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1")
 	if err != nil || isError {
 		t.Fatalf("resume: err=%v isError=%v", err, isError)
@@ -982,7 +847,7 @@ func TestSpawnResumeEmptyReply(t *testing.T) {
 func TestSpawnResumeAfterStop(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{
 		shellCallTurn("working on it"),
-		{{Kind: common.EventTextDelta, TextDelta: "resumed reply"}, {Kind: common.EventTurnDone, StopReason: "end_turn"}},
+		finalTurn("resumed reply"),
 	}}
 	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.Deny}}
 	a := spawnAgentWith(t, client, fe, askGuard(t, fe))
@@ -1031,12 +896,10 @@ func TestSpawnOverrideReplacesIdentityOnly(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{Turns: textTurns("ok")}
 	a, _ := spawnParentWithWriter(t, home, client)
-	a.Prompt = sysprompt.Prompt{Identity: "parent id", Tools: "T", Append: "A"}
-	if _, _, err := a.Spawn(context.Background(), "task", "child id", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	if len(client.Requests()) != 1 || client.Requests()[0].System != "child id\n\nT\n\nA" {
-		t.Errorf("child system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "child id\n\nT\n\nA")
+	a.Prompt = sysprompt.Prompt{Identity: "parent id", Tools: "T", Env: "E", Append: "A"}
+	mustSpawn(t, a, context.Background(), "task", "child id", "")
+	if len(client.Requests()) != 1 || client.Requests()[0].System != "child id\n\nT\n\nE\n\nA" {
+		t.Errorf("child system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "child id\n\nT\n\nE\n\nA")
 	}
 }
 
@@ -1044,13 +907,9 @@ func TestResumeNoOverrideUsesParentPrompt(t *testing.T) {
 	home := t.TempDir()
 	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
-	if _, _, err := a.Spawn(context.Background(), "t", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "t", "", "")
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "new rule"}
-	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-		t.Fatalf("resume: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "more", "", "parent-sess-sub-1")
 	if len(client.Requests()) != 2 || client.Requests()[1].System != "parent id\n\nnew rule" {
 		t.Errorf("resumed system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "parent id\n\nnew rule")
 	}
@@ -1061,12 +920,8 @@ func TestResumeKeepsSavedIdentityOverride(t *testing.T) {
 	client := &llmtest.Client{Turns: textTurns("a", "b")}
 	a, _ := spawnParentWithWriter(t, home, client)
 	a.Prompt = sysprompt.Prompt{Identity: "parent id", Append: "A"}
-	if _, _, err := a.Spawn(context.Background(), "t", "child id", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
-	if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-		t.Fatalf("resume: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "t", "child id", "")
+	mustSpawn(t, a, context.Background(), "more", "", "parent-sess-sub-1")
 	if len(client.Requests()) != 2 || client.Requests()[1].System != "child id\n\nA" {
 		t.Errorf("resumed system = %q, want %q", client.Requests()[len(client.Requests())-1].System, "child id\n\nA")
 	}

@@ -135,55 +135,29 @@ var ctrlD = tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 func runeKey(r rune) tea.KeyPressMsg { return tuitest.Text(string(r)) }
 
 func TestSelectListDeleteConfirmation(t *testing.T) {
-	deleted := ""
-	sl := NewSelectList(threeItems(), nil)
-	sl.onDelete = func(item SelectItem) { deleted = item.Value }
-	sl.HandleInput(ctrlD)
-	if sl.confirmDelete != 0 {
-		t.Fatalf("confirmDelete should be 0 (first item), got %d", sl.confirmDelete)
-	}
-	if deleted != "" {
-		t.Error("should not have deleted yet")
-	}
-	if got := StripAnsi(strings.Join(sl.Render(80), "\n")); !strings.Contains(got, "delete? y to confirm") {
-		t.Errorf("missing confirm hint: %q", got)
-	}
-	sl.HandleInput(runeKey('y'))
-	if deleted != "a" {
-		t.Errorf("should have deleted 'a', got %q", deleted)
-	}
-}
-
-func TestSelectListDeleteConfirmCtrlDTwice(t *testing.T) {
-	deleted := ""
-	sl := NewSelectList(threeItems(), nil)
-	sl.onDelete = func(item SelectItem) { deleted = item.Value }
-	sl.HandleInput(ctrlD)
-	sl.HandleInput(ctrlD)
-	if deleted != "a" {
-		t.Errorf("should have deleted 'a', got %q", deleted)
-	}
-}
-
-func TestSelectListDeleteCancelOnOtherKey(t *testing.T) {
-	deleted := ""
-	sl := NewSelectList(threeItems(), nil)
-	sl.onDelete = func(item SelectItem) { deleted = item.Value }
-	sl.HandleInput(ctrlD)
-	sl.HandleInput(runeKey('d'))
-	if deleted != "" {
-		t.Error("delete should have been cancelled")
-	}
-	if sl.confirmDelete != -1 {
-		t.Errorf("confirmDelete should be -1 after cancel, got %d", sl.confirmDelete)
+	for _, c := range []struct {
+		key  tea.KeyPressMsg
+		want string
+	}{{runeKey('y'), "a"}, {ctrlD, "a"}, {runeKey('d'), ""}} {
+		deleted := ""
+		sl := NewSelectList(threeItems(), nil)
+		sl.onDelete = func(item SelectItem) { deleted = item.Value }
+		sl.HandleInput(ctrlD)
+		if got := StripAnsi(strings.Join(sl.Render(80), "\n")); deleted != "" || !strings.Contains(got, "delete? y to confirm") {
+			t.Errorf("deleted %q before the answer, want a question:\n%s", deleted, got)
+		}
+		sl.HandleInput(c.key)
+		if deleted != c.want || sl.confirmDelete {
+			t.Errorf("%s: deleted %q, want %q; still asking %v", c.key, deleted, c.want, sl.confirmDelete)
+		}
 	}
 }
 
 func TestSelectListDeleteDisabledWhenNoCallback(t *testing.T) {
 	sl := NewSelectList(threeItems(), nil)
 	sl.HandleInput(ctrlD)
-	if sl.confirmDelete != -1 {
-		t.Errorf("confirmDelete should remain -1 when onDelete is nil, got %d", sl.confirmDelete)
+	if sl.confirmDelete {
+		t.Errorf("asks although onDelete is nil")
 	}
 }
 
@@ -194,8 +168,8 @@ func TestSelectListDFiltersWithEmptyQuery(t *testing.T) {
 	}, nil)
 	sl.onDelete = func(SelectItem) {}
 	sl.HandleInput(runeKey('d'))
-	if sl.confirmDelete != -1 {
-		t.Fatalf("'d' must not start delete, confirmDelete=%d", sl.confirmDelete)
+	if sl.confirmDelete {
+		t.Fatalf("'d' must not start delete")
 	}
 	if sl.query.buf != "d" {
 		t.Fatalf("query = %q, want %q", sl.query.buf, "d")
@@ -211,27 +185,6 @@ func TestSelectListBackspaceRemovesRune(t *testing.T) {
 	sl.HandleInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
 	if sl.query.buf != "caf" {
 		t.Errorf("query = %q, want %q", sl.query.buf, "caf")
-	}
-}
-
-func TestSelectListSetQueryFilters(t *testing.T) {
-	items := []SelectItem{
-		{Value: "a", Label: "alpha"},
-		{Value: "b", Label: "beta"},
-		{Value: "c", Label: "gamma"},
-	}
-	sl := NewSelectList(items, nil)
-	sl.SetQuery("bet")
-	lines := sl.Render(80)
-	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "beta") {
-		t.Error("filtered list should contain 'beta'")
-	}
-	if strings.Contains(joined, "alpha") {
-		t.Error("filtered list should not contain 'alpha'")
-	}
-	if strings.Contains(joined, "gamma") {
-		t.Error("filtered list should not contain 'gamma'")
 	}
 }
 

@@ -25,19 +25,16 @@ func TestRun_QuestionStopEndsRun(t *testing.T) {
 		{Kind: common.EventToolCallDone, ToolCallID: "t2", ToolName: "later", InputJSON: `{}`},
 		{Kind: common.EventTurnDone, StopReason: "tool_use"},
 	}}}
-	executedLater := false
-	reg := tools.NewRegistry()
-	reg.Register(tools.QuestionTool{Asker: stopAsker{}})
-	reg.Register(&trackingTool{fakeTool: &fakeTool{name: "later"}, executed: &executedLater})
+	later := &fakeTool{name: "later"}
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.QuestionTool{Asker: stopAsker{}}, later)
 
 	err := a.Run(context.Background(), sess)
 	var de *DeniedError
 	if !errors.As(err, &de) || de.Tool != "question" || de.Summary != "Which database?" {
 		t.Fatalf("Run: got %v, want a DeniedError for the question", err)
 	}
-	if executedLater {
+	if later.runs != 0 {
 		t.Error("the later call ran")
 	}
 	results := sess.History[len(sess.History)-1].Content
@@ -50,10 +47,7 @@ func TestRun_QuestionStopEndsRun(t *testing.T) {
 }
 
 func TestSpawnQuestionStopEndsOnlyChild(t *testing.T) {
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
-		{Kind: common.EventToolCallDone, ToolCallID: "q1", ToolName: "question", InputJSON: dbQuestion},
-		{Kind: common.EventTurnDone, StopReason: "tool_use"},
-	}}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("q1", "question", dbQuestion)}}
 	a := spawnAgentWith(t, client, &fakeRecorder{}, compileYoloGuard(t))
 	a.Tools.Register(tools.QuestionTool{Asker: stopAsker{}})
 
@@ -66,63 +60,10 @@ func TestSpawnQuestionStopEndsOnlyChild(t *testing.T) {
 	}
 }
 
-type parkAsker struct{ asked int }
+type parkAsker struct{}
 
-func (p *parkAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer, error) {
-	p.asked++
-	if p.asked == 1 {
-		return nil, tools.ErrParked
-	}
-	return []tools.Answer{{Text: "SQLite"}}, nil
-}
-
-func TestQuestion_ParksAndIsAskedAgain(t *testing.T) {
-	r := newParkRig(t)
-	asker := &parkAsker{}
-	p := r.start(&approver{}, toolUseTurn("q1", "question", dbQuestion))
-	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
-	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
-		t.Fatalf("Run = %v, want ErrParked", err)
-	}
-	r.stop(p)
-	lines := r.lines(r.path)
-	if countLine(lines, "parked q1") != 1 || countLine(lines, "tool_result q1") != 0 {
-		t.Fatalf("lines = %q, want the question parked with no result", lines)
-	}
-
-	p = r.start(&approver{}, finalTurn("done"))
-	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
-	if p.sess.Parked == nil || p.sess.Parked.ToolUseID != "q1" {
-		t.Fatalf("Parked = %+v, want q1", p.sess.Parked)
-	}
-	p.resume(t)
-	if got := toolResultText(p.sess.History, "q1"); got != "DB: SQLite" || asker.asked != 2 {
-		t.Errorf("result = %q after %d questions, want the answer", got, asker.asked)
-	}
-	checkHistory(t, p.sess.History)
-	r.stop(p)
-}
-
-func TestQuestion_ChildParksParent(t *testing.T) {
-	r := newParkRig(t)
-	asker := &parkAsker{}
-	p := r.start(&approver{}, toolTurn("", "subagent:s1"), toolUseTurn("q1", "question", dbQuestion))
-	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
-	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
-		t.Fatalf("Run = %v, want ErrParked", err)
-	}
-	r.stop(p)
-	if lines := r.lines(r.childPath()); countLine(lines, "parked q1") != 1 {
-		t.Fatalf("child lines = %q, want the question parked", lines)
-	}
-
-	p = r.start(&approver{}, finalTurn("child done"), finalTurn("done"))
-	p.a.Tools.Register(tools.QuestionTool{Asker: asker})
-	p.resume(t)
-	if got := toolResultText(p.sess.History, "s1"); !strings.Contains(got, "child done") || asker.asked != 2 {
-		t.Errorf("result = %q after %d questions, want the child's reply", got, asker.asked)
-	}
-	r.stop(p)
+func (parkAsker) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer, error) {
+	return nil, tools.ErrParked
 }
 
 type askerFunc func() []tools.Answer
@@ -131,24 +72,28 @@ func (f askerFunc) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answ
 	return f(), nil
 }
 
-func TestQuestion_StaysParkedWhileItIsOpen(t *testing.T) {
+func TestQuestion_ParksAndIsAskedAgain(t *testing.T) {
 	for name, c := range map[string]struct {
-		turns [][]common.StreamEvent
-		path  func(*parkRig) string
+		turns    [][]common.StreamEvent
+		path     func(*parkRig) string
+		id, want string
 	}{
-		"main session": {[][]common.StreamEvent{toolUseTurn("q1", "question", dbQuestion)}, func(r *parkRig) string { return r.path }},
-		"subagent":     {[][]common.StreamEvent{toolTurn("", "subagent:s1"), toolUseTurn("q1", "question", dbQuestion)}, (*parkRig).childPath},
+		"main session": {[][]common.StreamEvent{toolUseTurn("q1", "question", dbQuestion)}, func(r *parkRig) string { return r.path }, "q1", "DB: SQLite"},
+		"subagent":     {[][]common.StreamEvent{toolTurn("", "subagent:s1"), toolUseTurn("q1", "question", dbQuestion)}, (*parkRig).childPath, "s1", "child done"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := newParkRig(t)
 			p := r.start(&approver{}, c.turns...)
-			p.a.Tools.Register(tools.QuestionTool{Asker: &parkAsker{}})
+			p.a.Tools.Register(tools.QuestionTool{Asker: parkAsker{}})
 			if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
 				t.Fatalf("Run = %v, want ErrParked", err)
 			}
 			r.stop(p)
+			if lines := r.lines(c.path(r)); countLine(lines, "parked q1") != 1 || countLine(lines, "tool_result q1") != 0 {
+				t.Fatalf("lines = %q, want the question parked with no result", lines)
+			}
 
-			p = r.start(&approver{}, finalTurn("ok"), finalTurn("ok"))
+			p = r.start(&approver{}, finalTurn("child done"), finalTurn("done"))
 			asked := false
 			p.a.Tools.Register(tools.QuestionTool{Asker: askerFunc(func() []tools.Answer {
 				asked = true
@@ -165,6 +110,10 @@ func TestQuestion_StaysParkedWhileItIsOpen(t *testing.T) {
 			if !asked || r.load(r.path).Parked != nil || r.load(c.path(r)).Parked != nil {
 				t.Errorf("asked = %v, want the question asked and the park cleared by its answer", asked)
 			}
+			if got := toolResultText(p.sess.History, c.id); !strings.HasPrefix(got, c.want) {
+				t.Errorf("result = %q, want %q", got, c.want)
+			}
+			checkHistory(t, p.sess.History)
 		})
 	}
 }

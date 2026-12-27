@@ -74,6 +74,11 @@ func setField(t *testing.T, e *SettingsEditor, label, value string) {
 	}
 }
 
+func (f *saveFixture) save() {
+	f.e.HandleInput(ctrlS)
+	f.e.HandleInput(seKey(tea.KeyEnter))
+}
+
 func fileValue(t *testing.T, path string, key ...string) string {
 	t.Helper()
 	obj, err := config.ReadObject(path)
@@ -146,8 +151,7 @@ func TestSaveRefusesInvalid(t *testing.T) {
 func TestSaveKeepsUnknownKeys(t *testing.T) {
 	f := newSaveFixture(t, `{"futureKey":{"a":1},"shellTimeoutMs":60000,"modelConfig":{"a":{"wire":"openai","baseURL":"http://h","modelName":"m","contextWindow":200000}},"defaultModel":"a"}`, "")
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.globalPath, "futureKey"); !jsonEqual([]byte(got), []byte(`{"a":1}`)) {
 		t.Errorf("futureKey = %s", got)
 	}
@@ -166,8 +170,7 @@ func TestSaveCreatesProjectFile(t *testing.T) {
 	}
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.projectPath, "shellTimeoutMs"); got != "60000" {
 		t.Errorf("project shellTimeoutMs = %q", got)
 	}
@@ -179,8 +182,7 @@ func TestSaveCreatesProjectFile(t *testing.T) {
 func TestSaveCreatesGlobalFile(t *testing.T) {
 	f := newSaveFixture(t, "", "")
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
 		t.Errorf("global contextWarnPct = %q", got)
 	}
@@ -238,7 +240,7 @@ func TestSaveDialogRemovedKeys(t *testing.T) {
 	}
 	e.HandleInput(seKey(tea.KeyEsc))
 	openModel(t, e, "a")
-	e.HandleInput(seRune('n'))
+	e.HandleInput(runeKey('n'))
 	backspaces(e, 1)
 	seType(e, "b")
 	e.HandleInput(seKey(tea.KeyEnter))
@@ -295,12 +297,12 @@ func TestExternalAsksToDiscard(t *testing.T) {
 	if len(f.external) != 0 || !strings.Contains(text, "Discard unsaved changes and open $EDITOR? y/n") {
 		t.Fatalf("external %v:\n%s", f.external, text)
 	}
-	f.e.HandleInput(seRune('n'))
+	f.e.HandleInput(runeKey('n'))
 	if len(f.external) != 0 || !f.e.dirty(tabGlobal) {
 		t.Fatal("n did not cancel")
 	}
 	f.e.HandleInput(ctrlE)
-	f.e.HandleInput(seRune('y'))
+	f.e.HandleInput(runeKey('y'))
 	if len(f.external) != 1 || f.e.dirty(tabGlobal) {
 		t.Errorf("external %v, dirty %v", f.external, f.e.dirty(tabGlobal))
 	}
@@ -363,8 +365,7 @@ func TestSaveProjectFailsAfterGlobal(t *testing.T) {
 	setField(t, f.e, "contextWarnPct", "0.5")
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
 		t.Errorf("global contextWarnPct = %q", got)
 	}
@@ -394,12 +395,12 @@ func TestWizardAsksToDiscard(t *testing.T) {
 	if wizards != 0 || !strings.Contains(text, "Discard unsaved changes and run the setup wizard? y/n") {
 		t.Fatalf("wizards %d:\n%s", wizards, text)
 	}
-	f.e.HandleInput(seRune('n'))
+	f.e.HandleInput(runeKey('n'))
 	if wizards != 0 || !f.e.dirty(tabGlobal) {
 		t.Fatal("n did not cancel")
 	}
 	f.e.HandleInput(seKey(tea.KeyEnter))
-	f.e.HandleInput(seRune('y'))
+	f.e.HandleInput(runeKey('y'))
 	if wizards != 1 || f.e.dirty(tabGlobal) {
 		t.Errorf("wizards %d, dirty %v", wizards, f.e.dirty(tabGlobal))
 	}
@@ -409,8 +410,7 @@ func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	f := newSaveFixture(t, modelA, `{"defaultModel": "missing"}`)
 	f.e.skipped = errors.New("project skipped")
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if f.e.saveErr != "" || f.saved != 1 {
 		t.Fatalf("saveErr %q, saved %d", f.e.saveErr, f.saved)
 	}
@@ -419,8 +419,7 @@ func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	}
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if !strings.HasPrefix(f.e.saveErr, "the project settings: ") {
 		t.Errorf("saveErr = %q", f.e.saveErr)
 	}
@@ -462,8 +461,8 @@ func TestSaveDialogLongerThanList(t *testing.T) {
 	e.SetMaxH(20)
 	for i := range 6 {
 		openModel(t, e, fmt.Sprintf("m%d", i))
-		e.HandleInput(seRune('x'))
-		e.HandleInput(seRune('y'))
+		e.HandleInput(runeKey('x'))
+		e.HandleInput(runeKey('y'))
 	}
 	e.HandleInput(ctrlS)
 	if e.screen != screenSave {
@@ -472,5 +471,47 @@ func TestSaveDialogLongerThanList(t *testing.T) {
 	lines := editorLines(e, 100)
 	if len(lines) > 20 {
 		t.Errorf("%d lines for maxH 20", len(lines))
+	}
+}
+
+func TestDiscardFromTheLastRow(t *testing.T) {
+	for name, change := range map[string]func(*testing.T, *Model, *SettingsEditor){
+		"renamed model": func(t *testing.T, m *Model, e *SettingsEditor) {
+			openModel(t, e, "a")
+			m.Update(runeKey('n'))
+			typeRunes(m, "b")
+			m.Update(seKey(tea.KeyEnter))
+		},
+		"two added models": func(t *testing.T, m *Model, e *SettingsEditor) {
+			for _, model := range []string{"x", "y"} {
+				for e.current().kind != rowAddModel {
+					m.Update(seKey(tea.KeyDown))
+				}
+				m.Update(seKey(tea.KeyEnter))
+				typeRunes(m, model)
+				m.Update(seKey(tea.KeyEnter))
+				m.Update(seKey(tea.KeyEsc))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := sizedModel(80, 24)
+			f := newSaveFixture(t, modelA, `{}`)
+			m.SetSlashCallbacks(SlashCallbacks{OpenConfig: func() (ConfigFiles, error) { return f.files(t), nil }})
+			m.handleSlashCommand("/config")
+			e := m.activeModal.(*SettingsEditor)
+			change(t, m, e)
+			for range 60 {
+				m.Update(seKey(tea.KeyDown))
+			}
+
+			m.Update(ctrlE)
+			m.Update(runeKey('y'))
+
+			if e.screen == screenModel || e.cursor >= len(e.rows()) {
+				t.Fatalf("screen %v, cursor %d of %d rows; want a row of the main screen", e.screen, e.cursor, len(e.rows()))
+			}
+			m.View()
+		})
 	}
 }

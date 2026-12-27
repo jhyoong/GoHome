@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 )
@@ -17,8 +16,7 @@ type SystemPromptConfig struct {
 const systemPromptObjectMsg = "systemPrompt must be an object with optional identity, tools, style, environment and append fields"
 
 func (c *SystemPromptConfig) UnmarshalJSON(b []byte) error {
-	t := bytes.TrimSpace(b)
-	if len(t) == 0 || t[0] != '{' && !bytes.Equal(t, []byte("null")) {
+	if _, ok := asObject(b); !ok && !isNull(b) {
 		return errors.New(systemPromptObjectMsg)
 	}
 	type plain SystemPromptConfig

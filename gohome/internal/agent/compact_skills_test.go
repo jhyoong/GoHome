@@ -3,7 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
-	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,10 +18,7 @@ func reattachAgent(t *testing.T, on bool, n int) (*Agent, *session.Session, *ses
 	t.Helper()
 	var turns [][]common.StreamEvent
 	for range n {
-		turns = append(turns, []common.StreamEvent{
-			{Kind: common.EventTextDelta, TextDelta: "summary"},
-			{Kind: common.EventTurnDone, StopReason: "end_turn"},
-		})
+		turns = append(turns, finalTurn("summary"))
 	}
 	a, sess, w := newTestAgent(t, &llmtest.Client{Turns: turns}, &fakeRecorder{})
 	a.CompactCfg.ReattachSkills = on
@@ -89,75 +86,39 @@ func TestReattach_Off(t *testing.T) {
 	}
 }
 
-func TestReattach_ToolResult(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	sess.History = history(skillLoad("t1", "x", "<skill>x text</skill>", false)...)
-	compactOnce(t, a, sess)
-	names, texts := reattached(t, sess)
-	if len(names) != 1 || texts["x"] != "<skill>x text</skill>" {
-		t.Errorf("re-attached %v %q", names, texts)
-	}
-}
-
-func TestReattach_ErrorResultSkipped(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	sess.History = history(skillLoad("t1", "x", "unknown skill \"x\"", true)...)
-	compactOnce(t, a, sess)
-	if names, _ := reattached(t, sess); len(names) != 0 {
-		t.Errorf("re-attached %v, want none", names)
-	}
-}
-
-func TestReattach_OtherToolSkipped(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	body := skillLoad("t1", "x", "<skill>x text</skill>", false)
-	body[0].Content[0].ToolName = "read"
-	sess.History = history(body...)
-	compactOnce(t, a, sess)
-	if names, _ := reattached(t, sess); len(names) != 0 {
-		t.Errorf("re-attached %v, want none", names)
-	}
-}
-
-func TestReattach_UserBlock(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	sess.History = history(userSkill("x", "<skill>x text</skill>"), textMsg(common.RoleAssistant, "done with x"))
-	compactOnce(t, a, sess)
-	names, texts := reattached(t, sess)
-	if len(names) != 1 || texts["x"] != "<skill>x text</skill>" {
-		t.Errorf("re-attached %v %q", names, texts)
-	}
-}
-
-func TestReattach_LatestCopyWins(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	body := append(skillLoad("t1", "x", "old text", false), skillLoad("t2", "x", "new text", false)...)
-	sess.History = history(body...)
-	compactOnce(t, a, sess)
-	names, texts := reattached(t, sess)
-	if len(names) != 1 || texts["x"] != "new text" {
-		t.Errorf("re-attached %v %q", names, texts)
-	}
-}
-
-func TestReattach_MostRecentFirst(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	body := append(skillLoad("t1", "a", "a text", false), skillLoad("t2", "b", "b text", false)...)
-	sess.History = history(body...)
-	compactOnce(t, a, sess)
-	if names, _ := reattached(t, sess); strings.Join(names, ",") != "b,a" {
-		t.Errorf("order %v, want b,a", names)
-	}
-}
-
-func TestReattach_SkipWhenKept(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	h := history(skillLoad("t1", "x", "x text", false)...)
-	h = append(h[:len(h)-4], userSkill("x", "x text"), textMsg(common.RoleAssistant, "r2"), textMsg(common.RoleUser, "r3"), textMsg(common.RoleAssistant, "r4"))
-	sess.History = h
-	compactOnce(t, a, sess)
-	if names, _ := reattached(t, sess); len(names) != 0 {
-		t.Errorf("re-attached %v, want none (x is in the kept messages)", names)
+func TestReattach(t *testing.T) {
+	load := func(id, name, text string) []common.Message { return skillLoad(id, name, text, false) }
+	otherTool := load("t1", "x", "x text")
+	otherTool[0].Content[0].ToolName = "read"
+	kept := history(load("t1", "x", "x text")...)
+	kept = append(kept[:len(kept)-4], userSkill("x", "x text"), textMsg(common.RoleAssistant, "r2"), textMsg(common.RoleUser, "r3"), textMsg(common.RoleAssistant, "r4"))
+	long := strings.Repeat("y", 3000)
+	for _, tc := range []struct {
+		name string
+		hist []common.Message
+		want string
+	}{
+		{"tool result", history(load("t1", "x", "<skill>x text</skill>")...), "x=<skill>x text</skill>"},
+		{"error result", history(skillLoad("t1", "x", "unknown skill \"x\"", true)...), ""},
+		{"result of another tool", history(otherTool...), ""},
+		{"skill of the user", history(userSkill("x", "<skill>x text</skill>"), textMsg(common.RoleAssistant, "done with x")), "x=<skill>x text</skill>"},
+		{"latest copy wins", history(slices.Concat(load("t1", "x", "old text"), load("t2", "x", "new text"))...), "x=new text"},
+		{"most recent first", history(slices.Concat(load("t1", "a", "a text"), load("t2", "b", "b text"))...), "b=b text,a=a text"},
+		{"still in the kept messages", kept, ""},
+		{"skill text does not count as summary", history(load("t1", "x", long)...), "x=" + long},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, sess, _ := reattachAgent(t, true, 1)
+			sess.History = tc.hist
+			compactOnce(t, a, sess)
+			names, texts := reattached(t, sess)
+			for i, name := range names {
+				names[i] = name + "=" + texts[name]
+			}
+			if got := strings.Join(names, ","); got != tc.want {
+				t.Errorf("re-attached %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -207,10 +168,7 @@ func TestReattach_TotalCap(t *testing.T) {
 
 func TestReattach_AfterTokensCountsSkills(t *testing.T) {
 	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}}}, fe)
+	a, sess, _ := newTestAgent(t, &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("summary")}}, fe)
 	a.CompactCfg.ReattachSkills = true
 	sess.History = history(skillLoad("t1", "x", strings.Repeat("y", 4000), false)...)
 	compactOnce(t, a, sess)
@@ -220,28 +178,12 @@ func TestReattach_AfterTokensCountsSkills(t *testing.T) {
 	}
 }
 
-func TestReattach_RejectCheckUsesSummaryOnly(t *testing.T) {
-	a, sess, _ := reattachAgent(t, true, 1)
-	sess.History = history(skillLoad("t1", "x", strings.Repeat("y", 3000), false)...)
-	compactOnce(t, a, sess)
-	if names, _ := reattached(t, sess); len(names) != 1 {
-		t.Errorf("summary was not applied with the skill: %v", names)
-	}
-}
-
 func TestReattach_ResumeKeepsBlocks(t *testing.T) {
 	a, sess, w := reattachAgent(t, true, 1)
 	w.Emit(session.SessionStart{ID: sess.ID, CWD: sess.CWD(), StartedAt: time.Now().UTC()})
 	sess.History = history(skillLoad("t1", "x", "x text", false)...)
 	compactOnce(t, a, sess)
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if names, _ := reattached(t, loaded); len(names) != 1 || names[0] != "x" {
+	if names, _ := reattached(t, reload(t, a, sess)); len(names) != 1 || names[0] != "x" {
 		t.Errorf("resumed summary re-attached %v", names)
 	}
 }

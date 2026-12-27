@@ -13,7 +13,7 @@ func TestSuggest_SudoInParenthesesIsTheWholeCommand(t *testing.T) {
 		if pattern == "" {
 			continue
 		}
-		wl := Compile(WhitelistFile{Shell: []string{pattern}}, WhitelistFile{}, "")
+		wl := shellRules(pattern)
 		if wl.Allows("shell", shellInput(tc.other)) {
 			t.Errorf("the rule %q of %q also allows %q", pattern, tc.allowed, tc.other)
 		}

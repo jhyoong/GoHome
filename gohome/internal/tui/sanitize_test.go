@@ -404,6 +404,7 @@ func TestShowControls(t *testing.T) {
 		{"a\rb\x7f", `a\x0db\x7f`, true},
 		{"a\u009bb", `a\x9bb`, true},
 		{"a\xffb", `a\xffb`, true},
+		{bidiCmd + "\u2069", `ls # \u202etxt.exe\u2069`, true},
 	}
 	for _, tc := range tests {
 		got, found := showControls(tc.in)
@@ -432,14 +433,6 @@ func TestSanitizeText_RemovesBidi(t *testing.T) {
 	in := bidiCmd + "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u2066\u2067\u2068\u2069"
 	if got := sanitizeText(in); got != "ls # txt.exe" {
 		t.Errorf("sanitizeText(%q) = %q, want %q", in, got, "ls # txt.exe")
-	}
-}
-
-func TestShowControls_Bidi(t *testing.T) {
-	got, found := showControls(bidiCmd + "\u2069")
-	want := `ls # \u202etxt.exe\u2069`
-	if got != want || !found {
-		t.Errorf("showControls(%q) = %q, %v; want %q, true", bidiCmd, got, found, want)
 	}
 }
 

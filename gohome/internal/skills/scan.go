@@ -129,7 +129,7 @@ func (s *Set) parse(folder, real, folderName string, source Source) (Skill, bool
 		}
 		return Skill{}, false
 	}
-	front, ok := frontmatter(string(data))
+	front, _, ok := splitFrontmatter(string(data))
 	if !ok {
 		s.warn(shown, "no frontmatter (the file must start with a --- line and close it with another), skipped")
 		return Skill{}, false
@@ -178,11 +178,6 @@ func printable(s string) string {
 		}
 	}
 	return s
-}
-
-func frontmatter(data string) (front string, ok bool) {
-	front, _, ok = splitFrontmatter(data)
-	return front, ok
 }
 
 func splitFrontmatter(data string) (front, rest string, ok bool) {

@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
@@ -201,8 +202,8 @@ func TestPasteIntoResumeAndModelFilters(t *testing.T) {
 		}
 	})
 	t.Run("model", func(t *testing.T) {
-		typed := NewModelSelector(sampleModelConfigs(), "none")
-		pasted := NewModelSelector(sampleModelConfigs(), "none")
+		typed := NewModelSelector(sampleModelConfigs(), "none", nil)
+		pasted := NewModelSelector(sampleModelConfigs(), "none", nil)
 		for _, r := range "gpt" {
 			typed.HandleInput(tuitest.Text(string(r)))
 		}
@@ -266,4 +267,17 @@ func TestPromptKeysNeedNoDrawnFrame(t *testing.T) {
 	}
 	typeRunes(m, "1")
 	requireReply(t, reply)
+}
+
+func sampleModelConfigs() map[string]config.ModelConfig {
+	return map[string]config.ModelConfig{
+		"anthropic": {
+			Wire:      config.WireAnthropic,
+			ModelName: "claude-sonnet-4-20250514",
+		},
+		"openai": {
+			Wire:      config.WireOpenAI,
+			ModelName: "gpt-4o",
+		},
+	}
 }

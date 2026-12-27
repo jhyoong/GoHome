@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,7 +22,7 @@ func sentRun(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)
 	m.steerCh = make(chan string, 1)
-	if got := sentInputs(m, submitCmd(m, "do the task"), 1); len(got) != 1 {
+	if got := sentInputs(m, submitCmd(m, "do the task")); len(got) != 1 {
 		t.Fatalf("setup: inputs = %+v, want one", got)
 	}
 	return m
@@ -46,8 +47,8 @@ func countEntries(m *Model, text string) int {
 
 func requireStopping(t *testing.T, m *Model) {
 	t.Helper()
-	if !m.runActive() || m.spinner.Active() {
-		t.Errorf("active %v, spinner %v; want a run that is stopping", m.runActive(), m.spinner.Active())
+	if m.run != runStopping || strings.Contains(viewText(m), "Esc Esc to cancel") {
+		t.Errorf("run state %v; want a run that is stopping, without a spinner:\n%s", m.run, viewText(m))
 	}
 	if n := countEntries(m, "Cancelled."); n != 1 {
 		t.Errorf("%d \"Cancelled.\" lines, want 1", n)
@@ -61,7 +62,7 @@ func TestStopping_SecondCancelReturnsWaitingMessage(t *testing.T) {
 		"Esc":     func(m *Model) { pressKey(m, escKey) },
 	}
 	for name, cancel := range cancels {
-		t.Run(name, func(t *testing.T) {
+		runBubble(t, name, func(t *testing.T) {
 			m := stoppingRun(t)
 			requireNoInput(t, m, submitCmd(m, "next"))
 			submit(m, "and then")
@@ -85,104 +86,112 @@ func TestStopping_SecondCancelReturnsWaitingMessage(t *testing.T) {
 }
 
 func TestStopping_WaitingMessageRunsAfterRunDone(t *testing.T) {
-	m := stoppingRun(t)
-	requireNoInput(t, m, submitCmd(m, "next"))
-	rewind(m, "do the task")
+	synctest.Test(t, func(t *testing.T) {
+		m := stoppingRun(t)
+		requireNoInput(t, m, submitCmd(m, "next"))
+		rewind(m, "do the task")
 
-	got := sentInputs(m, runDone(m), 1)
-	if len(got) != 1 || got[0].Text != "next" || got[0].Cancelled() {
-		t.Fatalf("inputs = %+v, want next, not cancelled", got)
-	}
-	if !m.runActive() || !m.spinner.Active() {
-		t.Error("the next run is not running")
-	}
-	if tl := m.mainSession().Timeline; len(tl) != 1 || tl[0].Text != "next" {
-		t.Errorf("timeline = %+v, want only the new prompt", tl)
-	}
-	if got := m.editor.Value(); got != "do the task" {
-		t.Errorf("editor = %q, want the cancelled message", got)
-	}
+		got := sentInputs(m, runDone(m))
+		if len(got) != 1 || got[0].Text != "next" || got[0].Cancelled() {
+			t.Fatalf("inputs = %+v, want next, not cancelled", got)
+		}
+		if m.run != runRunning {
+			t.Error("the next run is not running")
+		}
+		if tl := m.mainSession().Timeline; len(tl) != 1 || tl[0].Text != "next" {
+			t.Errorf("timeline = %+v, want only the new prompt", tl)
+		}
+		if got := m.editor.Value(); got != "do the task" {
+			t.Errorf("editor = %q, want the cancelled message", got)
+		}
+	})
 }
 
 func TestCancel_BelongsToTheInputNotYetTaken(t *testing.T) {
-	m := sentRun(t)
-	submit(m, "steer")
-	<-m.steerCh
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: "steer"}})
-	m.SetPendingMessages([]string{"queued"})
-	send := runDone(m)
+	synctest.Test(t, func(t *testing.T) {
+		m := sentRun(t)
+		submit(m, "steer")
+		<-m.steerCh
+		m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: "steer"}})
+		m.SetPendingMessages([]string{"queued"})
+		send := runDone(m)
 
-	m.cancelRun()
+		m.cancelRun()
 
-	got := sentInputs(m, send, 1)
-	if len(got) != 1 || got[0].Text != "queued" || !got[0].Cancelled() {
-		t.Fatalf("inputs = %+v, want queued, cancelled", got)
-	}
-	rewind(m, "queued")
-	if got := m.editor.Value(); got != "queued" {
-		t.Errorf("editor = %q, want the message back", got)
-	}
-	runDone(m)
-	m.editor.SetValue("")
+		got := sentInputs(m, send)
+		if len(got) != 1 || got[0].Text != "queued" || !got[0].Cancelled() {
+			t.Fatalf("inputs = %+v, want queued, cancelled", got)
+		}
+		rewind(m, "queued")
+		if got := m.editor.Value(); got != "queued" {
+			t.Errorf("editor = %q, want the message back", got)
+		}
+		runDone(m)
+		m.editor.SetValue("")
 
-	got = sentInputs(m, submitCmd(m, "fresh"), 1)
-	if len(got) != 1 || got[0].Text != "fresh" || got[0].Cancelled() {
-		t.Errorf("inputs = %+v, want fresh, not cancelled", got)
-	}
+		got = sentInputs(m, submitCmd(m, "fresh"))
+		if len(got) != 1 || got[0].Text != "fresh" || got[0].Cancelled() {
+			t.Errorf("inputs = %+v, want fresh, not cancelled", got)
+		}
+	})
 }
 
 func TestStopping_LateEventsKeepItStopping(t *testing.T) {
-	m := stoppingRun(t)
-	reply := make(chan guard.ApprovalDecision, 1)
-	late := []tea.Msg{
-		AgentEventMsg{SessionID: "main", Ev: tokenDelta("main", "late")},
-		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "late"}},
-		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}},
-		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventToolDenied}},
-		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventError}},
-		ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply),
-	}
-	for _, msg := range late {
-		m.Update(msg)
+	synctest.Test(t, func(t *testing.T) {
+		m := stoppingRun(t)
+		reply := make(chan guard.ApprovalDecision, 1)
+		late := []tea.Msg{
+			AgentEventMsg{SessionID: "main", Ev: tokenDelta("main", "late")},
+			AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "late"}},
+			AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}},
+			AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventToolDenied}},
+			AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventError}},
+			ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply),
+		}
+		for _, msg := range late {
+			m.Update(msg)
+			requireStopping(t, m)
+		}
+		m.resolveApproval(guard.ApprovalDecision{Outcome: guard.AllowOnce})
 		requireStopping(t, m)
-	}
-	m.resolveApproval(guard.ApprovalDecision{Outcome: guard.AllowOnce})
-	requireStopping(t, m)
-	runDone(m)
-	if m.runActive() || m.spinner.Active() {
-		t.Error("run active after RunDone")
-	}
+		runDone(m)
+		if m.runActive() {
+			t.Error("run active after RunDone")
+		}
+	})
 }
 
 func TestStopping_Commands(t *testing.T) {
-	m := stoppingRun(t)
-	calls := 0
-	m.SetSlashCallbacks(SlashCallbacks{
-		NewSession:    func() (string, error) { calls++; return "other", nil },
-		ListSessions:  func() ([]session.Listing, error) { calls++; return []session.Listing{{ID: "old"}}, nil },
-		CancelSession: func() { calls++ },
-	})
-	const stopping = "the run is still stopping"
-	for _, cmd := range []string{"/new", "/resume", "/compact"} {
-		requireNoInput(t, m, submitCmd(m, cmd))
-		if want := cmd + ": " + stopping; m.statusText() != want {
-			t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
+	synctest.Test(t, func(t *testing.T) {
+		m := stoppingRun(t)
+		calls := 0
+		m.SetSlashCallbacks(SlashCallbacks{
+			NewSession:    func() (string, error) { calls++; return "other", nil },
+			ListSessions:  func() ([]session.Listing, error) { calls++; return []session.Listing{{ID: "old"}}, nil },
+			CancelSession: func() { calls++ },
+		})
+		const stopping = "the run is still stopping"
+		for _, cmd := range []string{"/new", "/resume", "/compact"} {
+			requireNoInput(t, m, submitCmd(m, cmd))
+			if want := cmd + ": " + stopping; m.statusText() != want {
+				t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
+			}
+			requireStopping(t, m)
+		}
+		submit(m, "/cancel")
+		if !strings.Contains(m.statusText(), "still stopping") {
+			t.Errorf("/cancel: statusMsg = %q", m.statusText())
 		}
 		requireStopping(t, m)
-	}
-	submit(m, "/cancel")
-	if !strings.Contains(m.statusText(), "still stopping") {
-		t.Errorf("/cancel: statusMsg = %q", m.statusText())
-	}
-	requireStopping(t, m)
-	pressKey(m, ctrlCKey)
-	if !strings.Contains(m.statusText(), "still stopping") || strings.Contains(m.statusText(), "quit") {
-		t.Errorf("Ctrl+C: statusMsg = %q", m.statusText())
-	}
-	requireStopping(t, m)
-	if calls != 0 {
-		t.Errorf("%d callbacks called, want 0", calls)
-	}
+		pressKey(m, ctrlCKey)
+		if !strings.Contains(m.statusText(), "still stopping") || strings.Contains(m.statusText(), "quit") {
+			t.Errorf("Ctrl+C: statusMsg = %q", m.statusText())
+		}
+		requireStopping(t, m)
+		if calls != 0 {
+			t.Errorf("%d callbacks called, want 0", calls)
+		}
+	})
 }
 
 func TestParkedAndCompactRunsStartAndEnd(t *testing.T) {
@@ -197,23 +206,23 @@ func TestParkedAndCompactRunsStartAndEnd(t *testing.T) {
 		},
 	}
 	for name, start := range starts {
-		t.Run(name, func(t *testing.T) {
+		runBubble(t, name, func(t *testing.T) {
 			m, cmd := start(t)
-			if !m.runActive() || !m.spinner.Active() {
+			if m.run != runRunning {
 				t.Fatal("not running after the start")
 			}
 			m.cancelRun()
 			requireStopping(t, m)
-			if got := sentInputs(m, cmd, 1); len(got) != 1 || !got[0].Cancelled() {
+			if got := sentInputs(m, cmd); len(got) != 1 || !got[0].Cancelled() {
 				t.Errorf("inputs = %+v, want one, cancelled", got)
 			}
 			requireNoInput(t, m, submitCmd(m, "next"))
 			requireStopping(t, m)
-			if got := sentInputs(m, runDone(m), 1); len(got) != 1 || got[0].Text != "next" {
+			if got := sentInputs(m, runDone(m)); len(got) != 1 || got[0].Text != "next" {
 				t.Errorf("inputs = %+v, want next", got)
 			}
 			runDone(m)
-			if m.runActive() || m.spinner.Active() {
+			if m.runActive() {
 				t.Error("run active after RunDone")
 			}
 		})
@@ -234,14 +243,14 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 		"Esc":    func(m *Model) tea.Cmd { pressKey(m, escKey); return runDone(m) },
 	}
 	for name, end := range ends {
-		t.Run(name, func(t *testing.T) {
+		runBubble(t, name, func(t *testing.T) {
 			m := sentRun(t)
 			for _, s := range []string{"read", "one", "removed"} {
 				submit(m, s)
 			}
-			pressKey(m, ctrlDMsg())
+			pressKey(m, ctrlD)
 			<-m.steerCh
-			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: "read"}})
+			sendEv(m, "main", agent.Event{Kind: agent.EventSteerDelivered, SteerText: "read"})
 			for _, s := range []string{"two", "three"} {
 				submit(m, s)
 			}
@@ -264,12 +273,17 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 }
 
 func TestDenyStopWithoutSteerSendsTheQueue(t *testing.T) {
-	m := sentRun(t)
-	m.SetPendingMessages([]string{"one", "two"})
-	sendEvent(m, "main", agent.EventToolDenied)
-	if got := sentInputs(m, runDone(m), 1); len(got) != 1 || got[0].Text != "one\ntwo" {
-		t.Errorf("inputs = %+v, want the queue as one message", got)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := sentRun(t)
+		m.SetPendingMessages([]string{"one", "two"})
+		sendEvent(m, "main", agent.EventToolDenied)
+		if got := sentInputs(m, runDone(m)); len(got) != 1 || got[0].Text != "one\ntwo" {
+			t.Errorf("inputs = %+v, want the queue as one message", got)
+		}
+		if last := lastEntry(t, m.mainSession()); last.Kind != KindUser || last.Text != "one\ntwo" || len(m.pendingMessages) != 0 {
+			t.Errorf("last entry = %+v, queue %v; want one message and an empty queue", last, m.queuedTexts())
+		}
+	})
 }
 
 func TestStopping_CancelClosesTheBackgroundMenu(t *testing.T) {
@@ -294,29 +308,31 @@ func TestStopping_CancelClosesTheBackgroundMenu(t *testing.T) {
 }
 
 func TestStopping_StatusTexts(t *testing.T) {
-	m := sentRun(t)
-	pressKey(m, ctrlCKey)
-	if want := "Cancelled. Press Ctrl+C twice quickly to quit"; m.statusText() != want {
-		t.Errorf("first Ctrl+C: statusMsg = %q, want %q", m.statusText(), want)
-	}
-	requireStopping(t, m)
+	synctest.Test(t, func(t *testing.T) {
+		m := sentRun(t)
+		pressKey(m, ctrlCKey)
+		if want := "Cancelled. Press Ctrl+C twice quickly to quit"; m.statusText() != want {
+			t.Errorf("first Ctrl+C: statusMsg = %q, want %q", m.statusText(), want)
+		}
+		requireStopping(t, m)
 
-	submit(m, "next")
-	if want := "Message queued: the run is still stopping"; m.statusText() != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
-	}
-	if v := viewText(m); !strings.Contains(v, "Message queued: the run is still stopping") {
-		t.Errorf("view:\n%s", v)
-	}
-	runDone(m)
-	if m.statusText() != "" {
-		t.Errorf("statusMsg = %q after the run ended, want it cleared", m.statusText())
-	}
+		submit(m, "next")
+		if want := "Message queued: the run is still stopping"; m.statusText() != want {
+			t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
+		}
+		if v := viewText(m); !strings.Contains(v, "Message queued: the run is still stopping") {
+			t.Errorf("view:\n%s", v)
+		}
+		runDone(m)
+		if m.statusText() != "" {
+			t.Errorf("statusMsg = %q after the run ended, want it cleared", m.statusText())
+		}
 
-	pressKey(m, ctrlCKey)
-	if _, cmd := m.Update(ctrlCKey); !isQuit(cmd) {
-		t.Error("Ctrl+C twice quickly does not quit")
-	}
+		pressKey(m, ctrlCKey)
+		if _, cmd := m.Update(ctrlCKey); !isQuit(cmd) {
+			t.Error("Ctrl+C twice quickly does not quit")
+		}
+	})
 }
 
 func TestCancelReturnsSteersInWrittenOrder(t *testing.T) {

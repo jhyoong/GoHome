@@ -17,7 +17,7 @@ func TestFlowchartScreens(t *testing.T) {
 			if n.Screen.Marker == "" {
 				t.Fatal("screen has no marker")
 			}
-			view := tui.StripAnsi(n.Screen.Build(fcModel(n.Screen.height())).View().Content)
+			view := tui.StripAnsi(n.Screen.Build(sizedModel(80, n.Screen.height())).View().Content)
 			if !strings.Contains(view, n.Screen.Marker) {
 				t.Errorf("view does not contain marker %q:\n%s", n.Screen.Marker, view)
 			}
@@ -31,7 +31,7 @@ func TestFlowchartResumeTimesStable(t *testing.T) {
 		if n.ID != "ui_resume" {
 			continue
 		}
-		view := tui.StripAnsi(n.Screen.Build(fcModel(n.Screen.height())).View().Content)
+		view := tui.StripAnsi(n.Screen.Build(sizedModel(80, n.Screen.height())).View().Content)
 		for _, want := range []string{"2h ago", "3d ago"} {
 			if !strings.Contains(view, want) {
 				t.Errorf("resume screen lacks %q:\n%s", want, view)

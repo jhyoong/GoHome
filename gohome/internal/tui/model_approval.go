@@ -44,7 +44,7 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return ap.handleRuleKey(msg)
 	}
 
-	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
+	if m.scrollApprovalSummary(msg.String()) {
 		return nil
 	}
 
@@ -133,46 +133,32 @@ func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 	return nil
 }
 
-func (m *Model) scrollApprovalSummary(msg tea.KeyPressMsg) bool {
-	ap, key := m.activeApproval, msg.String()
-	return ap.scroll.handleKey(key) || ap.ruleScroll.handleKey(key)
-}
-
-func (m *Model) scrollApprovalPage(msg tea.KeyPressMsg) bool {
-	key := msg.String()
+func (m *Model) scrollApprovalSummary(key string) bool {
 	if key != "pgup" && key != "pgdown" {
 		return false
 	}
-	m.scrollPage(key == "pgdown")
+	ap := m.activeApproval
+	if !ap.scroll.handleKey(key) && !ap.ruleScroll.handleKey(key) {
+		m.scrollPage(key == "pgdown")
+	}
 	return true
 }
 
 func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	ap := m.activeApproval
-	if outcome == guard.AllowAlways {
-		if _, reason := ap.alwaysOff(); reason != "" {
-			ap.patternErr = "Allow always is " + reason
-			return nil
-		}
-	}
-	if outcome == guard.AllowAlways && ap.req.Tool == "shell" {
-		if _, err := guard.NormalizePattern(ap.pattern); err != nil {
-			ap.patternErr = err.Error()
-			return nil
-		}
-	}
-	if outcome == guard.AllowAlways && ap.req.Tool == "web_fetch" && ap.pattern == "" && !ap.everyURL {
-		ap.patternErr = "there is no host to save. Press e to type one"
-		return nil
-	}
 	ap.patternErr = ""
+	if outcome == guard.AllowAlways {
+		if ap.patternErr = ap.alwaysError(); ap.patternErr != "" {
+			return nil
+		}
+	}
 	if !ap.needsSudo {
 		return m.resolveApproval(m.buildApprovalDecision(outcome))
 	}
-	if m.settings.CacheSudoPassword && m.sudoPasswordCache != "" {
+	if password := m.CachedSudoPassword(); password != "" {
 		m.addNotice(ap.req.SessionID, "Using cached sudo password")
 		dec := m.buildApprovalDecision(outcome)
-		dec.SudoPassword = m.sudoPasswordCache
+		dec.SudoPassword = password
 		return m.resolveApproval(dec)
 	}
 	ap.sudoOutcome = outcome
@@ -180,12 +166,16 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	return ap.open(stagePassword)
 }
 
+func (sv *SessionView) addNotice(text string) {
+	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: sanitizeText(text)})
+}
+
 func (m *Model) addNotice(sessionID, text string) {
 	sv := m.sessions[sessionID]
 	if sv == nil {
 		return
 	}
-	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: sanitizeText(text)})
+	sv.addNotice(text)
 	if sessionID == m.focused {
 		m.rebuildViewport()
 	}
@@ -193,7 +183,7 @@ func (m *Model) addNotice(sessionID, text string) {
 
 func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
-	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
+	if m.scrollApprovalSummary(msg.String()) {
 		return nil
 	}
 	switch msg.String() {
@@ -261,11 +251,12 @@ func (m *Model) dismissAllPrompts() {
 }
 
 func (m *Model) replyFromCache(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) bool {
-	if !req.PasswordOnly || !m.settings.CacheSudoPassword || m.sudoPasswordCache == "" {
+	password := m.CachedSudoPassword()
+	if !req.PasswordOnly || password == "" {
 		return false
 	}
 	m.addNotice(req.SessionID, "Using cached sudo password")
-	reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: m.sudoPasswordCache}
+	reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: password}
 	return true
 }
 
@@ -288,11 +279,10 @@ func (m *Model) notificationLine() string {
 }
 
 func (m *Model) contextNotice() string {
-	sv := m.sessions[m.mainID]
-	if sv == nil || m.viewer != nil {
+	if m.viewer != nil {
 		return ""
 	}
-	ratio := float64(sv.Usage.Total()) / float64(m.contextWindow)
+	ratio := float64(m.mainSession().Usage.Total()) / float64(m.contextWindow)
 	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
 	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
 	switch {

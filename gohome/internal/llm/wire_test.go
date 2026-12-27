@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,6 +16,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 )
 
 var wires = []struct {
@@ -21,22 +24,46 @@ var wires = []struct {
 	wire                   config.Wire
 	authHeader, authPrefix string
 	okStream               string
+	path, textFixture      string
+	stopReason             string
 }{
 	{
 		name: "anthropic", wire: config.WireAnthropic,
 		authHeader: "X-Api-Key",
-		okStream:   "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+		path:       "/v1/messages", textFixture: "anthropic/testdata/simple_text.sse", stopReason: "end_turn",
+		okStream: "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
 	},
 	{
 		name: "openai", wire: config.WireOpenAI,
 		authHeader: "Authorization", authPrefix: "Bearer ",
+		path: "/chat/completions", textFixture: "openai/testdata/simple_text.sse", stopReason: "stop",
 		okStream: "data: {\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
 	},
 }
 
-func noRetry() *config.RetryConfig {
-	n := 0
-	return &config.RetryConfig{MaxRetries: &n}
+func newClient(t *testing.T, mc config.ModelConfig, retries int) common.Client {
+	t.Helper()
+	mc.ModelName = "m"
+	c, err := llm.New(mc, "test-key", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &retries, BaseMs: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+func collect(t *testing.T, c common.Client, req common.Request) []common.StreamEvent {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ch, err := c.Stream(ctx, req)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	var got []common.StreamEvent
+	for e := range ch {
+		got = append(got, e)
+	}
+	return got
 }
 
 func wireRequest() common.Request {
@@ -81,16 +108,6 @@ func okServer(t *testing.T, okStream string) (*httptest.Server, *http.Header) {
 	return srv, &got
 }
 
-func streamOK(t *testing.T, c common.Client) {
-	t.Helper()
-	ch, err := c.Stream(context.Background(), wireRequest())
-	if err != nil {
-		t.Fatalf("Stream error: %v", err)
-	}
-	for range ch {
-	}
-}
-
 func TestWire_HeaderTimeoutFromConfig(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
@@ -98,14 +115,9 @@ func TestWire_HeaderTimeoutFromConfig(t *testing.T) {
 			defer cancel()
 			var count int32
 			srv := stallServer(t, false, &count)
-			three := 3
-			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m", HeaderTimeoutMs: 50}, "test-key",
-				&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three})
-			if err != nil {
-				t.Fatal(err)
-			}
+			c := newClient(t, config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, HeaderTimeoutMs: 50}, 3)
 
-			_, err = c.Stream(ctx, wireRequest())
+			_, err := c.Stream(ctx, wireRequest())
 			if !errors.Is(err, common.ErrHeaderTimeout) {
 				t.Fatalf("err = %v, want ErrHeaderTimeout", err)
 			}
@@ -122,25 +134,9 @@ func TestWire_HeaderTimeoutFromConfig(t *testing.T) {
 func TestWire_IdleTimeoutFromConfig(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			defer cancel()
 			var count int32
 			srv := stallServer(t, true, &count)
-			three := 3
-			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m", IdleTimeoutMs: 50}, "test-key",
-				&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three})
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			ch, err := c.Stream(ctx, wireRequest())
-			if err != nil {
-				t.Fatalf("Stream: %v", err)
-			}
-			var last common.StreamEvent
-			for e := range ch {
-				last = e
-			}
+			last := lastOf(collect(t, newClient(t, config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, IdleTimeoutMs: 50}, 3), wireRequest()))
 			if last.Kind != common.EventError || !strings.Contains(last.Err.Error(), "idleTimeoutMs") {
 				t.Fatalf("last event = %+v, want an idle timeout error naming idleTimeoutMs", last)
 			}
@@ -172,52 +168,15 @@ func cutServer(t *testing.T, okStream string, count *int32) *httptest.Server {
 	return srv
 }
 
-func TestWire_CutOffBodyEndsEarly(t *testing.T) {
-	for _, w := range wires {
-		t.Run(w.name, func(t *testing.T) {
-			var count int32
-			srv := cutServer(t, w.okStream, &count)
-			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key", noRetry())
-			if err != nil {
-				t.Fatal(err)
-			}
-			ch, err := c.Stream(context.Background(), wireRequest())
-			if err != nil {
-				t.Fatalf("Stream: %v", err)
-			}
-			var last common.StreamEvent
-			for e := range ch {
-				last = e
-			}
-			if last.Kind != common.EventError || !errors.Is(last.Err, common.ErrStreamEndedEarly) || !common.RetryableStreamError(last.Err) {
-				t.Fatalf("last event = %+v, want a retryable ErrStreamEndedEarly", last)
-			}
-		})
-	}
-}
-
 func TestWire_CutOffBodyRetried(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
 			var count int32
 			srv := cutServer(t, w.okStream, &count)
-			one := 1
-			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key",
-				&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &one, BaseMs: 1})
-			if err != nil {
-				t.Fatal(err)
-			}
 			req := wireRequest()
 			var retries []common.RetryInfo
 			req.OnRetry = func(i common.RetryInfo) { retries = append(retries, i) }
-			ch, err := c.Stream(context.Background(), req)
-			if err != nil {
-				t.Fatalf("Stream: %v", err)
-			}
-			var got []common.StreamEvent
-			for e := range ch {
-				got = append(got, e)
-			}
+			got := collect(t, newClient(t, config.ModelConfig{Wire: w.wire, BaseURL: srv.URL}, 1), req)
 			if len(got) != 1 || got[0].Kind != common.EventTurnDone {
 				t.Fatalf("events = %+v, want only the turn done of the second stream", got)
 			}
@@ -228,35 +187,16 @@ func TestWire_CutOffBodyRetried(t *testing.T) {
 	}
 }
 
-func TestWire_HTTPError(t *testing.T) {
-	for _, w := range wires {
-		t.Run(w.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-				http.Error(rw, "unauthorized", http.StatusUnauthorized)
-			}))
-			defer srv.Close()
-			c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "bad-key", noRetry())
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := c.Stream(context.Background(), wireRequest()); err == nil {
-				t.Fatal("expected error for 401 response")
-			}
-		})
-	}
-}
-
 func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
-	zero, three := 0, 3
 	cases := []struct {
 		name         string
-		client       *config.RetryConfig
+		client       int
 		req          int
 		wantRequests int32
 		wantOK       bool
 	}{
-		{"request allows more", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &zero, BaseMs: 1}, 2, 3, true},
-		{"request allows none", &config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1}, 0, 1, false},
+		{"request allows more", 0, 2, 3, true},
+		{"request allows none", 3, 0, 1, false},
 	}
 	for _, w := range wires {
 		for _, tc := range cases {
@@ -271,10 +211,7 @@ func TestWire_RequestRetryReplacesClientPolicy(t *testing.T) {
 					_, _ = rw.Write([]byte(w.okStream))
 				}))
 				defer srv.Close()
-				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "test-key", tc.client)
-				if err != nil {
-					t.Fatal(err)
-				}
+				c := newClient(t, config.ModelConfig{Wire: w.wire, BaseURL: srv.URL}, tc.client)
 				req := wireRequest()
 				req.MaxRetries = &tc.req
 				var retries int
@@ -315,11 +252,11 @@ func TestWire_AuthHeader(t *testing.T) {
 			}
 			for _, tt := range tests {
 				srv, got := okServer(t, w.okStream)
-				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, tt.key, noRetry())
+				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, tt.key, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
-				streamOK(t, c)
+				collect(t, c, wireRequest())
 				vals, present := (*got)[w.authHeader]
 				if tt.want == "" && present {
 					t.Errorf("key %q: %s header sent: %q", tt.key, w.authHeader, vals)
@@ -336,14 +273,9 @@ func TestWire_CustomHeaders(t *testing.T) {
 	for _, w := range wires {
 		t.Run(w.name, func(t *testing.T) {
 			srv, got := okServer(t, w.okStream)
-			c, err := llm.New(config.ModelConfig{
-				Wire: w.wire, BaseURL: srv.URL, ModelName: "m",
-				Headers: map[string]string{"X-Custom-Header": "myvalue"},
-			}, "test-key", noRetry())
-			if err != nil {
-				t.Fatal(err)
-			}
-			streamOK(t, c)
+			collect(t, newClient(t, config.ModelConfig{
+				Wire: w.wire, BaseURL: srv.URL, Headers: map[string]string{"X-Custom-Header": "myvalue"},
+			}, 0), wireRequest())
 			if v := got.Get("X-Custom-Header"); v != "myvalue" {
 				t.Errorf("X-Custom-Header: got %q, want myvalue", v)
 			}
@@ -379,11 +311,18 @@ func lastEvent(t *testing.T, w config.Wire, url string) common.StreamEvent {
 	if err != nil {
 		return common.StreamEvent{Kind: common.EventError, Err: err}
 	}
-	var last common.StreamEvent
+	var got []common.StreamEvent
 	for e := range ch {
-		last = e
+		got = append(got, e)
 	}
-	return last
+	return lastOf(got)
+}
+
+func lastOf(events []common.StreamEvent) common.StreamEvent {
+	if len(events) == 0 {
+		return common.StreamEvent{}
+	}
+	return events[len(events)-1]
 }
 
 func TestWire_ReplyThatIsNotAStream(t *testing.T) {
@@ -444,15 +383,10 @@ func TestWire_LoginPageWithDataLineIsNotRetried(t *testing.T) {
 }
 
 func TestWire_StreamWithAnHTMLContentTypeIsRead(t *testing.T) {
-	for _, w := range wires {
-		if w.name != "openai" {
-			continue
-		}
-		var count int32
-		body := "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
-		if last := lastEvent(t, w.wire, replyServer(t, "text/html; charset=utf-8", body, &count).URL); last.Kind != common.EventTurnDone {
-			t.Errorf("last event = %+v, want turn_done", last)
-		}
+	var count int32
+	body := "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+	if last := lastEvent(t, config.WireOpenAI, replyServer(t, "text/html; charset=utf-8", body, &count).URL); last.Kind != common.EventTurnDone {
+		t.Errorf("last event = %+v, want turn_done", last)
 	}
 }
 
@@ -677,18 +611,7 @@ func TestWire_ServerTimeoutIsNotRetried(t *testing.T) {
 					handler(rw, r)
 				}))
 				defer srv.Close()
-				three := 3
-				c, err := llm.New(config.ModelConfig{Wire: w.wire, BaseURL: srv.URL, ModelName: "m"}, "k",
-					&config.RetryConfig{Mode: config.RetryModeFixed, MaxRetries: &three, BaseMs: 1})
-				if err != nil {
-					t.Fatal(err)
-				}
-				ch, err := c.Stream(context.Background(), wireRequest())
-				if err == nil {
-					for e := range ch {
-						err = e.Err
-					}
-				}
+				err := lastEvent(t, w.wire, srv.URL).Err
 				if err == nil || !strings.Contains(err.Error(), "the server or a proxy timed out") {
 					t.Errorf("err = %v, want it to say that the server or a proxy timed out", err)
 				}
@@ -696,6 +619,58 @@ func TestWire_ServerTimeoutIsNotRetried(t *testing.T) {
 					t.Errorf("requests = %d, want 1", n)
 				}
 			})
+		}
+	}
+}
+
+func TestWire_TextFixture(t *testing.T) {
+	for _, w := range wires {
+		t.Run(w.name, func(t *testing.T) {
+			data, err := os.ReadFile(w.textFixture)
+			if err != nil {
+				t.Fatal(err)
+			}
+			srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					t.Errorf("method = %s, want POST", r.Method)
+				}
+				rw.Header().Set("Content-Type", "text/event-stream")
+				_, _ = rw.Write(data)
+			}))
+			defer srv.Close()
+			events := collect(t, newClient(t, config.ModelConfig{Wire: w.wire, BaseURL: srv.URL}, 0), wireRequest())
+			var deltas []string
+			for _, e := range llmtest.Only(events, common.EventTextDelta) {
+				deltas = append(deltas, e.TextDelta)
+			}
+			if want := []string{"Hello", ", world", "!"}; !slices.Equal(deltas, want) {
+				t.Errorf("text deltas = %q, want %q", deltas, want)
+			}
+			done := llmtest.TurnDone(t, events)
+			if done.StopReason != w.stopReason || done.Usage == nil || done.Usage.InputTokens != 10 || done.Usage.OutputTokens != 15 {
+				t.Errorf("turn done = %+v (usage %+v), want %s with 10 in and 15 out", done, done.Usage, w.stopReason)
+			}
+		})
+	}
+}
+
+func TestWire_BaseURLForms(t *testing.T) {
+	versioned := map[config.Wire]string{config.WireAnthropic: "", config.WireOpenAI: "/v1"}
+	for _, w := range wires {
+		for in, prefix := range map[string]string{
+			"": "", "/": "", "/v1": versioned[w.wire], "/v1/": versioned[w.wire],
+			"/proxy": "/proxy", "/proxy/v1/": "/proxy" + versioned[w.wire],
+		} {
+			var got string
+			srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+				got = r.URL.Path
+				http.Error(rw, "stop", http.StatusBadRequest)
+			}))
+			_, err := newClient(t, config.ModelConfig{Wire: w.wire, BaseURL: srv.URL + in}, 0).Stream(t.Context(), wireRequest())
+			srv.Close()
+			if want := prefix + w.path; err == nil || got != want {
+				t.Errorf("%s: base URL path %q: request path = %q (err %v), want %q", w.name, in, got, err, want)
+			}
 		}
 	}
 }

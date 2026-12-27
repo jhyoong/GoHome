@@ -16,11 +16,9 @@ func Lookup(obj map[string]json.RawMessage, path []string) (json.RawMessage, boo
 		if i == len(path)-1 {
 			return v, true
 		}
-		var next map[string]json.RawMessage
-		if !isObject(v) || json.Unmarshal(v, &next) != nil {
+		if cur, ok = asObject(v); !ok {
 			return nil, false
 		}
-		cur = next
 	}
 	return nil, false
 }
@@ -33,11 +31,9 @@ func SetValue(obj map[string]json.RawMessage, path []string, v json.RawMessage) 
 		obj[path[0]] = v
 		return
 	}
-	child := map[string]json.RawMessage{}
-	if old, ok := obj[path[0]]; ok && isObject(old) {
-		if json.Unmarshal(old, &child) != nil || child == nil {
-			child = map[string]json.RawMessage{}
-		}
+	child, ok := asObject(obj[path[0]])
+	if !ok {
+		child = map[string]json.RawMessage{}
 	}
 	SetValue(child, path[1:], v)
 	obj[path[0]] = mustMarshal(child)
@@ -55,12 +51,8 @@ func deleteValue(obj map[string]json.RawMessage, path []string, top, models bool
 		delete(obj, path[0])
 		return
 	}
-	old, ok := obj[path[0]]
+	child, ok := asObject(obj[path[0]])
 	if !ok {
-		return
-	}
-	var child map[string]json.RawMessage
-	if !isObject(old) || json.Unmarshal(old, &child) != nil {
 		return
 	}
 	deleteValue(child, path[1:], false, top && path[0] == "modelConfig")
@@ -90,11 +82,7 @@ func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) 
 	if _, err := CheckGlobal(global); err != nil {
 		return Settings{}, err
 	}
-	data, err := json.Marshal(project)
-	if err != nil {
-		return Settings{}, err
-	}
-	if err := checkTypes("the project settings", data); err != nil {
+	if err := checkObjectTypes("the project settings", project); err != nil {
 		return Settings{}, err
 	}
 	name := "the project settings"
@@ -115,11 +103,7 @@ func CheckObjects(global, project map[string]json.RawMessage) (Settings, error) 
 }
 
 func CheckGlobal(global map[string]json.RawMessage) (Settings, error) {
-	data, err := json.Marshal(global)
-	if err != nil {
-		return Settings{}, err
-	}
-	if err := checkTypes("the global settings", data); err != nil {
+	if err := checkObjectTypes("the global settings", global); err != nil {
 		return Settings{}, err
 	}
 	s, err := Decode(global, nil)

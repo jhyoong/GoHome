@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"runtime"
 	"strings"
@@ -13,18 +12,11 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-type hookTool struct {
-	fakeTool
-	onRun func()
-}
-
-func (h *hookTool) Execute(ctx context.Context, in json.RawMessage) (tools.Result, error) {
-	h.onRun()
-	return h.fakeTool.Execute(ctx, in)
-}
-
 func (p *parkProc) onRun(fn func()) {
-	p.a.Tools.Register(&hookTool{fakeTool: fakeTool{name: "fake", content: "ran"}, onRun: fn})
+	p.a.Tools.Register(&fakeTool{name: "fake", run: func(context.Context) (tools.Result, error) {
+		fn()
+		return tools.Result{Content: "ran"}, nil
+	}})
 }
 
 func TestResumeParked_ApprovalIsOnDiskBeforeTheToolRuns(t *testing.T) {

@@ -43,12 +43,10 @@ func WriteFileAtomic(path string, data []byte, newMode os.FileMode) error {
 		}
 		return err
 	}
-	if existing {
-		if matchOwner(f, info) != nil {
-			_ = f.Close()
-			_ = os.Remove(tmp)
-			return writeInPlace(path, data, mode)
-		}
+	if existing && matchOwner(f, info) != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return writeInPlace(path, data, mode)
 	}
 
 	if err := writeAndSync(f, data, mode, existing); err != nil {

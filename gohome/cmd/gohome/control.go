@@ -117,7 +117,7 @@ func runControl(a *app, mode control.Mode, sudoPassword string, stdin io.Reader,
 	}()
 	defer func() { a.finish(endReason(a.state, session.EndExit), stderr) }()
 
-	loop := &inputLoop{a: ag, fe: fe, onRunEnd: func(err error) { fe.RunEnded(runOutcome(err)) }}
+	loop := &inputLoop{a: ag, fe: fe, onRunEnd: fe.RunEnded}
 	parked := a.sess.Parked != nil
 	fe.Line(a.ready(mode, parked))
 	for _, w := range a.startWarnings() {

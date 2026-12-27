@@ -13,10 +13,7 @@ func TestUserImagesEvent_AttachesToLastUserEntry(t *testing.T) {
 	m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser, Text: "first"})
 	m.AddTimelineEntry("main", TimelineEntry{Kind: KindAssistant, Text: "ok"})
 	m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser, Text: "second"})
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:   agent.EventUserImages,
-		Images: []common.ImageRef{{Source: "/x/a.png", Width: 10, Height: 10}},
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventUserImages, Images: []common.ImageRef{{Source: "/x/a.png", Width: 10, Height: 10}}})
 	tl := m.sessions["main"].Timeline
 	for i, e := range tl {
 		want := 0
@@ -34,10 +31,8 @@ func TestUserImagesEvent_AttachesToLastUserEntry(t *testing.T) {
 
 func TestSteerDelivered_WithImages(t *testing.T) {
 	m := sizedModel(80, 24)
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventSteerDelivered, SteerText: "see this",
-		Images: []common.ImageRef{{Source: "/x/b.jpg", Width: 4, Height: 3, OrigWidth: 8, OrigHeight: 6}},
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventSteerDelivered,
+		SteerText: "see this", Images: []common.ImageRef{{Source: "/x/b.jpg", Width: 4, Height: 3, OrigWidth: 8, OrigHeight: 6}}})
 	tl := m.sessions["main"].Timeline
 	last := tl[len(tl)-1]
 	if last.Kind != KindUser || len(last.Images) != 1 || last.Images[0] != "[image: b.jpg 4x3] (resized from 8x6)" {
@@ -67,10 +62,7 @@ func TestUserImagesEvent_ShowsOnAlreadyRenderedEntry(t *testing.T) {
 	if strings.Contains(m.View().Content, "a.png") {
 		t.Fatal("label shown before the event")
 	}
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:   agent.EventUserImages,
-		Images: []common.ImageRef{{Source: "/x/a.png", Width: 10, Height: 10}},
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventUserImages, Images: []common.ImageRef{{Source: "/x/a.png", Width: 10, Height: 10}}})
 	if !strings.Contains(m.View().Content, "[image: a.png 10x10]") {
 		t.Error("label missing after EventUserImages on a rendered entry")
 	}
@@ -79,10 +71,7 @@ func TestUserImagesEvent_ShowsOnAlreadyRenderedEntry(t *testing.T) {
 func TestUserImagesEvent_NoUserEntry(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.AddTimelineEntry("main", TimelineEntry{Kind: KindAssistant, Text: "hi"})
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:   agent.EventUserImages,
-		Images: []common.ImageRef{{Source: "/x/a.png", Width: 1, Height: 1}},
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventUserImages, Images: []common.ImageRef{{Source: "/x/a.png", Width: 1, Height: 1}}})
 	tl := m.sessions["main"].Timeline
 	if len(tl) != 1 || len(tl[0].Images) != 0 {
 		t.Errorf("timeline changed: %+v", tl)

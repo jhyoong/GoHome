@@ -17,7 +17,7 @@ func (m *Model) openSettingsEditor(tab int) error {
 	}
 	var e *SettingsEditor
 	e = NewSettingsEditor(files, SettingsEditorOptions{
-		OnClose: func() { m.activeModal = nil },
+		OnClose: m.closeModal,
 		OnSaved: func() tea.Cmd {
 			m.reloadSettings(e.saveErr, e.wrote[tabProject] && e.skipped != nil, false)
 			return nil
@@ -46,7 +46,7 @@ func (m *Model) openConfigWizard(files ConfigFiles) {
 		ProjectPath: files.ProjectPath,
 		Current:     current,
 	},
-		func() { m.activeModal = nil },
+		m.closeModal,
 		func(string) { m.reloadSettings("", false, false) },
 	)
 }

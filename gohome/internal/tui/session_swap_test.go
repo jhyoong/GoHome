@@ -47,14 +47,7 @@ func TestSessionCommandsRefusedInEveryBusyState(t *testing.T) {
 		},
 		"parked call after /resume": func(*testing.T) *Model {
 			m := sizedModel(80, 24)
-			m.SetSlashCallbacks(SlashCallbacks{
-				ListSessions: func() ([]session.Listing, error) { return []session.Listing{{ID: "p1"}}, nil },
-				ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
-					return parkedSession(), nil, nil
-				},
-			})
-			submit(m, "/resume")
-			pressKey(m, enterKey)
+			resumeFromBrowser(m, parkedSession())
 			return m
 		},
 		"subagent view": func(t *testing.T) *Model {
@@ -83,14 +76,14 @@ func TestSessionCommandsRefusedInEveryBusyState(t *testing.T) {
 			m.Update(ctrlZ)
 			pressKey(m, enterKey)
 			runDone(m)
-			if !m.detached {
+			if !m.leaving {
 				t.Fatal("setup: not detached")
 			}
 			return m
 		},
 	}
 	for name, build := range states {
-		t.Run(name, func(t *testing.T) {
+		runBubble(t, name, func(t *testing.T) {
 			m := build(t)
 			calls := 0
 			m.slashCB.NewSession = func() (string, error) { calls++; return "other", nil }

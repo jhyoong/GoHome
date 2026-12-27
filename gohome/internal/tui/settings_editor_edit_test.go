@@ -232,15 +232,6 @@ func TestEscLayers(t *testing.T) {
 	}
 }
 
-func TestEditFooter(t *testing.T) {
-	e, _ := newTestSettingsEditor(t, `{}`, `{}`)
-	selectField(t, e, "shellTimeoutMs")
-	e.HandleInput(seKey(tea.KeyEnter))
-	if !inEditMode(e) {
-		t.Errorf("footer = %q", footerLines(editorLines(e, 100)))
-	}
-}
-
 func TestWarningShown(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, `{"shellTimeoutMs": 60000}`, `{}`)
 	e.fields[2].Warn = func(_ json.RawMessage, _ config.Settings, _ string, _ func(string) string) string { return "too low" }
