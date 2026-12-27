@@ -2,33 +2,17 @@
 
 Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 168).
 
-The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
+Only open items are listed. Finished items are removed; the git log and `CHANGELOG.md` have their history. The list was last checked against the code on 2026-12-27, at commit 529511ff; items that need Windows, a real terminal or a live model were not tested again. It was renumbered from 1 on 2026-12-11, so item numbers in older commits, CHANGELOG entries and reviews refer to the old list.
 
-Items 58 to 62 and 68 were done on branch fix/followup-58-68 (#98) and removed on 2026-12-18. One bullet of 60 was closed as a decision, not a change: read state is not restored on resume, so the model reads a file again before it edits it after a resume. This is safe and costs one read.
+IDs such as C10 are headings in the [comment cleanup review](reviews/2026-12-25-comment-cleanup-review.md); search for them there.
 
-The comment cleanup review (`docs/reviews/2026-12-25-comment-cleanup-review.md`) has 106 findings. 60 of them were fixed, on the branches docs/comment-cleanup-rules, fix/review-small-high, fix/review-run-state, fix/review-guard, fix/review-requests, fix/review-untrusted-text and fix/review-tui-views. The other 45 became items 99 to 142 (B7 and E14 are one item, 106). F14 needs no work. Plan: [`docs/superpowers/plans/2026-12-25-comment-cleanup-followup.md`](superpowers/plans/2026-12-25-comment-cleanup-followup.md). IDs such as C10 are headings in the review; search for them there.
-
-Items 66 and 69 to 72 (all of the "Agent and subagents" section at the time) were done on branch fix/followup-agent-items (#101) and removed on 2026-12-19. Plan: `docs/reviews/2026-12-19-followup-agent-items-plan.md`.
-
-Items 88, 119, 126 and 137 were done on branch fix/local-llm-waits and removed on 2026-12-26. Item 100 was closed as a decision, not a change: the text of a reply that fails partway is not kept (ADR-027).
-
-Item 116 was done on branch fix/adr-review and removed on 2026-12-26.
-
-Item 143 was done on branch fix/parked-call-approval and removed on 2026-12-27.
-
-Items 102 and 125 were done on branch fix/session-writer-queue and removed on 2026-12-27.
-
-Item 106 was done on branch refactor/remove-swap-queue on 2026-12-26, except for the lookup of views, which stays open under the same number.
-
-Items 50, 53, 56, 63 to 65, 75, 76 and 80 to 87, and parts of 74, 77 and 79, were closed on branch fix/followup-easy-items (#109) and removed on 2026-12-24. 53 and 65 were closed as decisions, not changes. The decisions are in ADR-022 and ADR-034.
-
-Item 49 (a manual test of the control character warning in the approval prompt) was closed on 2026-12-25. It was tested live with a scripted server: ESC, U+202E, U+200B and U+00A0 show as codes, with the warning.
+Closed as a decision, and not written down elsewhere: read state is not restored on resume, so the model reads a file again before it edits it. This is safe and costs one read.
 
 ## Safety and guard
 
 3. **Shell commands that write into `.gohome` or a skill folder are not guarded.** The guard's config folder check covers only `write` and `edit`, for `.gohome` and for `.agents/skills` (ADR-026) (`isConfigWrite`, `guard/configdir.go`). A shell command such as `echo ... > .gohome/whitelist.json` can change the whitelist or settings. Redirects never match a whitelist rule, so the gap shows in auto and yolo mode, and with rules such as `^cp `. Known gap, listed as a non-goal in the approval/guard design.
-4. **`cd X && cmd` does not match whitelist rules.** Set aside in ADR-011. A model that writes `cd sub && go test ./...` gets an approval prompt even when `^go test` is whitelisted. Low impact: ADR-012 notes that models rarely add a `cd` now. Parsing the command would solve this. The old fix for the glob problem (refusing unquoted `*`, `?`, `{`, `[` and `${`) did not parse commands, so this stays open.
-96. **git subcommands that run a program are not refused.** Follow-up 56 covered flags. A matching `^git` rule still allows `git bisect run <cmd>`, `git submodule foreach <cmd>`, `git difftool -x <cmd>` and the like (`unsafeAt` and `gitUnsafeArg`, `guard/interp.go`).
+4. **`cd X && cmd` does not match whitelist rules.** Set aside in ADR-011. A model that writes `cd sub && go test ./...` gets an approval prompt even when `^go test` is whitelisted. Low impact: ADR-012 notes that models rarely add a `cd` now. Parsing the command would solve this.
+96. **git subcommands that run a program are not refused.** The check covers flags only. A matching `^git` rule still allows `git bisect run <cmd>`, `git submodule foreach <cmd>`, `git difftool -x <cmd>` and the like (`unsafeAt` and `gitUnsafeArg`, `guard/interp.go`).
 57. **PowerShell quoting differs from the guard's quote scanner.** The scanner (`stripQuotes` and `unquotedAny` in `guard/interp.go`; `maskQuotes` in `guard/sudo.go`) treats `\` as an escape, but PowerShell does not. Example: `find "a\" -del* "b\"` is allowed on Windows. Low risk, because PowerShell does not expand globs for native programs. It affects every quote-aware check.
 
 113. **On Windows a timeout or cancel kills only PowerShell, not what it started (needs a Windows machine).** `detachFromTerminal` in `tools/shell_windows.go` does nothing, so a build or server started by the command keeps running after "timed out". Fix: a job object with kill-on-close, or `taskkill /T /F` in `cmd.Cancel`; rename the function. Review: [C10](reviews/2026-12-25-comment-cleanup-review.md).
@@ -54,7 +38,7 @@ Item 49 (a manual test of the control character warning in the approval prompt) 
 
 73. **local-openai still sometimes loads a skill again after `/<skill-name>`.** Follow-up 72 added a line to the skill list intro ("If a skill's text is already in the conversation, follow it without loading it again"). In the live test of branch fix/followup-agent-items (`docs/reviews/2026-12-19-fix-followup-agent-items-live-test.md`), `--prompt "/secret-word ..."` made an extra `skill` call in 1 of 4 runs on `local-openai` (4 of 4 on `main`) and 0 of 4 on `local-direct-anthropic` (2 of 4 on `main`). It costs one extra round trip on a slow local model (GOAL.md goal 4). Options: a short note in the `[Skill loaded by user: ...]` block itself saying the skill is already loaded, or have the `skill` tool answer "already loaded" when the skill's text is in the history. Check how often it happens over more runs first.
 
-74. **A symlinked skill folder that Scan skipped is not protected at its target.** For example with bad frontmatter. Writes to the link path always prompt, but writes to the folder it points to do not (`skills/scan.go`). Left from the branch review (`docs/reviews/2026-12-19-feat-skill-loading-review.md`, "Deferred (minor)"); the other gaps of this item are fixed.
+74. **A symlinked skill folder that Scan skipped is not protected at its target.** For example with bad frontmatter. Writes to the link path always prompt, but writes to the folder it points to do not (`skills/scan.go`). From the branch review (`docs/reviews/2026-12-19-feat-skill-loading-review.md`, "Deferred (minor)").
 
 95. **A call of a tool that does not exist is offered for approval.** The guard is asked before the tool is looked up (`Guard.Check` comes before `Tools.Get` in `dispatchTool`, `agent/run.go`), so the user sees a prompt for a call that cannot run. Only after an allow does the model get `unknown tool`. Seen twice in the live test of 2026-12-24, and `main` has it too. Option: look up the tool first.
 
@@ -80,13 +64,13 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 
 ## TUI
 
-97. **The diff in the chat ignores the shell folder.** The diff below an `edit` call in the chat reads a relative path from the folder of the process (`buildDiffPreview`, called in `tui/model_agent.go`), but the tool uses the shell folder of the session. After a `cd`, the chat can show the diff of another file with the same name, or none. The approval prompt is right since ADR-035, because the request has the folder. Fix: send the folder with the `tool_call_done` event. Found in the review of branch feat/prompt-panel. The comment cleanup follow-up (E4) adds a size limit and a regular-file check to the preview, but does not fix the shell folder.
+97. **The diff in the chat ignores the shell folder.** The diff below an `edit` call in the chat reads a relative path from the folder of the process (`buildDiffPreview`, called in `tui/model_agent.go`), but the tool uses the shell folder of the session. After a `cd`, the chat can show the diff of another file with the same name, or none. The approval prompt is right since ADR-035, because the request has the folder. Fix: send the folder with the `tool_call_done` event. Found in the review of branch feat/prompt-panel.
 
 144. **A dead network mount can still hang the preview read of an `edit` call.** The preview reads the file in `Update`, so a mount that does not answer freezes the screen. The size and file type checks do not help here. Fits with 97. Review: [E4](reviews/2026-12-25-comment-cleanup-review.md).
 145. **The `read` tool opens named pipes.** A call on a pipe with no writer blocks the run, but not the screen. Fix: refuse files that are not regular, as the preview does. Review: [E4](reviews/2026-12-25-comment-cleanup-review.md).
 
 32. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. gohome is now on Bubble Tea v2 (#86), which reads a bracketed paste on Windows as one paste event. Still needs a check on Windows Terminal: `docs/MANUAL_TESTING.md` check W1.
-34. **The windows/amd64 binary is close to the size guard.** The guard in `.github/scripts/size-guard.sh` is 22528 KB (raised from 20480 KB for image input, ADR-022). At aeba34f (v1.0.0-dev6) the unstripped windows/amd64 build is 21,535,744 B, about 21,031 KB, about 1,497 KB below the guard; darwin/amd64 is 21,480,288 B and darwin/arm64 20,221,282 B. It grew by about 852 KB since ecc4a6e (v1.0.0-dev5), with no new dependency. The Bubble Tea v2 port added about 1144 KB, image input about 620 KB, clipboard paste about 150 KB and the YAML library for skills about 341 KB (ADR-026). Any new dependency needs a decision first. The 2026-12-15 review (`docs/reviews/2026-12-15-simplify-binary-size-review.md`) measured 21,168 KB at `eb7e7ae`. Decisions from it: charset decoding in `web_fetch` stays (it costs about 0.9 MB); chroma lexers are now stored compressed in `internal/lexers` (A-S5); `-trimpath` (about 83 KB) is skipped for now; the copied chroma formatter and style and the goldmark parser change (about 550 KB) are not done. After A-S5 (2026-12-15, `refactor/simplify-pass-2`): darwin/arm64 18,981,314 B (was 20,497,362), windows/amd64 20,185,600 B (about 19,713 KB, about 2,815 KB below the guard; was 21,673,472 B), darwin/amd64 20,102,464 B.
+34. **The windows/amd64 binary is close to the size guard.** The guard in `.github/scripts/size-guard.sh` is 22528 KB. At 529511ff the unstripped windows/amd64 build is 22,017,024 B (21,501 KB), 1,027 KB below the guard. It grew by 470 KB since aeba34f (v1.0.0-dev6). darwin/amd64 is 21,971,040 B and darwin/arm64 20,662,210 B. Any new dependency needs a decision first. Ways to save that are not used (`docs/reviews/2026-12-15-simplify-binary-size-review.md`): `-trimpath` (about 83 KB), and the copied chroma formatter and style with the goldmark parser change (about 550 KB). Charset decoding in `web_fetch` (about 0.9 MB) stays, by decision.
 37. **A skin-tone emoji can vanish when the terminal does not report grapheme width (mode 2027).** In tmux (60 columns wide, resized to 14), the editor line `abcd`+family+`ef `+thumbs-up with skin tone+` `+flag showed no thumbs-up, though `Editor.Render` returns it. Likely cause: Bubble Tea v2 measures width with wcwidth unless the terminal answers the mode 2027 query. wcwidth counts the thumbs-up with skin tone as 4 columns and the family as 6, but the editor (`uniseg`) counts 2 each, so the renderer sees a row wider than the screen and drops the cluster. Drawing the frame at 14 columns into an ultraviolet buffer loses the cluster with wcwidth and keeps it with grapheme width. Options: lay out editor rows with the renderer's width method, or accept it in terminals without mode 2027. Check in iTerm2.
 41. **Show a pasted image path in the editor as `[image N]`.** Clipboard paste (ADR-023) types the full path of the saved image (`InsertToken(formatPastePaths(...))`, `tui/clipboard_paste.go`). The editor should store the path and show a tag that the cursor, backspace and line wrapping treat as one unit. A setting may choose between the tag and the path.
 77. **Small `question` tool follow-ups.** From the branch review (`docs/reviews/2026-12-22-feat-question-tool-review.md`).
@@ -151,7 +135,7 @@ Added with ADR-031 on branch feat/background-runs (#106, 2026-12-23).
 
 ## Control mode
 
-ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch feat/headless-control and left as they are. 89 and 91 were seen again in the live test of 2026-12-24, and 93 was found there. 93 (what a broad pattern is) was closed in `docs/CONTROL.md` on that branch and removed on 2026-12-24.
+ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch feat/headless-control and left as they are. 89 and 91 were seen again in the live test of 2026-12-24.
 
 89. **SIGTERM right after a parked session is reopened loses the parked call.** Until the call is asked again no prompt is open, so SIGTERM cancels the run (the `term` goroutine in `runControl`, `cmd/gohome/control.go`, which calls `Terminate` and then `cancel`). In auto mode the time is longer, because the classifier runs first. `docs/CONTROL.md` tells callers to wait for the request. Parking there needs extra state, because in yolo mode the call can already be running.
 
@@ -163,7 +147,7 @@ ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch f
 
 ## Structure and CI
 
-43. **Windows Defender: steps not yet taken.** `docs/TROUBLESHOOTING.md` covers the exclusion workaround, and the README the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016. (The `versioninfo.json` bump is now a documented release step in AGENTS.md.)
+43. **Windows Defender: steps not yet taken.** `docs/TROUBLESHOOTING.md` covers the exclusion workaround, and the README the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016.
 67. **Check whether Windows Defender still flags gohome.** The application manifest (`gohome.manifest`) was meant to be one of the Defender mitigations in #39, but it was never embedded: `versioninfo.json` used the key `ManifestFilename`, while goversioninfo reads `ManifestPath`. It was removed on 2026-12-15 (E-P1 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`), so the exe is unchanged. To do:
     - Scan a current release build with Defender, and note whether it is flagged and under which name.
     - If it is flagged, one option to test is embedding a manifest: `asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key, a fixed assembly version, and a `go generate` run. A bad manifest stops the exe from starting, so run it on Windows before a release.
@@ -185,7 +169,7 @@ ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch f
 
 ## Ideas
 
-Not planned. Kept from the old `gohome/FUTURE.md`.
+Not planned. Kept from `docs/old/FUTURE.md`.
 
 - Search across sessions. (The `/resume` filter matches only titles and times, in the current folder.)
 - Export a session as Markdown.
