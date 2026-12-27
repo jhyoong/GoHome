@@ -130,6 +130,7 @@ func (a *Agent) CompactNow(ctx context.Context, sess *session.Session) error {
 
 type compactWait struct {
 	sessionID string
+	model     ModelSettings
 	minLen    int
 }
 
@@ -137,7 +138,8 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	if len(sess.History) < minCompactMessages {
 		return errNothingToCompact
 	}
-	if w := a.compactWait; !force && w.sessionID == sess.ID && len(sess.History) < w.minLen {
+	client, ms := a.State.ClientAndModel()
+	if w := a.compactWait; !force && w.sessionID == sess.ID && sameModel(w.model, ms) && len(sess.History) < w.minLen {
 		return errNothingToCompact
 	}
 
@@ -176,7 +178,6 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		}
 	}
 
-	client, ms := a.State.ClientAndModel()
 	req := common.Request{
 		Model:     ms.Name,
 		System:    prompt,
@@ -189,7 +190,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		return ErrNoClient
 	}
 	wait := func() {
-		a.compactWait = compactWait{sessionID: sess.ID, minLen: len(sess.History) + len(sess.History[splitIdx:])}
+		a.compactWait = compactWait{sessionID: sess.ID, model: ms, minLen: len(sess.History) + len(sess.History[splitIdx:])}
 	}
 	failed := func(err error) error {
 		if ctx.Err() == nil && !common.RetryableStreamError(err) {

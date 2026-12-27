@@ -840,3 +840,26 @@ func TestCompact_NoWaitAfterCancel(t *testing.T) {
 		t.Errorf("compactWait = %+v after a cancel, want none", a.compactWait)
 	}
 }
+
+func TestCompact_ModelSwitchEndsTheWait(t *testing.T) {
+	client := &llmtest.Client{Err: &common.StatusError{Prefix: "openai", Code: 400, Body: "too long"}}
+	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
+	sess.History = longHistory()
+	compact := func(wantRequests int) {
+		t.Helper()
+		_ = a.compact(context.Background(), sess, false)
+		if n := len(client.Requests()); n != wantRequests {
+			t.Errorf("requests = %d, want %d", n, wantRequests)
+		}
+	}
+	compact(1)
+	compact(1)
+	ms := a.State.ModelSettings()
+	ms.MaxTokens++
+	a.State.SetModelSettings(ms)
+	compact(1)
+	ms.ConfigName = "better"
+	a.State.SetModelSettings(ms)
+	compact(2)
+	compact(2)
+}
