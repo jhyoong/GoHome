@@ -70,7 +70,7 @@ func (m *Model) runSlashFromEditor(text string) tea.Cmd {
 }
 
 func (m *Model) submitText(text string) tea.Cmd {
-	sv := m.getOrCreateSession(m.focused, 0)
+	sv := m.sessions[m.focused]
 	switch {
 	case sv.Depth > 0 && sv.ChildRunning && m.childSteerCh != nil:
 		m.steerChild(sv, text)

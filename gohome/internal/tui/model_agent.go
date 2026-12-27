@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -14,7 +13,13 @@ import (
 
 func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	ev := msg.Ev
-	sv := m.getOrCreateSession(msg.SessionID, 1)
+	if ev.Kind == agent.EventSessionStarted {
+		m.onSessionStarted(ev)
+	}
+	sv := m.sessions[msg.SessionID]
+	if sv == nil {
+		return nil
+	}
 	var dequeuedCmd tea.Cmd
 
 	switch ev.Kind {
@@ -89,9 +94,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 
 	case agent.EventRunDone:
 		dequeuedCmd = m.onRunDone(sv, msg.SessionID)
-
-	case agent.EventSessionStarted:
-		m.onSessionStarted(ev)
 
 	case agent.EventSessionEnded:
 		m.onSessionEnded(sv, ev)
@@ -376,9 +378,19 @@ func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
 
 func (m *Model) linkedToCall(ev agent.Event) bool {
 	ps := m.sessions[ev.ParentSessionID]
-	return ps != nil && ev.ToolCallID != "" && slices.ContainsFunc(ps.Timeline, func(e TimelineEntry) bool {
-		return e.Kind == KindTool && !e.hasResult && e.ToolUseID == ev.ToolCallID && e.ChildSessionID == ev.SessionID
-	})
+	return ps != nil && ev.ToolCallID != "" && openSubagentCall(ps.Timeline, ev.ToolCallID, ev.SessionID) != nil
+}
+
+func isSubagentCall(e *TimelineEntry) bool { return e.Kind == KindTool && e.ToolName == "subagent" }
+
+func openSubagentCall(entries []TimelineEntry, toolUseID, childID string) *TimelineEntry {
+	for i := range entries {
+		e := &entries[i]
+		if isSubagentCall(e) && !e.hasResult && e.ChildSessionID == childID && (toolUseID == "" || e.ToolUseID == toolUseID) {
+			return e
+		}
+	}
+	return nil
 }
 
 func childNotice(id string) TimelineEntry {
@@ -403,14 +415,7 @@ func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *Timeli
 		if ps == nil {
 			continue
 		}
-		for i := range ps.Timeline {
-			e := &ps.Timeline[i]
-			if e.Kind != KindTool || e.ToolName != "subagent" || e.ChildSessionID != "" {
-				continue
-			}
-			if toolUseID != "" && e.ToolUseID != toolUseID {
-				continue
-			}
+		if e := openSubagentCall(ps.Timeline, toolUseID, ""); e != nil {
 			e.ChildSessionID = childID
 			m.childToParent[childID] = parentID
 			return e

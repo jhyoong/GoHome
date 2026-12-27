@@ -434,3 +434,16 @@ func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
 		t.Errorf("timeline = %+v, want the small counts", tl)
 	}
 }
+
+func TestUnknownSessionMakesNoView(t *testing.T) {
+	m := sizedModel(80, 24)
+	for _, kind := range []agent.EventKind{agent.EventTokenDelta, agent.EventToolCallDone, agent.EventToolResult,
+		agent.EventNotice, agent.EventError, agent.EventRunDone, agent.EventSessionEnded, agent.EventRewound} {
+		m.Update(AgentEventMsg{SessionID: "gone", Ev: agent.Event{Kind: kind, Notice: "late", TextDelta: "late", RewoundText: "late"}})
+	}
+	m.AddTimelineEntry("gone", TimelineEntry{Kind: KindNotice, Text: "late"})
+	m.addNotice("gone", "late")
+	if len(m.sessions) != 1 || len(m.order) != 1 || len(m.mainSession().Timeline) != 0 || m.editor.Value() != "" {
+		t.Errorf("sessions %v, main %+v, editor %q; want nothing changed", m.order, m.mainSession().Timeline, m.editor.Value())
+	}
+}

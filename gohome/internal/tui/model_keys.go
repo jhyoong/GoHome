@@ -10,6 +10,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
 
+const doublePressWindow = 500 * time.Millisecond
+
 const steerPendingMsg = "Message pending: the model reads it after the current step"
 
 const (
@@ -50,8 +52,8 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
-	now := time.Now()
-	doubleTap := now.Sub(m.lastCtrlC) < 500*time.Millisecond
+	now := m.now()
+	doubleTap := now.Sub(m.lastCtrlC) < doublePressWindow
 	m.lastCtrlC = now
 
 	if doubleTap {
@@ -92,8 +94,8 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if key == "esc" && m.run == runRunning {
-		now := time.Now()
-		if now.Sub(m.lastEsc) < 500*time.Millisecond {
+		now := m.now()
+		if now.Sub(m.lastEsc) < doublePressWindow {
 			m.lastEsc = time.Time{}
 			m.cancelRun()
 		} else {

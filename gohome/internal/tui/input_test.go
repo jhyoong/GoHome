@@ -57,7 +57,7 @@ func TestSlowEscPressesDoNotCancel(t *testing.T) {
 	m := startRun(t)
 
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
-	m.lastEsc = time.Now().Add(-600 * time.Millisecond)
+	m.lastEsc = m.now().Add(-600 * time.Millisecond)
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	if m.run != runRunning {
@@ -205,5 +205,31 @@ func TestDownResumesAutoScrollWithTrailingEmptyEntry(t *testing.T) {
 	}
 	if !m.chat.autoScroll {
 		t.Errorf("auto-scroll not re-enabled, cursor = %d", m.cursor)
+	}
+}
+
+func TestDoublePressUsesTheModelClock(t *testing.T) {
+	clock := time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		pause time.Duration
+		done  bool
+	}{{400 * time.Millisecond, true}, {600 * time.Millisecond, false}} {
+		m := sizedModel(80, 24)
+		m.now = func() time.Time { return clock }
+		m.StartRunForTest()
+		pressKey(m, escKey)
+		clock = clock.Add(c.pause)
+		pressKey(m, escKey)
+		if got := m.run == runStopping; got != c.done {
+			t.Errorf("Esc after %s: cancelled = %v, want %v", c.pause, got, c.done)
+		}
+
+		m = sizedModel(80, 24)
+		m.now = func() time.Time { return clock }
+		m.Update(ctrlCKey)
+		clock = clock.Add(c.pause)
+		if _, cmd := m.Update(ctrlCKey); isQuit(cmd) != c.done {
+			t.Errorf("Ctrl+C after %s: quit = %v, want %v", c.pause, isQuit(cmd), c.done)
+		}
 	}
 }

@@ -382,7 +382,7 @@ func (m *Model) rebuildViewport() {
 }
 
 func (m *Model) mainSession() *SessionView {
-	return m.getOrCreateSession(m.mainID, 0)
+	return m.sessions[m.mainID]
 }
 
 func (m *Model) cancelRun() {
@@ -507,9 +507,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case QuestionReqMsg:
 		m.handleQuestionReq(msg)
 
-	case mouseHintExpiredMsg:
-		m.mouseHintUntil = time.Time{}
-
 	case wheelFlushMsg:
 		m.wheelPending = false
 		if m.wheelDelta != 0 {
@@ -611,10 +608,13 @@ func typedText(msg tea.KeyPressMsg) string {
 }
 
 func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
+	sv := m.sessions[sessionID]
+	if sv == nil {
+		return
+	}
 	if e.Kind == KindNotice {
 		e.Text = sanitizeText(e.Text)
 	}
-	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, e)
 	if sessionID == m.focused {
 		m.chat.ScrollToBottom()
