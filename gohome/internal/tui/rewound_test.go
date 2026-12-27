@@ -14,15 +14,6 @@ func rewind(m *Model, text string) {
 	}})
 }
 
-func TestCancelCommandKeepsUnsentMessages(t *testing.T) {
-	m := startStreaming(t)
-	submit(m, "fix it")
-	submit(m, "/cancel")
-	if got := m.editor.Value(); got != "fix it" {
-		t.Errorf("editor = %q, want %q", got, "fix it")
-	}
-}
-
 func TestRewoundCutsTimelineAndRestoresMessage(t *testing.T) {
 	m := startStreaming(t)
 	main := m.sessions["main"]

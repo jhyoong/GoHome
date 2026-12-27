@@ -4,15 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
 func startThreeSubagentCalls(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)
-	typeRunes(m, "go")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "go")
 	for _, id := range []string{"t1", "t2", "t3"} {
 		m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 			Kind: agent.EventToolCallDone, SessionID: "main",
@@ -78,7 +76,7 @@ func TestSubagentTailUnderOwnEntry(t *testing.T) {
 		if e.ToolName != "subagent" {
 			continue
 		}
-		tail := m.subagentInfoFor("main", e).Tail
+		tail := m.subagentInfoFor(e).Tail
 		if want := e.ToolUseID == "t1"; (tail[0] == "read a") != want {
 			t.Errorf("%s tail = %q", e.ToolUseID, tail)
 		}

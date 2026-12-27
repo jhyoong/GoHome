@@ -114,7 +114,7 @@ func TestContextNoticeOnResumeButNotInTheViewer(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.SetContextWindow(1000)
 	usage := common.Usage{InputTokens: 850}
-	m.SetSessionUsage("main", usage)
+	m.mainSession().Usage = usage
 	if got := m.notificationLine(); !strings.Contains(got, "80% full") {
 		t.Errorf("notice after resume = %q, want 80%% full", got)
 	}

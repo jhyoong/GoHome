@@ -51,7 +51,6 @@ type viewer struct {
 	pollErr error
 	confirm *viewerConfirm
 
-	ended    bool
 	takeOver bool
 }
 
@@ -78,13 +77,13 @@ func (m *Model) StartViewer(sessionID string, cb ViewerCallbacks, first ViewerSt
 func (m *Model) loadViewer(sessionID string, st ViewerStatus) {
 	m.dropOtherSessions(sessionID)
 	m.loadSessionViews(sessionID, st.History, st.Children, st.live())
-	m.SetSessionUsage(sessionID, st.Usage)
+	m.mainSession().Usage = st.Usage
 }
 
 func (m *Model) ViewerTakeOver() bool { return m.viewer != nil && m.viewer.takeOver }
 
 func (m *Model) endViewer(takeOver bool) tea.Cmd {
-	m.viewer.ended = true
+	m.leaving = true
 	m.viewer.takeOver = takeOver
 	return tea.Quit
 }
@@ -104,9 +103,6 @@ func (v *viewer) state() ViewerState {
 
 func (m *Model) updateViewer(msg tea.Msg) (cmd tea.Cmd, handled bool) {
 	v := m.viewer
-	if v.ended {
-		return nil, true
-	}
 	switch msg := msg.(type) {
 	case viewerTickMsg:
 		return func() tea.Msg {
@@ -153,15 +149,12 @@ func (m *Model) viewerPolled(msg viewerPollMsg) tea.Cmd {
 
 func (m *Model) reloadViewer() {
 	m.saveView()
-	focused := m.focused
-	old := make(map[string]SessionView, len(m.sessions))
-	for id, sv := range m.sessions {
-		old[id] = *sv
-	}
+	focused, old := m.focused, m.sessions
+	m.sessions = map[string]*SessionView{}
 	m.loadViewer(m.mainID, m.viewer.status)
 	for id, sv := range m.sessions {
-		if prev, ok := old[id]; ok {
-			keepView(sv, &prev)
+		if prev := old[id]; prev != nil {
+			keepView(sv, prev)
 		}
 	}
 	if m.sessions[focused] == nil {
@@ -254,8 +247,7 @@ func (m *Model) handleViewerKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "q":
 		v.confirm = &viewerConfirm{quit: true}
 	case "ctrl+right", "ctrl+shift+right", "ctrl+left", "ctrl+shift+left", "pgup", "pgdown", "ctrl+h":
-		_, cmd := m.handleNormalKey(msg)
-		return cmd
+		return m.handleNormalKey(msg)
 	case "up", "down", "left":
 		m.handleTimelineKey(msg)
 	case "enter":

@@ -38,15 +38,16 @@ func TestInputTextareaSubmit(t *testing.T) {
 	}
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("world"))
+		return bytes.Contains(out, []byte("world")) && bytes.Contains(out, []byte("Sending ·"))
 	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
 func TestAgentEventThinkingDelta(t *testing.T) {
 	m := newSized()
 	m.StartRunForTest()
-	m = sendEv(m, "main", agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "reasoning about the problem"})
+	m = sendEv(m, "main", agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "reasoning about\nthe problem"})
 	requireView(t, m, "Thinking ·")
+	requireView(t, m, "the problem")
 }
 
 func TestFileSearchResultMsgShowsPopup(t *testing.T) {
@@ -57,36 +58,6 @@ func TestFileSearchResultMsgShowsPopup(t *testing.T) {
 	})
 	requireView(t, m, "model.go")
 	requireView(t, m, "go.mod")
-}
-
-func TestPendingQueue_EnterWhileStreaming(t *testing.T) {
-	fe := tui.NewFrontend()
-	m := tui.New(fe, "")
-	m.StartRunForTest()
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventTokenDelta,
-		SessionID: "main",
-		TextDelta: "working on it...",
-	}})
-
-	tm.Type("steer msg")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Message pending: the model reads it after the current step"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Type("fix the tests")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Queued:")) && bytes.Contains(out, []byte("fix the tests"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
 func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
@@ -121,6 +92,10 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	tm.Type("queued msg")
 	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
 
+	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
+		return bytes.Contains(out, []byte("Queued:")) && bytes.Contains(out, []byte("queued msg"))
+	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
+
 	tm.Send(tui.AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind:      agent.EventSteerDelivered,
 		SessionID: "main",
@@ -139,27 +114,6 @@ func TestPendingQueue_DequeueOnRunDone(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("timeout waiting for dequeued message")
 	}
-}
-
-func TestSpinnerStartsOnSend(t *testing.T) {
-	fe := tui.NewFrontend()
-	m := tui.New(fe, "")
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() {
-		_ = tm.Quit()
-	})
-
-	go func() {
-		for range fe.InputCh() {
-		}
-	}()
-
-	tm.Type("hello")
-	tm.Send(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("Sending ·"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
 }
 
 func TestViewportScrollback(t *testing.T) {

@@ -116,7 +116,6 @@ func (e *TimelineEntry) keepCache(old *TimelineEntry) {
 type SessionView struct {
 	ID           string
 	Depth        int
-	Title        string
 	Timeline     []TimelineEntry
 	ChildRunning bool
 	Completed    bool
@@ -142,17 +141,16 @@ const wheelFlushInterval = 16 * time.Millisecond
 type wheelFlushMsg struct{}
 
 type Model struct {
-	sessions      map[string]*SessionView
-	order         []string
-	focused       string
-	childToParent map[string]string
+	sessions map[string]*SessionView
+	order    []string
+	focused  string
 
 	mainID string
 	run    runState
 
 	editor       *EditorComponent
 	chat         *ChatComponent
-	spinner      *SpinnerComponent
+	spinnerFrame int
 	inputCh      chan agent.UserInput
 	steerCh      chan string
 	childSteerCh chan string
@@ -181,7 +179,7 @@ type Model struct {
 	parkPending  bool
 	modelMissing bool
 
-	detached bool
+	leaving bool
 
 	viewer *viewer
 
@@ -243,11 +241,7 @@ func New(fe *Frontend, sessionID string) *Model {
 	if sessionID == "" {
 		sessionID = "main"
 	}
-	main := &SessionView{
-		ID:    sessionID,
-		Depth: 0,
-		Title: "main",
-	}
+	main := &SessionView{ID: sessionID}
 
 	var inputCh chan agent.UserInput
 	var steerCh, childSteerCh chan string
@@ -265,7 +259,6 @@ func New(fe *Frontend, sessionID string) *Model {
 		copyText:      clip.Write,
 		order:         []string{sessionID},
 		focused:       sessionID,
-		childToParent: make(map[string]string),
 		mainID:        sessionID,
 		inputCh:       inputCh,
 		steerCh:       steerCh,
@@ -276,7 +269,6 @@ func New(fe *Frontend, sessionID string) *Model {
 		contextWindow: config.DefaultContextWindow,
 		now:           time.Now,
 		editor:        NewEditor(80, 24),
-		spinner:       NewSpinner(),
 		fileSearch:    NewFileSearchPopup(),
 	}
 	m.chat = NewChat(&main.Timeline, 20)
@@ -360,7 +352,7 @@ func (m *Model) Init() tea.Cmd {
 func (m *Model) getOrCreateSession(id string, depth int) *SessionView {
 	sv, ok := m.sessions[id]
 	if !ok {
-		sv = &SessionView{ID: id, Title: id, Depth: depth}
+		sv = &SessionView{ID: id, Depth: depth}
 		m.sessions[id] = sv
 		m.order = append(m.order, id)
 	}
@@ -380,23 +372,19 @@ func (m *Model) baseChatHeight() int {
 }
 
 func (m *Model) rebuildViewport() {
-	sv, ok := m.sessions[m.focused]
-	if !ok {
-		return
-	}
 	cur := -1
 	if m.timelineHasKeys() {
 		m.clampCursor()
 		cur = m.cursor
 	}
 	m.refreshSubagentInfo()
-	m.chat.SetTimeline(&sv.Timeline)
+	m.chat.SetTimeline(&m.focusedSession().Timeline)
 	m.chat.SetCursor(cur)
 }
 
-func (m *Model) mainSession() *SessionView {
-	return m.sessions[m.mainID]
-}
+func (m *Model) mainSession() *SessionView { return m.sessions[m.mainID] }
+
+func (m *Model) focusedSession() *SessionView { return m.sessions[m.focused] }
 
 func (m *Model) cancelRun() {
 	m.cancelRunWith("Cancelled")
@@ -413,8 +401,7 @@ func (m *Model) cancelRunWith(statusMsg string) {
 		return
 	}
 	m.stopRun()
-	main := m.mainSession()
-	main.Timeline = append(main.Timeline, TimelineEntry{Kind: KindNotice, Text: "Cancelled."})
+	m.mainSession().addNotice("Cancelled.")
 	for _, sv := range m.sessions {
 		if sv.Depth > 0 {
 			sv.ChildRunning = false
@@ -481,20 +468,20 @@ func isDelta(kind agent.EventKind) bool {
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.editor.Value()
-	_, cmd := m.update(msg)
+	cmd := m.update(msg)
 	return m, tea.Batch(cmd, m.updateFileSearch(before))
 }
 
-func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if m.detached {
-		return m, nil
+func (m *Model) update(msg tea.Msg) tea.Cmd {
+	if m.leaving {
+		return nil
 	}
 	if !isStreamDelta(msg) {
 		m.renderPending = false
 	}
 	if m.viewer != nil {
 		if cmd, handled := m.updateViewer(msg); handled {
-			return m, cmd
+			return cmd
 		}
 	}
 
@@ -506,12 +493,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case spinnerTickMsg:
 		m.spinnerTicking = false
-		if m.spinner.Active() {
-			m.spinner.Tick()
+		if m.run == runRunning {
+			m.spinnerFrame++
 			if m.focusedChildRunning() {
 				m.refreshSubagentInfo()
 			}
-			return m, m.spinnerTickCmd()
+			return m.spinnerTickCmd()
 		}
 
 	case ApprovalReqMsg:
@@ -526,47 +513,44 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.scrollBy(m.wheelDelta)
 		}
 		m.wheelDelta = 0
-		return m, nil
 
 	case tea.MouseWheelMsg:
 		switch msg.Button {
-		case tea.MouseWheelUp, tea.MouseWheelDown:
-			if msg.Button == tea.MouseWheelUp {
-				m.wheelDelta -= 3
-			} else {
-				m.wheelDelta += 3
-			}
-			if m.wheelPending {
-				return m, nil
-			}
+		case tea.MouseWheelUp:
+			m.wheelDelta -= 3
+		case tea.MouseWheelDown:
+			m.wheelDelta += 3
+		default:
+			return nil
+		}
+		if !m.wheelPending {
 			m.wheelPending = true
-			return m, tea.Tick(wheelFlushInterval, func(time.Time) tea.Msg { return wheelFlushMsg{} })
+			return tea.Tick(wheelFlushInterval, func(time.Time) tea.Msg { return wheelFlushMsg{} })
 		}
 
 	case tea.MouseClickMsg:
 		if msg.Button == tea.MouseLeft {
 			m.mouseHintUntil = m.now().Add(3 * time.Second)
-			return m, tea.Tick(3*time.Second, func(time.Time) tea.Msg {
+			return tea.Tick(3*time.Second, func(time.Time) tea.Msg {
 				return mouseHintExpiredMsg{}
 			})
 		}
 
 	case clipboardPasteMsg:
 		m.handleClipboardPaste(msg)
-		return m, nil
 
 	case clipboardCopyMsg:
 		m.handleClipboardCopy(msg)
 
 	case tea.PasteMsg:
-		return m, m.handlePaste(msg)
+		return m.handlePaste(msg)
 
 	case tea.KeyPressMsg:
-		_, cmd := m.handleKeyMsg(msg)
-		return m, tea.Batch(cmd, m.startParkedRun())
+		cmd := m.handleKeyMsg(msg)
+		return tea.Batch(cmd, m.startParkedRun())
 
 	case fileSearchDebounceMsg:
-		return m, m.fileSearch.search(msg.query)
+		return m.fileSearch.search(msg.query)
 
 	case FileSearchResultMsg:
 		m.fileSearch.SetResults(msg.Query, msg.Results)
@@ -577,9 +561,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.rebuildViewport()
 
 	case AgentEventMsg:
-		if cmd := m.handleAgentEvent(msg); cmd != nil {
-			return m, cmd
-		}
+		return m.handleAgentEvent(msg)
 
 	case ExternalEditorMsg:
 		m.handleExternalEditorResult(msg)
@@ -588,7 +570,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.configEdited(msg)
 	}
 
-	return m, nil
+	return nil
 }
 
 func timelineEntryText(e TimelineEntry) string {
@@ -620,21 +602,6 @@ func typedText(msg tea.KeyPressMsg) string {
 	return msg.Text
 }
 
-func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
-	sv := m.sessions[sessionID]
-	if sv == nil {
-		return
-	}
-	if e.Kind == KindNotice {
-		e.Text = sanitizeText(e.Text)
-	}
-	sv.Timeline = append(sv.Timeline, e)
-	if sessionID == m.focused {
-		m.chat.ScrollToBottom()
-		m.rebuildViewport()
-	}
-}
-
 func shortSummary(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -651,18 +618,7 @@ func shortSummary(s string) string {
 }
 
 func (m *Model) clampCursor() {
-	sv, ok := m.sessions[m.focused]
-	if !ok || len(sv.Timeline) == 0 {
-		m.cursor = 0
-		return
-	}
-	n := len(sv.Timeline)
-	if m.cursor < 0 {
-		m.cursor = 0
-	}
-	if m.cursor >= n {
-		m.cursor = n - 1
-	}
+	m.cursor = max(min(m.cursor, len(m.focusedSession().Timeline)-1), 0)
 }
 
 func (m *Model) View() tea.View {
@@ -718,9 +674,7 @@ func (m *Model) render() string {
 
 	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
 	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
-	if sv, ok := m.sessions[m.focused]; ok {
-		m.chat.SetTimeline(&sv.Timeline)
-	}
+	m.chat.SetTimeline(&m.focusedSession().Timeline)
 	if chatLines := m.chat.Render(m.winW); len(chatLines) > 0 {
 		sections = append(sections, strings.Join(chatLines, "\n"))
 	}
@@ -731,23 +685,15 @@ func (m *Model) render() string {
 }
 
 func (m *Model) belowChat(head []string) (below []string, inputRoom int) {
-	if t := m.spinnerText(m.now()); t != "" {
-		m.spinner.SetMessage(t)
-	}
-	m.spinner.noHint = m.promptOpen()
-	if spinnerLines := m.spinner.Render(m.winW); len(spinnerLines) > 0 {
-		below = append(below, strings.Join(spinnerLines, "\n"))
+	if m.run == runRunning {
+		below = append(below, renderSpinner(m.spinnerFrame, m.spinnerText(m.now()), !m.promptOpen(), m.winW))
 	}
 	if m.fileSearchOpen() {
 		if popupLines := m.fileSearch.Render(m.winW); len(popupLines) > 0 {
 			below = append(below, strings.Join(popupLines, "\n"))
 		}
 	}
-	steer := ""
-	if sv := m.sessions[m.focused]; sv != nil {
-		steer = sv.PendingSteer
-	}
-	if pendingLines := renderPending(m.winW, steer, textsOf(m.pendingMessages)); len(pendingLines) > 0 {
+	if pendingLines := renderPending(m.winW, m.focusedSession().PendingSteer, textsOf(m.pendingMessages)); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if status := m.statusText(); status != "" {
@@ -818,5 +764,7 @@ func (m *Model) overlayHeight() int {
 }
 
 func (m *Model) openHelpOverlay() {
-	m.activeModal = NewHelpOverlay(m.overlayHeight(), func() { m.activeModal = nil })
+	m.activeModal = NewHelpOverlay(m.closeModal)
 }
+
+func (m *Model) closeModal() { m.activeModal = nil }

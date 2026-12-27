@@ -14,7 +14,6 @@ func addChild(m *Model, id, task string, inFlight bool, end string) {
 	sv.Task = task
 	sv.ChildRunning = inFlight
 	sv.EndReason = end
-	m.childToParent[id] = "main"
 	main := m.sessions["main"]
 	main.Timeline = append(main.Timeline, TimelineEntry{
 		Kind: KindTool, ToolName: "subagent", ToolUseID: "tu-" + id,
@@ -290,7 +289,7 @@ func TestTabWidths(t *testing.T) {
 func TestNotificationLine(t *testing.T) {
 	m := sizedModel(100, 30)
 	addChild(m, "c1", "Review guard", true, "")
-	m.SetSessionUsage("main", common.Usage{InputTokens: m.contextWindow * 82 / 100})
+	m.mainSession().Usage = common.Usage{InputTokens: m.contextWindow * 82 / 100}
 	if got := m.notificationLine(); !strings.Contains(got, "Context 80% full") {
 		t.Errorf("a child runs: %q, want the context warning", got)
 	}
@@ -313,7 +312,7 @@ func TestFrameFits(t *testing.T) {
 			}
 			m.SetPendingMessages([]string{"one", "two"})
 			m.statusMsg = "a status"
-			m.SetSessionUsage("main", common.Usage{InputTokens: m.contextWindow * 82 / 100})
+			m.mainSession().Usage = common.Usage{InputTokens: m.contextWindow * 82 / 100}
 			sendReq(m, guard.ApprovalRequest{SessionID: "c1", Tool: "write",
 				Input: toolInput(t, map[string]any{"path": "/nowhere/a.txt", "content": contentLines(30)})})
 			out := viewText(m)

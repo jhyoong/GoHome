@@ -34,7 +34,8 @@ func TestSlashSystemPrompt_OpensOverlay(t *testing.T) {
 }
 
 func TestTextOverlay_WrapsLongLines(t *testing.T) {
-	o := NewTextOverlay(strings.Repeat("word ", 30), 40, func() {})
+	o := NewTextOverlay(strings.Repeat("word ", 30), func() {})
+	o.SetMaxH(40)
 	for _, l := range strings.Split(strings.Join(o.Render(20), "\n"), "\n") {
 		if VisualWidth(l) > 20 && !strings.HasPrefix(l, "Esc to close") {
 			t.Errorf("line wider than 20: %q", l)

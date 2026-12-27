@@ -21,13 +21,12 @@ func (m *Model) runActive() bool { return m.run != runIdle }
 
 func (m *Model) startRun(in agent.UserInput) tea.Cmd {
 	m.run = runRunning
-	m.spinner.Start("")
+	m.spinnerFrame = 0
 	return tea.Batch(m.spinnerTickCmd(), m.sendInputCmd(in))
 }
 
 func (m *Model) stopRun() {
 	m.run = runStopping
-	m.spinner.Stop()
 	m.lastSend.in.Cancel.Store(true)
 	if m.slashCB.CancelSession != nil {
 		m.slashCB.CancelSession()
@@ -36,7 +35,6 @@ func (m *Model) stopRun() {
 
 func (m *Model) endRun() {
 	m.run = runIdle
-	m.spinner.Stop()
 	m.hint = statusHint{}
 }
 

@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
 func windowSizeMsg(w, h int) tea.WindowSizeMsg {
@@ -14,14 +13,6 @@ func windowSizeMsg(w, h int) tea.WindowSizeMsg {
 
 func ctrlDMsg() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
-}
-
-func TestPendingMessages_RenderEmpty(t *testing.T) {
-	msgs := []string{}
-	lines := renderPending(80, "", msgs)
-	if len(lines) != 0 {
-		t.Errorf("empty queue should render 0 lines, got %d", len(lines))
-	}
 }
 
 func TestPendingMessages_RenderWithMessages(t *testing.T) {
@@ -42,35 +33,6 @@ func TestPendingMessages_RenderWithMessages(t *testing.T) {
 	}
 	if !strings.Contains(joined, "update the README") {
 		t.Errorf("second message missing: %q", joined)
-	}
-}
-
-func TestPendingMessages_DrainCombines(t *testing.T) {
-	m := New(nil, "")
-	m.Update(windowSizeMsg(80, 24))
-
-	sv := m.Sessions()["main"]
-	m.startRun(agent.UserInput{Text: "first"})
-	m.SetPendingMessages([]string{"fix tests", "update docs", "run lint"})
-
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind:      agent.EventRunDone,
-		SessionID: "main",
-	}})
-
-	tl := sv.Timeline
-	if len(tl) == 0 {
-		t.Fatal("expected a KindUser entry after drain")
-	}
-	last := tl[len(tl)-1]
-	if last.Kind != KindUser {
-		t.Fatalf("expected KindUser, got %s", last.Kind)
-	}
-	if last.Text != "fix tests\nupdate docs\nrun lint" {
-		t.Errorf("expected combined text, got %q", last.Text)
-	}
-	if len(m.pendingMessages) != 0 {
-		t.Errorf("pending queue should be empty, got %d", len(m.pendingMessages))
 	}
 }
 

@@ -159,8 +159,7 @@ func TestSudo_AllowAlwaysKeepsPattern(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
 	typeRunes(m, "2")
-	typeRunes(m, "pw")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "pw")
 
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.AllowAlways {
@@ -240,8 +239,7 @@ func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
 func TestSudo_DialogShowsError(t *testing.T) {
 	m := sizedModel(80, 24)
 	sendSudoReq(m, "main", "sudo true")
-	typeRunes(m, "1")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "1")
 
 	if view := StripAnsi(m.View().Content); !strings.Contains(view, "Password required") {
 		t.Errorf("missing error line:\n%s", view)
@@ -481,8 +479,7 @@ func TestSudo_QueuedApprovalStartsFresh(t *testing.T) {
 	ch2 := sendSudoReq(m, "main", "sudo ls")
 
 	typeRunes(m, "1")
-	typeRunes(m, "pw")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "pw")
 	requireReply(t, ch1)
 
 	requireNoReply(t, ch2)
@@ -559,8 +556,7 @@ func TestSudoPasswordOnly_EnterReplies(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 
-	typeRunes(m, "secret")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "secret")
 
 	dec := requireReply(t, ch)
 	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "secret" {
@@ -619,8 +615,7 @@ func TestSudoPasswordOnly_CacheOnEmptyAsksAndCaches(t *testing.T) {
 		t.Fatal("expected password stage when the cache is empty")
 	}
 
-	typeRunes(m, "pw")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "pw")
 	requireReply(t, ch)
 	if m.sudoPasswordCache != "pw" {
 		t.Errorf("cache: got %q, want pw", m.sudoPasswordCache)
@@ -659,8 +654,7 @@ func TestSudoPasswordOnly_QueuedOpensInPasswordStage(t *testing.T) {
 	if ap == nil || ap.stage != stagePassword {
 		t.Fatal("expected queued password-only request in password stage")
 	}
-	typeRunes(m, "pw")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "pw")
 	if dec := requireReply(t, ch2); dec.Outcome != guard.AllowOnce || dec.SudoPassword != "pw" {
 		t.Errorf("got %+v, want AllowOnce with pw", dec)
 	}
@@ -674,8 +668,7 @@ func TestSudoPasswordOnly_QueuedUsesCacheFilledWhileWaiting(t *testing.T) {
 	requireNoReply(t, chB)
 
 	typeRunes(m, "1")
-	typeRunes(m, "pw")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "pw")
 	requireReply(t, chA)
 
 	dec := requireReply(t, chB)

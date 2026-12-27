@@ -59,19 +59,6 @@ func TestBackgroundDeltaKeepsLastFrame(t *testing.T) {
 	}
 }
 
-func TestFocusedDeltaStillRedraws(t *testing.T) {
-	m := New(nil, "main")
-	m.settings.RenderThrottleMs = 0
-	m.winW, m.winH = 80, 24
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "hello there"}})
-	if v := m.View().Content; !strings.Contains(v, "hello there") {
-		t.Fatalf("focused delta not drawn:\n%s", v)
-	}
-	if m.renderPending {
-		t.Fatal("focused delta without throttle must not set renderPending")
-	}
-}
-
 func TestBackgroundDeltaKeepsFocusedThrottleTick(t *testing.T) {
 	m := New(nil, "main")
 	m.settings.RenderThrottleMs = 100

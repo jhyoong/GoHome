@@ -11,11 +11,10 @@ func (m *Model) setFocus(id string) {
 }
 
 func (m *Model) saveView() {
-	if old, ok := m.sessions[m.focused]; ok {
-		old.view = m.chat.ScrollState()
-		old.viewCursor = m.cursor
-		old.viewSaved = true
-	}
+	old := m.focusedSession()
+	old.view = m.chat.ScrollState()
+	old.viewCursor = m.cursor
+	old.viewSaved = true
 }
 
 func (m *Model) showView(id string) {
@@ -29,14 +28,6 @@ func (m *Model) showView(id string) {
 	}
 	m.rebuildViewport()
 	m.chat.SetScrollState(scroll)
-}
-
-func (m *Model) focusParent() {
-	parent, ok := m.childToParent[m.focused]
-	if !ok || m.sessions[parent] == nil {
-		parent = m.mainID
-	}
-	m.setFocus(parent)
 }
 
 func (m *Model) focusStep(d int) {

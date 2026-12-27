@@ -46,7 +46,7 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		if sv.Depth > 0 {
 			text = "Tool call denied. The subagent stopped; the main session continues."
 		}
-		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: text})
+		sv.addNotice(text)
 		sv.ChildRunning = false
 
 	case agent.EventUsageUpdated:
@@ -55,10 +55,7 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		}
 
 	case agent.EventCompacted:
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: fmt.Sprintf("Context compacted: %s -> %s tokens", formatTokens(ev.CompactBefore), formatTokens(ev.CompactAfter)),
-		})
+		sv.addNotice(fmt.Sprintf("Context compacted: %s -> %s tokens", formatTokens(ev.CompactBefore), formatTokens(ev.CompactAfter)))
 		if used := sv.Usage.Total(); used > 0 {
 			sv.Usage = common.Usage{InputTokens: max(used-ev.CompactBefore+ev.CompactAfter, ev.CompactAfter)}
 		}
@@ -87,16 +84,13 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		m.onRewound(sv, ev)
 
 	case agent.EventNotice:
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: sanitizeText(ev.Notice),
-		})
+		sv.addNotice(ev.Notice)
 
 	case agent.EventTurnDone:
 		m.onTurnDone(sv, ev)
 
 	case agent.EventRunDone:
-		dequeuedCmd = m.onRunDone(sv, msg.SessionID)
+		dequeuedCmd = m.onRunDone(sv)
 
 	case agent.EventSessionEnded:
 		m.onSessionEnded(sv, ev)
@@ -165,7 +159,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 		e.Skip = ev.Result.Skip
 	}
 	childID, toolName := e.ChildSessionID, e.ToolName
-	if childSV, ok := m.sessions[childID]; ok && childID != "" {
+	if childSV, ok := m.sessions[childID]; ok {
 		childSV.Completed = true
 		childSV.Timeline = append(childSV.Timeline, returnedEntry(content, isErr))
 		if childID == m.focused {
@@ -174,10 +168,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	}
 	if toolName == "shell" && m.sudoPasswordCache != "" && tools.SudoRejected(content) {
 		m.sudoPasswordCache = ""
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: "Cached sudo password was rejected and cleared",
-		})
+		sv.addNotice("Cached sudo password was rejected and cleared")
 	}
 }
 
@@ -212,7 +203,7 @@ func (m *Model) onTurnDone(sv *SessionView, ev agent.Event) {
 	}
 }
 
-func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
+func (m *Model) onRunDone(sv *SessionView) tea.Cmd {
 	sv.ChildRunning = false
 	if sv.Depth != 0 {
 		return nil
@@ -235,7 +226,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 		Kind: KindUser,
 		Text: combined,
 	})
-	if sessionID == m.focused {
+	if sv.ID == m.focused {
 		m.cursor = len(sv.Timeline) - 1
 	}
 	sv.activity.apply(agent.Event{Kind: agent.EventSending}, m.now())
@@ -297,12 +288,9 @@ func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
 func (m *Model) onError(sv *SessionView, ev agent.Event) {
 	errText := ""
 	if ev.Err != nil {
-		errText = sanitizeText(ev.Err.Error())
+		errText = ev.Err.Error()
 	}
-	sv.Timeline = append(sv.Timeline, TimelineEntry{
-		Kind: KindNotice,
-		Text: errText,
-	})
+	sv.addNotice(errText)
 	for i := range sv.Timeline {
 		e := &sv.Timeline[i]
 		if e.Kind == KindTool && e.Status == "pending" {
@@ -325,7 +313,7 @@ func (m *Model) afterAgentEvent(msg AgentEventMsg, sv *SessionView, dequeued tea
 		m.renderPending = true
 	}
 
-	if msg.SessionID != m.focused && !delta && m.childToParent[msg.SessionID] == m.focused {
+	if msg.SessionID != m.focused && !delta && m.focused == m.mainID {
 		m.refreshSubagentInfo()
 	}
 
@@ -370,21 +358,19 @@ func appendStreamText(e *TimelineEntry, delta string) {
 const maxStreamTail = 4096
 
 func (m *Model) linkChild(ev agent.Event) *TimelineEntry {
-	parents := m.order
-	if ev.ParentSessionID != "" && m.sessions[ev.ParentSessionID] != nil {
-		parents = []string{ev.ParentSessionID}
+	calls := m.mainSession().Timeline
+	e := openSubagentCall(calls, ev.ToolCallID, "")
+	if e == nil {
+		e = openSubagentCall(calls, "", "")
 	}
-	if ev.ToolCallID != "" {
-		if e := m.linkChildTo(parents, ev.SessionID, ev.ToolCallID); e != nil {
-			return e
-		}
+	if e != nil {
+		e.ChildSessionID = ev.SessionID
 	}
-	return m.linkChildTo(parents, ev.SessionID, "")
+	return e
 }
 
 func (m *Model) linkedToCall(ev agent.Event) bool {
-	ps := m.sessions[ev.ParentSessionID]
-	return ps != nil && ev.ToolCallID != "" && openSubagentCall(ps.Timeline, ev.ToolCallID, ev.SessionID) != nil
+	return ev.ToolCallID != "" && openSubagentCall(m.mainSession().Timeline, ev.ToolCallID, ev.SessionID) != nil
 }
 
 func isSubagentCall(e *TimelineEntry) bool { return e.Kind == KindTool && e.ToolName == "subagent" }
@@ -413,21 +399,6 @@ func subagentCallTask(e *TimelineEntry) string {
 
 func returnedEntry(content string, isErr bool) TimelineEntry {
 	return TimelineEntry{Kind: KindReturned, Text: content, Status: toolStatus(isErr)}
-}
-
-func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *TimelineEntry {
-	for _, parentID := range parents {
-		ps := m.sessions[parentID]
-		if ps == nil {
-			continue
-		}
-		if e := openSubagentCall(ps.Timeline, toolUseID, ""); e != nil {
-			e.ChildSessionID = childID
-			m.childToParent[childID] = parentID
-			return e
-		}
-	}
-	return nil
 }
 
 type inputSend struct {

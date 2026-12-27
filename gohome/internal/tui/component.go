@@ -2,12 +2,8 @@ package tui
 
 import tea "charm.land/bubbletea/v2"
 
-type Component interface {
-	Render(width int) []string
-}
-
 type Interactive interface {
-	Component
+	Render(width int) []string
 	HandleInput(msg tea.KeyPressMsg) tea.Cmd
 }
 

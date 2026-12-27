@@ -180,12 +180,16 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 	return ap.open(stagePassword)
 }
 
+func (sv *SessionView) addNotice(text string) {
+	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: sanitizeText(text)})
+}
+
 func (m *Model) addNotice(sessionID, text string) {
 	sv := m.sessions[sessionID]
 	if sv == nil {
 		return
 	}
-	sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindNotice, Text: sanitizeText(text)})
+	sv.addNotice(text)
 	if sessionID == m.focused {
 		m.rebuildViewport()
 	}
@@ -288,11 +292,10 @@ func (m *Model) notificationLine() string {
 }
 
 func (m *Model) contextNotice() string {
-	sv := m.sessions[m.mainID]
-	if sv == nil || m.viewer != nil {
+	if m.viewer != nil {
 		return ""
 	}
-	ratio := float64(sv.Usage.Total()) / float64(m.contextWindow)
+	ratio := float64(m.mainSession().Usage.Total()) / float64(m.contextWindow)
 	warn := cmp.Or(m.settings.ContextWarnPct, config.DefaultContextWarnPct)
 	crit := cmp.Or(m.settings.ContextCritPct, config.DefaultContextCritPct)
 	switch {

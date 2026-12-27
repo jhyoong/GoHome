@@ -7,6 +7,8 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
@@ -28,12 +30,26 @@ func (m *Model) Yolo() bool { return m.yolo }
 
 func (m *Model) StatusMsg() string { return m.statusText() }
 
-func (m *Model) OpenTokensOverlay() {
-	sv := m.sessions[m.focused]
+func (m *Model) OpenTokensOverlay() { m.handleSlashCommand("/tokens") }
+
+func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
+	sv := m.sessions[sessionID]
 	if sv == nil {
 		return
 	}
-	m.activeModal = NewTokensOverlay(sv, m.modelName, m.contextWindow, func() { m.activeModal = nil })
+	if e.Kind == KindNotice {
+		e.Text = sanitizeText(e.Text)
+	}
+	sv.Timeline = append(sv.Timeline, e)
+	if sessionID == m.focused {
+		m.chat.ScrollToBottom()
+		m.rebuildViewport()
+	}
+}
+
+func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
+	m.loadSessionViews(id, history, children, false)
+	m.focusLastEntry(id)
 }
 
 func (m *Model) SetPendingMessages(msgs []string) {

@@ -17,7 +17,9 @@ func TestHelpOverlayListsEveryFlag(t *testing.T) {
 			want = append(want, f.Name)
 		}
 	})
-	help := strings.Join(tui.NewHelpOverlay(1000, nil).Render(0), "\n")
+	overlay := tui.NewHelpOverlay(nil)
+	overlay.SetMaxH(1000)
+	help := strings.Join(overlay.Render(0), "\n")
 	for _, m := range regexp.MustCompile(`(?m)^  --(\S+)`).FindAllStringSubmatch(help, -1) {
 		got = append(got, m[1])
 	}

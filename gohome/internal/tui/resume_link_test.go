@@ -31,7 +31,7 @@ func TestResumedChildRelinksToNewEntry(t *testing.T) {
 	sendEv(m, "c1", agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: "tu2"})
 
 	links := subagentLinks(m, "main")
-	if links["tu1"] != "c1" || links["tu2"] != "c1" {
+	if !slices.Equal(links, []string{"c1", "c1"}) {
 		t.Fatalf("links = %v, want both c1", links)
 	}
 	c := m.sessions["c1"]
@@ -48,30 +48,11 @@ func TestResumedChildRelinksToNewEntry(t *testing.T) {
 	if tl[last].ToolUseID != "tu2" {
 		t.Fatalf("child call added to the main timeline: %+v", tl)
 	}
-	if info := m.subagentInfoFor("main", &tl[last]); info.State != stateRunning || info.Tail[1] != "read b.go" {
+	if info := m.subagentInfoFor(&tl[last]); info.State != stateRunning || info.Tail[1] != "read b.go" {
 		t.Errorf("new entry info = %+v, want running with read b.go last", info)
 	}
-	if info := m.subagentInfoFor("main", &tl[last-1]); info.State != stateDone || info.Tail != ([2]string{}) {
+	if info := m.subagentInfoFor(&tl[last-1]); info.State != stateDone || info.Tail != ([2]string{}) {
 		t.Errorf("old entry info = %+v, want done without tail", info)
-	}
-}
-
-func TestLoadResumedSession_LinksAllParentToolUseIDs(t *testing.T) {
-	m := New(nil, "p1")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	h := []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}}}
-	h = append(h, subagentTurn("tu1", "a", "done", false)...)
-	h = append(h, resumeTurn("tu2", "p1-sub-1", "a", "done", false)...)
-	h = append(h, resumeTurn("tu3", "p1-sub-1", "a", "done", false)...)
-	c := resumedChild("p1-sub-1", "tu1", "a")
-	c.ParentToolUseIDs = []string{"tu1", "tu2", "tu3"}
-
-	m.LoadResumedSession("p1", h, []*session.Session{c})
-
-	for id, got := range subagentLinks(m, "p1") {
-		if got != "p1-sub-1" {
-			t.Errorf("entry %s linked to %q", id, got)
-		}
 	}
 }
 
@@ -131,10 +112,10 @@ func TestParkedChildCarriesOn(t *testing.T) {
 	}
 	checkStates := func(when string, s1, s2 subagentState) {
 		t.Helper()
-		if got, _ := m.subagentStateOf("p1", entry(parent, "s1")); got != s1 {
+		if got, _ := m.subagentStateOf(entry(parent, "s1")); got != s1 {
 			t.Errorf("%s: s1 is %q, want %q", when, got, s1)
 		}
-		if got, _ := m.subagentStateOf("p1", entry(parent, "s2")); got != s2 {
+		if got, _ := m.subagentStateOf(entry(parent, "s2")); got != s2 {
 			t.Errorf("%s: s2 is %q, want %q", when, got, s2)
 		}
 	}
@@ -206,40 +187,4 @@ func resumeTurn(id, childID, task, result string, isErr bool) []common.Message {
 	turn := subagentTurn(id, task, result, isErr)
 	turn[0].Content[0].InputJSON = `{"task":"` + task + `","resume_id":"` + childID + `"}`
 	return turn
-}
-
-func TestLoadResumedSession_RepeatedCallIDs(t *testing.T) {
-	const x = "call_0"
-	c1, c2 := resumedChild("p1-sub-1", x, "a"), resumedChild("p1-sub-2", x, "b")
-	c1.ParentToolUseIDs = []string{x, x}
-	whole := []common.Message{{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}}}
-	whole = append(whole, subagentTurn(x, "a", "a done", false)...)
-	whole = append(whole, subagentTurn(x, "b", "b done", false)...)
-	whole = append(whole, resumeTurn(x, "p1-sub-1", "again", "again done", false)...)
-	compacted := append(whole[:1:1], whole[3:]...)
-
-	for name, c := range map[string]struct {
-		history []common.Message
-		want    []string
-	}{
-		"whole":                    {whole, []string{"p1-sub-1", "p1-sub-2", "p1-sub-1"}},
-		"first call was compacted": {compacted, []string{"p1-sub-2", "p1-sub-1"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := New(nil, "p1")
-			m.LoadResumedSession("p1", c.history, []*session.Session{c1, c2})
-			var got []string
-			for _, e := range m.sessions["p1"].Timeline {
-				if e.ToolName == "subagent" {
-					got = append(got, e.ChildSessionID)
-				}
-			}
-			if !slices.Equal(got, c.want) {
-				t.Errorf("links = %v, want %v", got, c.want)
-			}
-			if last := lastEntry(t, m.sessions["p1-sub-1"]); last.Text != "again done" {
-				t.Errorf("last entry of subagent 1 = %+v, want its second result", last)
-			}
-		})
-	}
 }

@@ -19,7 +19,7 @@ const (
 	unsentBackSteerTakenMsg = "Queued messages are back in the editor; the model already has the pending one"
 )
 
-func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) tea.Cmd {
 	m.layoutPrompt()
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
@@ -27,78 +27,77 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.promptOpen() {
 		if msg.String() == "ctrl+z" {
 			m.guardPrompts()
-			return m, nil
+			return nil
 		}
 		if m.promptsDeaf() {
-			return m, m.showBriefHint(promptDeafMsg)
+			return m.showBriefHint(promptDeafMsg)
 		}
 		m.dropHint(hintBrief)
 	} else {
 		m.lastInputAt = m.now()
 	}
 	if m.activeApproval != nil {
-		return m, m.handleApprovalKey(msg)
+		return m.handleApprovalKey(msg)
 	}
 	if m.activeQuestion != nil {
-		return m, m.handleQuestionKey(msg)
+		return m.handleQuestionKey(msg)
 	}
 	if m.activeModal != nil {
-		cmd := m.activeModal.HandleInput(msg)
-		return m, cmd
+		return m.activeModal.HandleInput(msg)
 	}
 	return m.handleNormalKey(msg)
 }
 
-func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
+func (m *Model) handleCtrlC() tea.Cmd {
 	now := m.now()
 	doubleTap := now.Sub(m.lastCtrlC) < doublePressWindow
 	m.lastCtrlC = now
 
 	if doubleTap {
-		return m, tea.Quit
+		return tea.Quit
 	}
 
 	if m.parkedPromptOpen() {
-		return m, m.parkAgain()
+		return m.parkAgain()
 	}
 	if m.activeApproval != nil {
 		cmd := m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
 		m.statusMsg = "Approval dismissed"
-		return m, cmd
+		return cmd
 	}
 	if m.activeQuestion != nil {
 		cmd := m.resolveQuestion(QuestionReply{Stop: true})
 		m.statusMsg = "Question dismissed"
-		return m, cmd
+		return cmd
 	}
 
 	if m.runActive() {
 		m.cancelRunWith("Cancelled. Press Ctrl+C twice quickly to quit")
-		return m, nil
+		return nil
 	}
 
-	return m, m.showBriefHint("Press Ctrl+C again to quit")
+	return m.showBriefHint("Press Ctrl+C again to quit")
 }
 
-func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleNormalKey(msg tea.KeyPressMsg) tea.Cmd {
 	key := msg.String()
 	if key == "esc" && m.fileSearchOpen() {
 		m.fileSearch.Hide()
-		return m, nil
+		return nil
 	}
 	if key == "esc" && m.runActive() && m.pullBackUnsent() {
 		m.lastEsc = time.Time{}
-		return m, nil
+		return nil
 	}
 	if key == "esc" && m.run == runRunning {
 		now := m.now()
 		if now.Sub(m.lastEsc) < doublePressWindow {
 			m.lastEsc = time.Time{}
 			m.cancelRun()
-			return m, nil
+			return nil
 		}
 		m.lastEsc = now
-		return m, m.showBriefHint("Press Esc again to cancel")
+		return m.showBriefHint("Press Esc again to cancel")
 	}
 
 	var cmd tea.Cmd
@@ -128,12 +127,11 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			cmd = m.handleEditorKey(msg)
 		}
 	}
-	return m, cmd
+	return cmd
 }
 
 func (m *Model) editorHidden() bool {
-	sv := m.sessions[m.focused]
-	return sv != nil && sv.Completed
+	return m.focusedSession().Completed
 }
 
 func (m *Model) timelineHasKeys() bool {
@@ -155,7 +153,7 @@ func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
 func (m *Model) pullBackUnsent() bool {
 	var steers []unsentMsg
 	status := unsentBackMsg
-	if sv := m.sessions[m.focused]; sv != nil && sv.PendingSteer != "" {
+	if sv := m.focusedSession(); sv.PendingSteer != "" {
 		if steer, ok := m.takeBackSteer(sv, false); ok {
 			steers = append(steers, steer)
 		} else {
@@ -217,13 +215,12 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 	if !m.timelineHasKeys() {
 		return false
 	}
-	sv, ok := m.sessions[m.focused]
 	switch msg.String() {
 	case "left":
-		if !ok || sv.Depth == 0 {
+		if m.focused == m.mainID {
 			return false
 		}
-		m.focusParent()
+		m.setFocus(m.mainID)
 		return true
 	case "up":
 		if !m.moveCursor(-1) && m.selectedOverflows() {
@@ -240,8 +237,8 @@ func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {
 }
 
 func (m *Model) selectedEntry() *TimelineEntry {
-	sv := m.sessions[m.focused]
-	if sv == nil || m.cursor < 0 || m.cursor >= len(sv.Timeline) {
+	sv := m.focusedSession()
+	if m.cursor < 0 || m.cursor >= len(sv.Timeline) {
 		return nil
 	}
 	return &sv.Timeline[m.cursor]
@@ -253,10 +250,7 @@ func (m *Model) selectedOverflows() bool {
 }
 
 func (m *Model) moveCursor(delta int) bool {
-	sv, ok := m.sessions[m.focused]
-	if !ok {
-		return false
-	}
+	sv := m.focusedSession()
 	for i := m.cursor + delta; i >= 0 && i < len(sv.Timeline); i += delta {
 		if m.chat.entryLineCount(&sv.Timeline[i], m.winW) == 0 {
 			continue

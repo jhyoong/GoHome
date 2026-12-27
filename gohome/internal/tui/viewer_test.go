@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -151,16 +152,6 @@ func TestViewer_PolledStateWinsOverStopping(t *testing.T) {
 		requireView(t, m, want)
 		requireNotInView(t, m, "stopping")
 	}
-}
-
-func TestViewer_StoppingEndsWithTheRun(t *testing.T) {
-	m, run := viewerModel(t, runningStatus(nil))
-	pressKey(m, tuitest.Text("s"))
-	pressKey(m, tuitest.Text("1"))
-	requireView(t, m, "━ stopping ━━")
-	poll(t, m, run, ViewerStatus{State: ViewerParked})
-	poll(t, m, run, runningStatus(nil))
-	requireView(t, m, "━ running ━━", "s stop the run")
 }
 
 func TestViewer_StopErrorOnlyWhileRunning(t *testing.T) {
@@ -328,7 +319,7 @@ func TestViewer_TakeOverWaitsForConfirmation(t *testing.T) {
 				t.Run(fmt.Sprintf("%s, %s, poll in flight %v", open, c.name, inFlight), func(t *testing.T) {
 					m, run := viewerModel(t, runningStatus(nil))
 					pressKey(m, tuitest.Text(open))
-					if poll(t, m, run, parked); m.viewer.ended {
+					if poll(t, m, run, parked); m.leaving {
 						t.Fatal("the viewer ended with the confirmation open")
 					}
 					requireView(t, m, "2  Keep watching", "The run has parked or ended.")
@@ -382,10 +373,12 @@ func TestViewer_PollsDoNotOverlap(t *testing.T) {
 }
 
 func TestViewer_InitTicks(t *testing.T) {
-	m, _ := viewerModel(t, runningStatus(nil))
-	if msg, ok := m.Init()().(viewerTickMsg); !ok {
-		t.Errorf("Init sent %#v, want the next tick", msg)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := viewerModel(t, runningStatus(nil))
+		if msg, ok := m.Init()().(viewerTickMsg); !ok {
+			t.Errorf("Init sent %#v, want the next tick", msg)
+		}
+	})
 }
 
 func TestViewer_LateResultsDropped(t *testing.T) {
@@ -419,59 +412,63 @@ func TestViewer_PollErrorShown(t *testing.T) {
 }
 
 func TestViewer_TypingIgnored(t *testing.T) {
-	m, _ := viewerModel(t, runningStatus(longHistory(3)))
-	called := false
-	m.SetSlashCallbacks(SlashCallbacks{
-		Auto: func(bool) { called = true },
-		Background: func(BackgroundPolicy, []agent.UserInput) error {
-			called = true
-			return nil
-		},
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := viewerModel(t, runningStatus(longHistory(3)))
+		called := false
+		m.SetSlashCallbacks(SlashCallbacks{
+			Auto: func(bool) { called = true },
+			Background: func(BackgroundPolicy, []agent.UserInput) error {
+				called = true
+				return nil
+			},
+		})
+		before := viewText(m)
+		typeRunes(m, "hello")
+		typeRunes(m, "/yolo")
+		for _, k := range []tea.KeyPressMsg{
+			enterKey, ctrlZ, {Code: tea.KeyTab, Mod: tea.ModShift}, {Code: tea.KeyTab}, escKey, escKey,
+			{Code: 'g', Mod: tea.ModCtrl}, {Code: 'v', Mod: tea.ModCtrl}, {Code: 'p', Mod: tea.ModCtrl},
+			{Code: 'y', Mod: tea.ModCtrl}, {Code: 'd', Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModAlt},
+		} {
+			if cmd := update(m, k); cmd != nil {
+				t.Errorf("%s returned a command", k)
+			}
+		}
+		for _, msg := range []tea.Msg{
+			tea.PasteMsg{Content: "pasted"}, tea.PasteMsg{}, ExternalEditorMsg{Content: "edited"},
+			ApprovalReqOn(guard.ApprovalRequest{Tool: "shell"}, make(chan guard.ApprovalDecision, 1)),
+			AgentEventMsg{SessionID: "p1", Ev: agent.Event{Kind: agent.EventSending}},
+		} {
+			if cmd := update(m, msg); cmd != nil {
+				t.Errorf("%T returned a command", msg)
+			}
+		}
+		if m.editor.Value() != "" || called || m.yolo || m.auto || m.activeModal != nil {
+			t.Errorf("editor %q, callback called %v, yolo %v, auto %v, modal %v", m.editor.Value(), called, m.yolo, m.auto, m.activeModal)
+		}
+		if after := viewText(m); after != before {
+			t.Errorf("the view changed:\n%s\nwant:\n%s", after, before)
+		}
+		requireNoInput(t, m, nil)
 	})
-	before := viewText(m)
-	typeRunes(m, "hello")
-	typeRunes(m, "/yolo")
-	for _, k := range []tea.KeyPressMsg{
-		enterKey, ctrlZ, {Code: tea.KeyTab, Mod: tea.ModShift}, {Code: tea.KeyTab}, escKey, escKey,
-		{Code: 'g', Mod: tea.ModCtrl}, {Code: 'v', Mod: tea.ModCtrl}, {Code: 'p', Mod: tea.ModCtrl},
-		{Code: 'y', Mod: tea.ModCtrl}, {Code: 'd', Mod: tea.ModCtrl}, {Code: tea.KeyEnter, Mod: tea.ModAlt},
-	} {
-		if cmd := update(m, k); cmd != nil {
-			t.Errorf("%s returned a command", k)
-		}
-	}
-	for _, msg := range []tea.Msg{
-		tea.PasteMsg{Content: "pasted"}, tea.PasteMsg{}, ExternalEditorMsg{Content: "edited"},
-		ApprovalReqOn(guard.ApprovalRequest{Tool: "shell"}, make(chan guard.ApprovalDecision, 1)),
-		AgentEventMsg{SessionID: "p1", Ev: agent.Event{Kind: agent.EventSending}},
-	} {
-		if cmd := update(m, msg); cmd != nil {
-			t.Errorf("%T returned a command", msg)
-		}
-	}
-	if m.editor.Value() != "" || called || m.yolo || m.auto || m.activeModal != nil {
-		t.Errorf("editor %q, callback called %v, yolo %v, auto %v, modal %v", m.editor.Value(), called, m.yolo, m.auto, m.activeModal)
-	}
-	if after := viewText(m); after != before {
-		t.Errorf("the view changed:\n%s\nwant:\n%s", after, before)
-	}
-	requireNoInput(t, m, nil)
 }
 
 func TestViewer_NeverStartsARun(t *testing.T) {
-	m := New(NewFrontend(), "p1")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	m.parkPending = true
-	run := &fakeRun{}
-	st := ViewerStatus{State: ViewerParked, ParkedCall: "shell: make", History: parkedHist()}
-	m.StartViewer("p1", run.callbacks(), st)
-	m.parkPending = true
-	requireNoInput(t, m, m.Init())
-	requireNoInput(t, m, update(m, upKey))
-	if m.runActive() || drainSteer(m.steerCh) != "" {
-		t.Error("the viewer started a run")
-	}
-	requireView(t, m, "Waiting for you: shell: make", "Taking over...")
+	synctest.Test(t, func(t *testing.T) {
+		m := New(NewFrontend(), "p1")
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		m.parkPending = true
+		run := &fakeRun{}
+		st := ViewerStatus{State: ViewerParked, ParkedCall: "shell: make", History: parkedHist()}
+		m.StartViewer("p1", run.callbacks(), st)
+		m.parkPending = true
+		requireNoInput(t, m, m.Init())
+		requireNoInput(t, m, update(m, upKey))
+		if m.runActive() || drainSteer(m.steerCh) != "" {
+			t.Error("the viewer started a run")
+		}
+		requireView(t, m, "Waiting for you: shell: make", "Taking over...")
+	})
 }
 
 func TestViewer_ReloadOnChange(t *testing.T) {
@@ -603,7 +600,7 @@ func TestViewer_ReloadKeepsFocusedChild(t *testing.T) {
 func TestViewer_OpenCallsAndChildren(t *testing.T) {
 	h := []common.Message{callMsg("t1", "shell", `{"command":"make"}`), callMsg("tu1", "subagent", `{"task":"first"}`)}
 	stateOf := func(m *Model) subagentState {
-		st, _ := m.subagentStateOf("p1", &m.sessions["p1"].Timeline[1])
+		st, _ := m.subagentStateOf(&m.sessions["p1"].Timeline[1])
 		return st
 	}
 	child := resumedChild("p1-sub-1", "tu1", "first")

@@ -10,7 +10,7 @@ import (
 const wrongKeyResult = `not run: unknown key "taks". Call the tool again.`
 
 func skippedReason(m *Model) string {
-	_, reason := m.subagentStateOf("main", &m.sessions["main"].Timeline[0])
+	_, reason := m.subagentStateOf(&m.sessions["main"].Timeline[0])
 	return reason
 }
 

@@ -31,26 +31,13 @@ func TestHandleKeyMsg_DelegatesToActiveModal(t *testing.T) {
 	}
 }
 
-func TestShiftEnterInsertsNewline(t *testing.T) {
-	m := newSized()
-	m = apply(m, tuitest.Text("a"))
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
-	if got := m.EditorValue(); got != "a\n" {
-		t.Fatalf("editor = %q, want %q", got, "a\n")
-	}
-	for _, e := range m.Sessions()[m.Focused()].Timeline {
-		if e.Kind == tui.KindUser {
-			t.Fatal("shift+enter must not submit")
+func TestModifiedEnterInsertsNewline(t *testing.T) {
+	for _, mod := range []tea.KeyMod{tea.ModShift, tea.ModAlt} {
+		m := apply(newSized(), tuitest.Text("a"))
+		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: mod})
+		if got := m.EditorValue(); got != "a\n" || len(m.Sessions()[m.Focused()].Timeline) != 0 {
+			t.Errorf("modifier %v: editor = %q, want a new line and nothing sent", mod, got)
 		}
-	}
-}
-
-func TestAltEnterStillInsertsNewline(t *testing.T) {
-	m := newSized()
-	m = apply(m, tuitest.Text("a"))
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt})
-	if got := m.EditorValue(); got != "a\n" {
-		t.Fatalf("editor = %q, want %q", got, "a\n")
 	}
 }
 

@@ -1529,7 +1529,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   s_strip[&quot;Tabs show at the top once a child view exists or a subagent call in the main view is waiting: main, ◐ running and ○ waiting subagents with what they do on a second line, one tab for the finished ones, and ! for a session with a prompt&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.stripHeight&lt;/small&gt;&quot;]
   click s_strip &quot;#screen-s_strip&quot;
   class s_strip hasScreen
-  s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.focusParent&lt;/small&gt;&quot;]
+  s_back[&quot;Left with empty input in a child view: back to the parent view #40;Esc only cancels#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Model#41;.handleTimelineKey&lt;/small&gt;&quot;]
   click s_back &quot;#screen-s_back&quot;
   class s_back hasScreen
   s_steer[&quot;Typing in the running child's view steers the child #40;one message waits, shown as Pending#41;&lt;br/&gt;&lt;small&gt;internal/tui.#40;*Frontend#41;.ChildSteerCh&lt;/small&gt;&quot;]
@@ -2846,7 +2846,7 @@ fix the failing test<span style="color:#1a1b1e;background:#d4d4d4"> </span>
 <span style="color:#666666">────────────────────────────────────────────────────────────────────────────────</span>
 <span style="color:#666666;background:#000000">main · ? · </span><span style="color:#0dbc79;background:#000000">░░░░░░░░░░</span> 0/128.0k (0%)</pre></section>
 <section id="screen-s_back"><h2>Left with empty input in a child view: back to the parent view (Esc only cancels)</h2>
-<p>Subagents · <code>internal/tui.(*Model).focusParent</code> · <a href="#area-subagents">back to Subagents</a></p>
+<p>Subagents · <code>internal/tui.(*Model).handleTimelineKey</code> · <a href="#area-subagents">back to Subagents</a></p>
 <pre class="term" style="width:80ch"> <span style="color:#5fafff;font-weight:bold">main</span>    <span style="color:#d7af5f">◐</span> find why TestParseEmpty…
 <span style="color:#5fafff">━━━━━━</span>     <span style="color:#808080">read parser.go</span>          
   <span style="background:#303030"></span><span style="color:#5fafff;background:#303030;font-weight:bold">&gt;</span><span style="background:#303030"> </span><span style="color:#eeeeee;background:#303030">fix the failing test in parser_test.go</span><span style="background:#303030">                                      </span>

@@ -41,7 +41,7 @@ func (m *Model) parkedPromptOpen() bool {
 
 func (m *Model) parkAgain() tea.Cmd {
 	m.slashCB.Park()
-	m.detached = true
+	m.leaving = true
 	return tea.Quit
 }
 

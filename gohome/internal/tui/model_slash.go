@@ -20,6 +20,9 @@ var slashCommands = []string{
 }
 
 func slashComplete(prefix string, skillNames []string) []string {
+	if !strings.HasPrefix(prefix, "/") {
+		return nil
+	}
 	var out []string
 	for _, cmd := range slashCommands {
 		if strings.HasPrefix(cmd, prefix) {
@@ -61,15 +64,12 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.openHelpOverlay()
 		m.statusMsg = ""
 	case "/skills":
-		m.slashSkills()
+		m.showText(cmd, m.slashCB.Skills)
 	case "/systemprompt":
-		m.slashSystemPrompt()
+		m.showText(cmd, m.slashCB.SystemPrompt)
 	case "/tokens":
-		sv := m.sessions[m.focused]
-		if sv != nil {
-			m.activeModal = NewTokensOverlay(sv, m.modelName, m.contextWindow, func() { m.activeModal = nil })
-			m.statusMsg = ""
-		}
+		m.activeModal = NewTokensOverlay(m.focusedSession(), m.modelName, m.contextWindow, m.closeModal)
+		m.statusMsg = ""
 	case "/compact":
 		return m.slashCompact()
 	case "/cancel":
@@ -94,21 +94,12 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 
 func (m *Model) slashYolo() { m.toggleMode("YOLO", m.yolo, m.SetYolo, m.slashCB.Yolo) }
 
-func (m *Model) slashSkills() {
-	if m.slashCB.Skills == nil {
-		m.statusMsg = "/skills: not configured"
+func (m *Model) showText(cmd string, text func() string) {
+	if text == nil {
+		m.statusMsg = cmd + ": not configured"
 		return
 	}
-	m.activeModal = NewTextOverlay(m.slashCB.Skills(), m.overlayHeight(), func() { m.activeModal = nil })
-	m.statusMsg = ""
-}
-
-func (m *Model) slashSystemPrompt() {
-	if m.slashCB.SystemPrompt == nil {
-		m.statusMsg = "/systemprompt: not configured"
-		return
-	}
-	m.activeModal = NewTextOverlay(m.slashCB.SystemPrompt(), m.overlayHeight(), func() { m.activeModal = nil })
+	m.activeModal = NewTextOverlay(text(), m.closeModal)
 	m.statusMsg = ""
 }
 
@@ -175,9 +166,7 @@ func (m *Model) slashResume(args []string) {
 		m.ShowResumed(loaded, children)
 		m.statusMsg = "Resumed: " + loaded.ID
 	})
-	sb.SetOnCancel(func() {
-		m.activeModal = nil
-	})
+	sb.SetOnCancel(m.closeModal)
 	sb.SetOnDelete(func(l session.Listing) bool {
 		if l.ID == m.mainID || l.ID == m.focused {
 			m.statusMsg = "Cannot delete the active session: " + l.ID
@@ -215,9 +204,7 @@ func (m *Model) slashModel(args []string) {
 		m.activeModal = nil
 		m.setModel(configName)
 	})
-	ms.SetOnCancel(func() {
-		m.activeModal = nil
-	})
+	ms.SetOnCancel(m.closeModal)
 	m.activeModal = ms
 }
 
@@ -257,11 +244,7 @@ func (m *Model) slashConfig() {
 }
 
 func (m *Model) completeSlash() bool {
-	val := m.editor.Value()
-	if !strings.HasPrefix(val, "/") {
-		return false
-	}
-	matches := slashComplete(val, m.skillNames)
+	matches := slashComplete(m.editor.Value(), m.skillNames)
 	if len(matches) == 0 {
 		return false
 	}
@@ -272,41 +255,28 @@ func (m *Model) completeSlash() bool {
 var slashHighlight = lipgloss.NewStyle().Bold(true)
 
 func (m *Model) slashPalette() string {
-	val := m.editor.Value()
-	if !strings.HasPrefix(val, "/") {
-		return ""
+	matches := slashComplete(m.editor.Value(), m.skillNames)
+	if len(matches) > 0 {
+		matches[0] = slashHighlight.Render(matches[0])
 	}
-	matches := slashComplete(val, m.skillNames)
-	if len(matches) == 0 {
-		return ""
-	}
-	parts := slices.Clone(matches)
-	parts[0] = slashHighlight.Render(matches[0])
-	return strings.Join(parts, "  ")
+	return strings.Join(matches, "  ")
 }
 
 func (m *Model) ShowResumed(sess *session.Session, children []*session.Session) {
-	m.LoadResumedSession(sess.ID, sess.History, children)
-	m.SetSessionUsage(sess.ID, sess.LastUsage)
+	m.loadSessionViews(sess.ID, sess.History, children, false)
+	m.focusLastEntry(sess.ID)
+	m.mainSession().Usage = sess.LastUsage
 	m.parkPending = sess.Parked != nil
 	if call := sess.ParkedCall(children); call != nil {
 		m.parkedCallID = call.ToolUseID
 	}
 }
 
-func (m *Model) LoadResumedSession(id string, history []common.Message, children []*session.Session) {
-	m.loadSessionViews(id, history, children, false)
-	m.focusLastEntry(id)
-}
-
 func (m *Model) loadSessionViews(id string, history []common.Message, children []*session.Session, live bool) {
 	sv := m.getOrCreateSession(id, 0)
 	sv.Timeline = historyToTimeline(history)
 	if missing := session.MissingImages(history); len(missing) > 0 {
-		sv.Timeline = append(sv.Timeline, TimelineEntry{
-			Kind: KindNotice,
-			Text: sanitizeText("Saved images missing from this session (sent as text): " + strings.Join(missing, ", ")),
-		})
+		sv.addNotice("Saved images missing from this session (sent as text): " + strings.Join(missing, ", "))
 	}
 	sv.viewSaved = false
 
@@ -330,7 +300,6 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 				continue
 			}
 			if last == nil {
-				m.childToParent[child.ID] = id
 				childSV.Task = subagentCallTask(e)
 			}
 			last = e
@@ -387,26 +356,15 @@ func (m *Model) focusLastEntry(id string) {
 	m.rebuildViewport()
 }
 
-func (m *Model) SetSessionUsage(id string, usage common.Usage) {
-	if sv := m.sessions[id]; sv != nil {
-		sv.Usage = usage
-	}
-}
-
 func (m *Model) dropOtherSessions(keep string) {
 	sv := m.getOrCreateSession(keep, 0)
 	sv.Depth = 0
 	sv.viewSaved = false
 	m.sessions = map[string]*SessionView{keep: sv}
 	m.order = []string{keep}
-	m.childToParent = map[string]string{}
-	m.focused = keep
-	m.mainID = keep
 	m.parkPending = false
 	m.parkedCallID = ""
-	m.cursor = len(sv.Timeline) - 1
-	m.rebuildViewport()
-	m.chat.SetScrollState(chatScroll{Auto: true})
+	m.focusLastEntry(keep)
 }
 
 func isSlashCommand(text string) bool {

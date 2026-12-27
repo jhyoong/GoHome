@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -30,8 +31,7 @@ func menuModel(t *testing.T, err error) (*Model, *[]bgCall) {
 		*calls = append(*calls, bgCall{p, q})
 		return err
 	}})
-	typeRunes(m, "start")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "start")
 	if !m.runActive() {
 		t.Fatal("no run active")
 	}
@@ -89,32 +89,6 @@ func TestBackgroundMenu_NotConfigured(t *testing.T) {
 	}
 }
 
-func TestBackgroundMenu_SlashOpensMenu(t *testing.T) {
-	m, _ := menuModel(t, nil)
-	m.handleSlashCommand("/background")
-	if !m.backgroundMenuOpen() {
-		t.Fatal("menu not open")
-	}
-	out := StripAnsi(m.View().Content)
-	if !strings.Contains(out, "gohome keeps running here. The shell prompt does not come back.") {
-		t.Errorf("view lacks the terminal note:\n%s", out)
-	}
-}
-
-func TestBackgroundMenu_ChoicesCallCallback(t *testing.T) {
-	for key, want := range map[string]BackgroundPolicy{"1": BackgroundPark, "3": BackgroundAuto, "4": BackgroundYolo, "2": BackgroundDeny} {
-		m, calls := menuModel(t, nil)
-		m.Update(ctrlZ)
-		cmd := update(m, tuitest.Text(key))
-		if len(*calls) != 1 || (*calls)[0].policy != want || len((*calls)[0].queued) != 0 {
-			t.Errorf("key %s: calls = %v, want %s without a message", key, *calls, want)
-		}
-		if !isQuit(cmd) {
-			t.Errorf("key %s: the TUI did not quit", key)
-		}
-	}
-}
-
 func TestBackgroundMenu_EnterAndArrows(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	m.Update(ctrlZ)
@@ -169,29 +143,12 @@ func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
 	if last := tl[len(tl)-1]; last.Kind != KindNotice || !strings.Contains(last.Text, "not supported here") {
 		t.Errorf("last entry = %+v", last)
 	}
-	if m.detached {
+	if m.leaving {
 		t.Error("model detached")
 	}
 	typeRunes(m, "x")
 	if m.editor.Value() != "x" {
 		t.Errorf("editor = %q", m.editor.Value())
-	}
-}
-
-func TestBackgroundMenu_PassesQueued(t *testing.T) {
-	m, calls := menuModel(t, nil)
-	m.SetPendingMessages([]string{"first", "second"})
-	m.Update(ctrlZ)
-	m.Update(tuitest.Text("1"))
-	if len(*calls) != 1 {
-		t.Fatalf("calls = %v", *calls)
-	}
-	q := (*calls)[0].queued
-	if len(q) != 1 || q[0].Text != "first\nsecond" {
-		t.Errorf("queued = %v, want one joined message", q)
-	}
-	if len(m.pendingMessages) != 0 {
-		t.Errorf("pendingMessages = %v", m.queuedTexts())
 	}
 }
 
@@ -238,8 +195,8 @@ func TestBackgroundMenu_ApprovalArrivesWhileOpen(t *testing.T) {
 		}
 		cmd := update(m, c.key)
 		requireNoReply(t, reply)
-		if len(*calls) != 1 || (*calls)[0].policy != c.want || !isQuit(cmd) {
-			t.Errorf("key %s: calls = %v, quit %v; want %s", c.key, *calls, isQuit(cmd), c.want)
+		if len(*calls) != 1 || (*calls)[0].policy != c.want || len((*calls)[0].queued) != 0 || !isQuit(cmd) {
+			t.Errorf("key %s: calls = %v, quit %v; want %s without a message", c.key, *calls, isQuit(cmd), c.want)
 		}
 	}
 }
@@ -266,8 +223,8 @@ func TestBackgroundMenu_HeldPromptShownAfterClose(t *testing.T) {
 			for _, k := range c.keys {
 				m.Update(k)
 			}
-			if m.backgroundMenuOpen() || m.detached || m.activeApproval == nil {
-				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", m.backgroundMenuOpen(), m.detached, m.activeApproval != nil)
+			if m.backgroundMenuOpen() || m.leaving || m.activeApproval == nil {
+				t.Fatalf("menu %v, detached %v, prompt %v; want the prompt only", m.backgroundMenuOpen(), m.leaving, m.activeApproval != nil)
 			}
 			if out := StripAnsi(m.View().Content); !strings.Contains(out, "1  once") {
 				t.Errorf("the prompt is not on the screen:\n%s", out)
@@ -410,7 +367,7 @@ func TestBackgroundMenu_PendingApprovalNotAnsweredOnDetach(t *testing.T) {
 	sudo := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true, PasswordOnly: true})
 	m.sudoPasswordCache = "pw"
 	m.Update(tuitest.Text("1"))
-	if !m.detached {
+	if !m.leaving {
 		t.Fatal("not detached")
 	}
 	requireNoReply(t, shell)
@@ -481,7 +438,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 
 func TestBackgroundMenu_Panel(t *testing.T) {
 	m, _ := menuModel(t, nil)
-	pressKey(m, ctrlZ)
+	m.handleSlashCommand("/background")
 	out := viewText(m)
 	for _, row := range [][]string{
 		{"━━ Send this session to the background ━"},
@@ -556,27 +513,32 @@ func TestBackgroundMenu_LowWindow(t *testing.T) {
 func TestBackgroundMenu_TakesAnInputNotYetSent(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	m.lastSend.taken.Store(false)
-	m.SetPendingMessages([]string{"next"})
+	m.SetPendingMessages([]string{"first", "second"})
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
 	if len(*calls) != 1 {
 		t.Fatalf("calls = %v", *calls)
 	}
-	if q := (*calls)[0].queued; len(q) != 2 || q[0].Text != m.lastSend.in.Text || q[1].Text != "next" {
-		t.Errorf("queued = %+v, want the unsent input before the queue", q)
+	if q := (*calls)[0].queued; len(q) != 2 || q[0].Text != m.lastSend.in.Text || q[1].Text != "first\nsecond" {
+		t.Errorf("queued = %+v, want the unsent input before the queue as one message", q)
+	}
+	if len(m.pendingMessages) != 0 {
+		t.Errorf("pendingMessages = %v", m.queuedTexts())
 	}
 }
 
 func TestBackgroundMenu_FailureStillSendsTheInput(t *testing.T) {
-	m, _ := menuModel(t, errors.New("no lock"))
-	m.lastSend.taken.Store(false)
-	want := m.lastSend.in.Text
-	m.SetPendingMessages([]string{"next"})
-	m.Update(ctrlZ)
-	got := sentInputs(m, update(m, tuitest.Text("1")), 1)
-	if len(got) != 1 || got[0].Text != want || len(m.pendingMessages) != 1 {
-		t.Errorf("sent %+v, queue %v; want the input sent and the queue kept", got, m.queuedTexts())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := menuModel(t, errors.New("no lock"))
+		m.lastSend.taken.Store(false)
+		want := m.lastSend.in.Text
+		m.SetPendingMessages([]string{"next"})
+		m.Update(ctrlZ)
+		got := sentInputs(m, update(m, tuitest.Text("1")))
+		if len(got) != 1 || got[0].Text != want || len(m.pendingMessages) != 1 {
+			t.Errorf("sent %+v, queue %v; want the input sent and the queue kept", got, m.queuedTexts())
+		}
+	})
 }
 
 func TestUnreadSubagentMessage(t *testing.T) {

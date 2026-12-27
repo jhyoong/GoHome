@@ -89,7 +89,8 @@ func TestSettingsEditorCycleKeepsTheRealName(t *testing.T) {
 }
 
 func TestTextOverlayCleansText(t *testing.T) {
-	o := NewTextOverlay("[identity: custom]\r\n"+hostileValue+"\nlast", 40, func() {})
+	o := NewTextOverlay("[identity: custom]\r\n"+hostileValue+"\nlast", func() {})
+	o.SetMaxH(40)
 	out := strings.Join(o.Render(80), "\n")
 	if strings.ContainsAny(out, "\r\x1b\x07\u202e\u200b") {
 		t.Errorf("raw text in %q", out)
@@ -100,7 +101,7 @@ func TestTextOverlayCleansText(t *testing.T) {
 }
 
 func TestHelpTextIsNotChanged(t *testing.T) {
-	if got, want := NewHelpOverlay(40, nil).text, strings.Join(helpLines, "\n"); got != want {
+	if got, want := NewHelpOverlay(nil).text, strings.Join(helpLines, "\n"); got != want {
 		t.Errorf("help text = %q, want %q", got, want)
 	}
 }

@@ -83,7 +83,7 @@ func runTUI(a *app, yolo, auto bool) int {
 		notices = append(notices, msg)
 	}
 	for _, text := range notices {
-		m.AddTimelineEntry(a.sess.ID, tui.TimelineEntry{Kind: tui.KindNotice, Text: text})
+		m.ShowNotice(text)
 	}
 	m.SetSkillNames(skillNames(a.skills))
 	m.SetActiveModel(a.cfgName, a.mc.ModelName, a.mc.ContextWindow)

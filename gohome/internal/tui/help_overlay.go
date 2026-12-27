@@ -13,13 +13,13 @@ type HelpOverlay struct {
 	onClose func()
 }
 
-func NewHelpOverlay(maxH int, onClose func()) *HelpOverlay {
-	return NewTextOverlay(strings.Join(helpLines, "\n"), maxH, onClose)
+func NewHelpOverlay(onClose func()) *HelpOverlay {
+	return NewTextOverlay(strings.Join(helpLines, "\n"), onClose)
 }
 
-func NewTextOverlay(text string, maxH int, onClose func()) *HelpOverlay {
+func NewTextOverlay(text string, onClose func()) *HelpOverlay {
 	text, _ = showControls(strings.ReplaceAll(text, "\r\n", "\n"))
-	return &HelpOverlay{text: text, maxH: maxH, onClose: onClose}
+	return &HelpOverlay{text: text, onClose: onClose}
 }
 
 func (o *HelpOverlay) SetMaxH(h int) { o.maxH = h }

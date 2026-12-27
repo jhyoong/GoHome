@@ -5,51 +5,22 @@ import (
 	"testing"
 )
 
-func TestSpinnerRenderInactive(t *testing.T) {
-	s := NewSpinner()
-	if lines := s.Render(80); len(lines) != 0 {
-		t.Errorf("inactive spinner should render 0 lines, got %d", len(lines))
+func TestRenderSpinner(t *testing.T) {
+	line := StripAnsi(renderSpinner(0, "Running bash...", true, 80))
+	if !strings.Contains(line, "Running bash...") || !strings.Contains(line, "(Esc Esc to cancel)") {
+		t.Errorf("want the message and the hint in %q", line)
 	}
-	s.Start("Thinking...")
-	s.Stop()
-	if lines := s.Render(80); len(lines) != 0 {
-		t.Errorf("stopped spinner should render 0 lines, got %d", len(lines))
+	if renderSpinner(0, "x", true, 80) == renderSpinner(1, "x", true, 80) {
+		t.Error("the next frame looks the same")
 	}
-}
-
-func TestSpinnerRenderActive(t *testing.T) {
-	s := NewSpinner()
-	s.Start("Thinking...")
-	lines := s.Render(80)
-	if len(lines) != 1 {
-		t.Fatalf("active spinner should render 1 line, got %d", len(lines))
+	m := startRun(t)
+	before := m.View().Content
+	m.Update(spinnerTickMsg{})
+	if m.View().Content == before {
+		t.Error("a tick does not move the spinner")
 	}
-	if plain := StripAnsi(lines[0]); !strings.Contains(plain, "Thinking...") || !strings.Contains(plain, "(Esc Esc to cancel)") {
-		t.Errorf("spinner line = %q", plain)
-	}
-
-	s.SetMessage("Running bash...")
-	if plain := StripAnsi(s.Render(80)[0]); !strings.Contains(plain, "Running bash...") {
-		t.Errorf("expected message 'Running bash...' in %q", plain)
-	}
-}
-
-func TestSpinnerTick(t *testing.T) {
-	s := NewSpinner()
-	s.Start("Working...")
-	first := s.Render(80)[0]
-	s.Tick()
-	second := s.Render(80)[0]
-	if first == second {
-		t.Error("spinner should change after tick")
-	}
-}
-
-func TestSpinnerRenderFitsWidth(t *testing.T) {
-	s := NewSpinner()
-	s.Start("Running shell: " + strings.Repeat("x", 100) + " · 1.0s")
-	line := s.Render(40)[0]
-	if w := VisualWidth(line); w > 40 {
-		t.Errorf("width = %d, want <= 40: %q", w, StripAnsi(line))
+	long := "Running shell: " + strings.Repeat("x", 100) + " · 1.0s"
+	if line := renderSpinner(0, long, true, 40); VisualWidth(line) > 40 {
+		t.Errorf("width = %d, want <= 40: %q", VisualWidth(line), StripAnsi(line))
 	}
 }

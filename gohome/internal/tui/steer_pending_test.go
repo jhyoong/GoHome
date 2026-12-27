@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 )
 
@@ -12,8 +11,7 @@ func startStreaming(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 24)
 	m.steerCh = make(chan string, 1)
-	typeRunes(m, "do the task")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "do the task")
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "part one",
 	}})
@@ -30,8 +28,7 @@ func lastEntry(t *testing.T, sv *SessionView) TimelineEntry {
 
 func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	m := startStreaming(t)
-	typeRunes(m, "also run go vet")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "also run go vet")
 
 	select {
 	case got := <-m.steerCh:
@@ -74,67 +71,6 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	}
 }
 
-func TestCancelRestoresUnsentMessages(t *testing.T) {
-	m := startStreaming(t)
-	typeRunes(m, "steer one")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	typeRunes(m, "queued two")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	typeRunes(m, "draft")
-
-	m.cancelRun()
-
-	if got, want := m.editor.Value(), "steer one\nqueued two\ndraft"; got != want {
-		t.Errorf("editor = %q, want %q", got, want)
-	}
-	if m.sessions["main"].PendingSteer != "" || len(m.pendingMessages) != 0 {
-		t.Errorf("pending not cleared: steer %q, queue %v", m.sessions["main"].PendingSteer, m.queuedTexts())
-	}
-	select {
-	case got := <-m.steerCh:
-		t.Errorf("steer %q left in the channel", got)
-	default:
-	}
-}
-
-func TestRunDoneRestoresUnreadSteer(t *testing.T) {
-	m := startStreaming(t)
-	typeRunes(m, "steer one")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	sendEvent(m, "main", agent.EventRunDone)
-
-	if got := m.editor.Value(); got != "steer one" {
-		t.Errorf("editor = %q, want the unread message", got)
-	}
-	if m.sessions["main"].PendingSteer != "" {
-		t.Errorf("PendingSteer = %q", m.sessions["main"].PendingSteer)
-	}
-	select {
-	case got := <-m.steerCh:
-		t.Errorf("steer %q left in the channel", got)
-	default:
-	}
-}
-
-func TestChildEndRestoresUnreadSteer(t *testing.T) {
-	m, childID := startRunWithChild(t)
-	m.childSteerCh = make(chan string, 1)
-	focusSession(t, m, childID)
-	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	sendEvent(m, childID, agent.EventRunDone)
-	sendEvent(m, childID, agent.EventSessionEnded)
-
-	if got := m.editor.Value(); got != "hello child" {
-		t.Errorf("editor = %q, want the unread message", got)
-	}
-	if m.sessions[childID].PendingSteer != "" {
-		t.Errorf("PendingSteer = %q", m.sessions[childID].PendingSteer)
-	}
-}
-
 func TestDenyStopRestoresUnreadSteer(t *testing.T) {
 	m, childID := startRunWithChild(t)
 	m.steerCh = make(chan string, 1)
@@ -160,6 +96,9 @@ func TestDenyStopRestoresUnreadSteer(t *testing.T) {
 		t.Errorf("editor = %q, want %q", got, want)
 	}
 	requireEmpty(t, m.steerCh)
+	if got := m.sessions["main"].PendingSteer + m.sessions[childID].PendingSteer; got != "" {
+		t.Errorf("PendingSteer = %q after both ends", got)
+	}
 }
 
 func deliverSteer(m *Model, sessionID, text string) {

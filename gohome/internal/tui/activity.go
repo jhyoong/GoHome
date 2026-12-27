@@ -118,30 +118,23 @@ func formatActivity(a activity, now time.Time) string {
 }
 
 func (m *Model) spinnerText(now time.Time) string {
-	if sv := m.sessions[m.focused]; sv != nil && m.focused != m.mainID && sv.ChildRunning {
+	if sv := m.focusedSession(); sv.ChildRunning && sv.activity.Step != stepNone {
 		return formatActivity(sv.activity, now)
 	}
 	if s := m.runningSubagentText(now); s != "" {
 		return s
 	}
-	if sv := m.sessions[m.mainID]; sv != nil {
-		return formatActivity(sv.activity, now)
-	}
-	return ""
+	return formatActivity(m.mainSession().activity, now)
 }
 
 func (m *Model) runningSubagentText(now time.Time) string {
-	main := m.sessions[m.mainID]
-	if main == nil {
-		return ""
-	}
-	tl := main.Timeline
+	tl := m.mainSession().Timeline
 	for k := len(tl) - 1; k >= 0; k-- {
 		e := &tl[k]
-		if e.Kind != KindTool || e.ToolName != "subagent" {
+		if !isSubagentCall(e) {
 			continue
 		}
-		if st, _ := m.subagentStateOf(m.mainID, e); st != stateRunning {
+		if st, _ := m.subagentStateOf(e); st != stateRunning {
 			continue
 		}
 		lo, hi := k, k

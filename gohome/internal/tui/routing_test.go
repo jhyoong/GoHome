@@ -16,8 +16,7 @@ func sendEvent(m *Model, sessionID string, kind agent.EventKind) {
 func startRunWithChild(t *testing.T) (*Model, string) {
 	t.Helper()
 	m := sizedModel(80, 24)
-	typeRunes(m, "do the task")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "do the task")
 
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
 		Kind: agent.EventToolCallDone, SessionID: "main",
@@ -26,7 +25,7 @@ func startRunWithChild(t *testing.T) (*Model, string) {
 	const childID = "main-sub-1"
 	sendEvent(m, childID, agent.EventSessionStarted)
 	sendEvent(m, childID, agent.EventSending)
-	if m.childToParent[childID] != "main" {
+	if childOf(t, m, "t1") != childID {
 		t.Fatalf("setup: child not linked to main")
 	}
 	return m, childID
@@ -49,8 +48,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	focusSession(t, m, childID)
 	before := len(m.sessions[childID].Timeline)
 
-	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "hello child")
 
 	select {
 	case got := <-m.childSteerCh:
@@ -60,11 +58,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	default:
 		t.Fatal("nothing sent on the child steer channel")
 	}
-	select {
-	case got := <-m.steerCh:
-		t.Errorf("main steer channel got %q", got)
-	default:
-	}
+	requireEmpty(t, m.steerCh)
 	if m.statusText() != "Message pending: the model reads it after the current step" {
 		t.Errorf("statusMsg = %q", m.statusText())
 	}
@@ -98,8 +92,7 @@ func TestEnterInChildViewSteerPending(t *testing.T) {
 	m.childSteerCh <- "first"
 	focusSession(t, m, childID)
 
-	typeRunes(m, "second")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "second")
 
 	if want := "A message is already waiting for the subagent"; m.statusText() != want {
 		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
@@ -116,8 +109,7 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	focusSession(t, m, childID)
 	before := len(m.sessions[childID].Timeline)
 
-	typeRunes(m, "hello child")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "hello child")
 
 	if m.statusText() != "switch to the main session to send" {
 		t.Errorf("statusMsg = %q", m.statusText())
@@ -136,11 +128,7 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 		t.Errorf("input sent from child view: %+v", got)
 	default:
 	}
-	select {
-	case got := <-m.childSteerCh:
-		t.Errorf("steer sent to a finished child: %q", got)
-	default:
-	}
+	requireEmpty(t, m.childSteerCh)
 }
 
 func TestCancelWithChildFocused(t *testing.T) {
@@ -166,15 +154,11 @@ func TestCancelWithChildFocused(t *testing.T) {
 			t.Error("Cancelled. notice added to the child session")
 		}
 	}
-	if m.spinner.Active() {
-		t.Error("spinner still active after cancel")
-	}
 }
 
 func TestQueueFollowsMainRun(t *testing.T) {
 	m, childID := startRunWithChild(t)
-	typeRunes(m, "queued msg")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "queued msg")
 	if len(m.pendingMessages) != 1 {
 		t.Fatalf("setup: pending = %v", m.queuedTexts())
 	}
@@ -188,8 +172,8 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	if len(m.pendingMessages) != 1 {
 		t.Errorf("child RunDone drained the queue: pending = %v", m.queuedTexts())
 	}
-	if !m.spinner.Active() {
-		t.Error("child RunDone stopped the spinner")
+	if m.run != runRunning {
+		t.Error("child RunDone ended the main run")
 	}
 	child := m.sessions[childID]
 	for _, e := range child.Timeline {
@@ -210,9 +194,6 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	if m.run != runRunning {
 		t.Error("main not in flight after the queue was sent")
 	}
-	if !m.spinner.Active() {
-		t.Error("spinner stopped while the queued run is starting")
-	}
 	select {
 	case got := <-m.inputCh:
 		t.Errorf("queued input sent before its cmd ran: %+v", got)
@@ -231,12 +212,12 @@ func TestOnlyOneRunIsOutstanding(t *testing.T) {
 	}
 
 	runDone(m)
-	if m.run != runRunning || !m.spinner.Active() || len(m.pendingMessages) != 0 {
+	if m.run != runRunning || len(m.pendingMessages) != 0 {
 		t.Errorf("run state %v, queue %v; want one new run", m.run, m.queuedTexts())
 	}
 
 	runDone(m)
-	if m.runActive() || m.spinner.Active() {
+	if m.runActive() {
 		t.Errorf("run state %v; want idle", m.run)
 	}
 }
@@ -248,12 +229,10 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 		NewSession:   func() (string, error) { calls++; return "other", nil },
 		ListSessions: func() ([]session.Listing, error) { calls++; return []session.Listing{{ID: "old"}}, nil },
 	})
-	typeRunes(m, "work")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "work")
 
 	for _, cmd := range []string{"/new", "/resume"} {
-		typeRunes(m, cmd)
-		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		submit(m, cmd)
 		if m.focused != "main" {
 			t.Errorf("%s: focused = %q, want main", cmd, m.focused)
 		}
@@ -266,23 +245,6 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 	}
 	if calls != 0 {
 		t.Errorf("session callbacks called %d times, want 0", calls)
-	}
-}
-
-func TestNewDropsTheOldView(t *testing.T) {
-	m := sizedModel(80, 24)
-	m.SetSlashCallbacks(SlashCallbacks{
-		NewSession: func() (string, error) { return "fresh", nil },
-	})
-	submit(m, "/new")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
-	if m.mainID != "fresh" || m.focused != "fresh" || len(m.sessions) != 1 || len(m.order) != 1 {
-		t.Fatalf("main %q, focused %q, views %v; want only fresh", m.mainID, m.focused, m.order)
-	}
-
-	submit(m, "hello")
-	if tl := m.sessions["fresh"].Timeline; !m.runActive() || len(tl) != 1 || tl[0].Text != "hello" {
-		t.Errorf("run active %v, timeline %+v; want hello sent in fresh", m.runActive(), tl)
 	}
 }
 
@@ -317,8 +279,7 @@ func TestFailedSessionSwitchShowsTheError(t *testing.T) {
 func TestMainErrorKeepsRunInFlightWhileRunsOutstanding(t *testing.T) {
 	for _, kind := range []agent.EventKind{agent.EventError, agent.EventToolDenied} {
 		m := sizedModel(80, 24)
-		typeRunes(m, "work")
-		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		submit(m, "work")
 		if m.run != runRunning {
 			t.Fatalf("run state = %v, want running", m.run)
 		}
@@ -391,8 +352,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("no command returned")
 	}
-	if m.run != runRunning || !m.spinner.Active() {
-		t.Errorf("run state %v spinner=%v, want a running run", m.run, m.spinner.Active())
+	if m.run != runRunning {
+		t.Errorf("run state %v, want a running run", m.run)
 	}
 	if batch, ok := cmd().(tea.BatchMsg); ok {
 		for _, c := range batch {
@@ -421,8 +382,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	}
 
 	sendEvent(m, "main", agent.EventRunDone)
-	if m.runActive() || m.spinner.Active() {
-		t.Errorf("after RunDone: runActive=%v spinner=%v, want both false", m.runActive(), m.spinner.Active())
+	if m.runActive() {
+		t.Error("run active after RunDone")
 	}
 }
 

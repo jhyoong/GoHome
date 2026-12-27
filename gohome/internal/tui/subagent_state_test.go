@@ -56,7 +56,7 @@ func TestSubagentStateTable(t *testing.T) {
 				tl = append(tl, TimelineEntry{Kind: KindTool, ToolName: "subagent", ToolUseID: "tu2", ChildSessionID: "c1", Status: "pending"})
 			}
 			m.sessions["main"].Timeline = tl
-			got, reason := m.subagentStateOf("main", &m.sessions["main"].Timeline[0])
+			got, reason := m.subagentStateOf(&m.sessions["main"].Timeline[0])
 			if got != tc.want || reason != tc.wantReason {
 				t.Errorf("got (%q, %q), want (%q, %q)", got, reason, tc.want, tc.wantReason)
 			}
@@ -86,7 +86,7 @@ func TestCancelWhileQueuedLeavesNoWaiting(t *testing.T) {
 			continue
 		}
 		n++
-		got, _ := m.subagentStateOf("main", e)
+		got, _ := m.subagentStateOf(e)
 		if got != want[e.ToolUseID] {
 			t.Errorf("%s: state %q, want %q", e.ToolUseID, got, want[e.ToolUseID])
 		}

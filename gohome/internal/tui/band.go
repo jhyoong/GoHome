@@ -47,6 +47,7 @@ func (m *Model) SetTheme(cfg config.ThemeConfig) {
 	tlTheme, warns = style.DefaultTimeline().WithColors(cfg.Selection, cfg.InlineCodeHighlights)
 	themeVersion++
 	for _, w := range warns {
-		m.AddTimelineEntry(m.focused, TimelineEntry{Kind: KindNotice, Text: w})
+		m.ShowNotice(w)
+		m.chat.ScrollToBottom()
 	}
 }

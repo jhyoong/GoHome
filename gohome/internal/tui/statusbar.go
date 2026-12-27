@@ -50,10 +50,7 @@ func shortenPath(path, home string) string {
 }
 
 func (m *Model) statusBar() string {
-	sv, ok := m.sessions[m.focused]
-	if !ok {
-		return ""
-	}
+	sv := m.focusedSession()
 
 	modelDisplay := cmp.Or(m.configName, m.modelName, "?")
 	if m.modelName != "" && m.configName != "" && m.modelName != m.configName {
@@ -152,7 +149,7 @@ func fitStatusLeft(project, cwd, model, tokens string, width int) string {
 func (m *Model) navHints(sv *SessionView) []string {
 	var hints []string
 	if e := m.selectedEntry(); m.timelineHasKeys() && e != nil {
-		if e.Kind == KindTool && e.ToolName == "subagent" && m.sessions[e.ChildSessionID] != nil {
+		if isSubagentCall(e) && m.sessions[e.ChildSessionID] != nil {
 			hints = append(hints, "enter to open")
 		}
 	}

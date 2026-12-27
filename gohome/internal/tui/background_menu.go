@@ -152,7 +152,7 @@ func (m *Model) pickBackground(p BackgroundPolicy) tea.Cmd {
 		return nil
 	}
 	m.activeModal = nil
-	m.detached = true
+	m.leaving = true
 	m.pendingMessages = nil
 	return tea.Quit
 }

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
@@ -36,15 +38,15 @@ func skipReason(e *TimelineEntry) string {
 	return firstLineReason(e.ToolResult)
 }
 
-func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentState, string) {
-	child, linked := m.sessions[e.ChildSessionID]
-	if e.ChildSessionID == "" || !linked {
+func (m *Model) subagentStateOf(e *TimelineEntry) (subagentState, string) {
+	child := m.sessions[e.ChildSessionID]
+	if child == nil {
 		if e.Status == "pending" {
 			return stateWaiting, ""
 		}
 		return stateSkipped, skipReason(e)
 	}
-	if m.isLatestLinkedEntry(parentID, e) {
+	if m.isLatestLinkedEntry(e) {
 		if child.ChildRunning {
 			return stateRunning, ""
 		}
@@ -73,13 +75,10 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 	return stateDone, ""
 }
 
-func (m *Model) isLatestLinkedEntry(parentID string, e *TimelineEntry) bool {
-	ps, ok := m.sessions[parentID]
-	if !ok {
-		return true
-	}
-	for i := len(ps.Timeline) - 1; i >= 0; i-- {
-		c := &ps.Timeline[i]
+func (m *Model) isLatestLinkedEntry(e *TimelineEntry) bool {
+	calls := m.mainSession().Timeline
+	for i := range slices.Backward(calls) {
+		c := &calls[i]
 		if c.Kind == KindTool && c.ChildSessionID == e.ChildSessionID {
 			return c == e || c.ToolUseID == e.ToolUseID
 		}

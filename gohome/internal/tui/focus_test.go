@@ -21,20 +21,6 @@ func cursorOnTool(t *testing.T, m *Model, toolUseID string) {
 	t.Fatalf("no tool entry %s in %s", toolUseID, m.focused)
 }
 
-func TestEnterOpensChild(t *testing.T) {
-	m := startThreeSubagentCalls(t)
-	startChild(m, "main-sub-1", "t1")
-
-	cursorOnTool(t, m, "t1")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.focused != "main-sub-1" {
-		t.Fatalf("focused = %q, want main-sub-1", m.focused)
-	}
-	if m.editor.Value() != "" {
-		t.Errorf("editor = %q, want empty", m.editor.Value())
-	}
-}
-
 func TestEnterOnSubagentWithoutChild(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	cursorOnTool(t, m, "t2")
@@ -125,7 +111,6 @@ func longView(t *testing.T, w, h int) *Model {
 		m.AddTimelineEntry("main-sub-1", TimelineEntry{Kind: KindUser,
 			Text: fmt.Sprintf("child entry %d %s", i, strings.Repeat("word ", 20))})
 	}
-	m.childToParent["main-sub-1"] = "main"
 	m.cursor = len(m.sessions["main"].Timeline) - 1
 	m.rebuildViewport()
 	m.View()

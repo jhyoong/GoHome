@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -17,10 +18,7 @@ import (
 var enterKey = tea.KeyPressMsg{Code: tea.KeyEnter}
 
 func parkedHist() []common.Message {
-	return []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{"command":"make"}`}}},
-	}
+	return []common.Message{textMsg(common.RoleUser, "go"), callMsg("t1", "shell", `{"command":"make"}`)}
 }
 
 func parkedModel(t *testing.T) *Model {
@@ -32,18 +30,18 @@ func parkedModel(t *testing.T) *Model {
 	return m
 }
 
-func sentInputs(m *Model, cmd tea.Cmd, want int) []agent.UserInput {
+func runBubble(t *testing.T, name string, f func(t *testing.T)) {
+	t.Run(name, func(t *testing.T) { synctest.Test(t, f) })
+}
+
+func sentInputs(m *Model, cmd tea.Cmd) []agent.UserInput {
 	runCmd(cmd)
 	var got []agent.UserInput
 	for {
-		wait := 50 * time.Millisecond
-		if len(got) < want {
-			wait = 5 * time.Second
-		}
 		select {
 		case in := <-m.inputCh:
 			got = append(got, in)
-		case <-time.After(wait):
+		case <-time.After(time.Minute):
 			return got
 		}
 	}
@@ -51,12 +49,12 @@ func sentInputs(m *Model, cmd tea.Cmd, want int) []agent.UserInput {
 
 func requireParkedRun(t *testing.T, m *Model, cmd tea.Cmd) {
 	t.Helper()
-	got := sentInputs(m, cmd, 1)
+	got := sentInputs(m, cmd)
 	if len(got) != 1 || !got[0].ResumeParked || got[0].Text != "" || got[0].Compact {
 		t.Fatalf("inputs = %+v, want one ResumeParked", got)
 	}
-	if m.run != runRunning || !m.spinner.Active() {
-		t.Errorf("run state %v, spinner %v; want a running run", m.run, m.spinner.Active())
+	if m.run != runRunning {
+		t.Errorf("run state %v; want a running run", m.run)
 	}
 	users := 0
 	for _, e := range m.mainSession().Timeline {
@@ -71,7 +69,7 @@ func requireParkedRun(t *testing.T, m *Model, cmd tea.Cmd) {
 
 func requireNoInput(t *testing.T, m *Model, cmd tea.Cmd) {
 	t.Helper()
-	if got := sentInputs(m, cmd, 0); len(got) != 0 {
+	if got := sentInputs(m, cmd); len(got) != 0 {
 		t.Fatalf("inputs = %+v, want none", got)
 	}
 }
@@ -81,78 +79,82 @@ func runDone(m *Model) tea.Cmd {
 }
 
 func TestParkedRun_StartsOnceAtStartup(t *testing.T) {
-	m := parkedModel(t)
-	requireParkedRun(t, m, m.Init())
-	requireNoInput(t, m, m.Init())
-	requireNoInput(t, m, update(m, tea.KeyPressMsg{Code: tea.KeyUp}))
+	synctest.Test(t, func(t *testing.T) {
+		m := parkedModel(t)
+		requireParkedRun(t, m, m.Init())
+		requireNoInput(t, m, m.Init())
+		requireNoInput(t, m, update(m, tea.KeyPressMsg{Code: tea.KeyUp}))
+	})
 }
 
 func TestParkedRun_NotForAnIdleSession(t *testing.T) {
-	m := New(NewFrontend(), "p1")
-	m.LoadResumedSession("p1", parkedHist()[:1], nil)
-	requireNoInput(t, m, m.Init())
-	if m.runActive() {
-		t.Error("run active")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := New(NewFrontend(), "p1")
+		m.LoadResumedSession("p1", parkedHist()[:1], nil)
+		requireNoInput(t, m, m.Init())
+		if m.runActive() {
+			t.Error("run active")
+		}
+	})
 }
 
-func resumeFromBrowser(m *Model, s *session.Session) tea.Cmd {
+func resumeFromBrowser(m *Model, s *session.Session, children ...*session.Session) tea.Cmd {
 	m.SetSlashCallbacks(SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) { return []session.Listing{{ID: s.ID, Title: "x"}}, nil },
 		ResumeSession: func(session.Listing) (*session.Session, []*session.Session, error) {
-			return s, nil, nil
+			return s, children, nil
 		},
 	})
-	typeRunes(m, "/resume")
-	m.Update(enterKey)
+	submit(m, "/resume")
 	return update(m, enterKey)
 }
 
 func TestParkedRun_StartsAfterResumeInTUI(t *testing.T) {
-	m := New(NewFrontend(), "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	s := session.NewSession("p1", "/r", "m", "c")
-	s.History = parkedHist()
-	s.Parked = &session.Parked{ToolUseID: "t1"}
-	requireParkedRun(t, m, resumeFromBrowser(m, s))
-	if m.mainID != "p1" {
-		t.Errorf("mainID = %q", m.mainID)
-	}
-	requireNoInput(t, m, runDone(m))
-	if m.runActive() {
-		t.Error("run active after RunDone")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := New(NewFrontend(), "main")
+		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		requireParkedRun(t, m, resumeFromBrowser(m, parkedSession()))
+		if m.mainID != "p1" {
+			t.Errorf("mainID = %q", m.mainID)
+		}
+		requireNoInput(t, m, runDone(m))
+		if m.runActive() {
+			t.Error("run active after RunDone")
+		}
 
-	idle := session.NewSession("p2", "/r", "m", "c")
-	requireNoInput(t, m, resumeFromBrowser(m, idle))
-	if m.runActive() {
-		t.Error("run active for a session that is not parked")
-	}
+		idle := session.NewSession("p2", "/r", "m", "c")
+		requireNoInput(t, m, resumeFromBrowser(m, idle))
+		if m.runActive() {
+			t.Error("run active for a session that is not parked")
+		}
+	})
 }
 
 func TestParkedRun_InputWaitsForTheRun(t *testing.T) {
-	m := parkedModel(t)
-	requireParkedRun(t, m, m.Init())
+	synctest.Test(t, func(t *testing.T) {
+		m := parkedModel(t)
+		requireParkedRun(t, m, m.Init())
 
-	typeRunes(m, "first")
-	requireNoInput(t, m, update(m, enterKey))
-	if got := drainSteer(m.steerCh); got != "first" {
-		t.Errorf("steer = %q, want the first message", got)
-	}
-	typeRunes(m, "second")
-	requireNoInput(t, m, update(m, enterKey))
-	if len(m.pendingMessages) != 1 || m.pendingMessages[0].text != "second" {
-		t.Errorf("queued = %v, want the second message", m.queuedTexts())
-	}
-	typeRunes(m, "/compact")
-	requireNoInput(t, m, update(m, enterKey))
-	if m.statusMsg != "/compact: wait for the run to finish, or /cancel it" {
-		t.Errorf("status = %q, want /compact refused", m.statusMsg)
-	}
+		typeRunes(m, "first")
+		requireNoInput(t, m, update(m, enterKey))
+		if got := drainSteer(m.steerCh); got != "first" {
+			t.Errorf("steer = %q, want the first message", got)
+		}
+		typeRunes(m, "second")
+		requireNoInput(t, m, update(m, enterKey))
+		if len(m.pendingMessages) != 1 || m.pendingMessages[0].text != "second" {
+			t.Errorf("queued = %v, want the second message", m.queuedTexts())
+		}
+		typeRunes(m, "/compact")
+		requireNoInput(t, m, update(m, enterKey))
+		if m.statusMsg != "/compact: wait for the run to finish, or /cancel it" {
+			t.Errorf("status = %q, want /compact refused", m.statusMsg)
+		}
+	})
 }
 
 func TestParkedRun_NotStartedAgain(t *testing.T) {
-	t.Run("ends or parks again", func(t *testing.T) {
+	runBubble(t, "ends or parks again", func(t *testing.T) {
 		m := parkedModel(t)
 		requireParkedRun(t, m, m.Init())
 		requireNoInput(t, m, runDone(m))
@@ -161,7 +163,7 @@ func TestParkedRun_NotStartedAgain(t *testing.T) {
 			t.Error("run active")
 		}
 	})
-	t.Run("cancelled", func(t *testing.T) {
+	runBubble(t, "cancelled", func(t *testing.T) {
 		m := parkedModel(t)
 		cancels := 0
 		m.SetSlashCallbacks(SlashCallbacks{CancelSession: func() { cancels++ }})
@@ -198,109 +200,117 @@ func wizardOverParked(t *testing.T, onSave func(*Model)) *Model {
 }
 
 func TestParkedRun_WaitsForTheWizard(t *testing.T) {
-	m := wizardOverParked(t, func(m *Model) { m.SetActiveModel("c", "m", 8000) })
-	requireNoInput(t, m, update(m, enterKey))
-	if m.activeModal == nil {
-		t.Fatal("the wizard closed on Save")
-	}
-	var cmd tea.Cmd
-	for i := 0; i < 5 && m.activeModal != nil; i++ {
-		cmd = update(m, enterKey)
-	}
-	if m.activeModal != nil {
-		t.Fatal("the wizard did not close")
-	}
-	requireParkedRun(t, m, cmd)
+	synctest.Test(t, func(t *testing.T) {
+		m := wizardOverParked(t, func(m *Model) { m.SetActiveModel("c", "m", 8000) })
+		requireNoInput(t, m, update(m, enterKey))
+		if m.activeModal == nil {
+			t.Fatal("the wizard closed on Save")
+		}
+		var cmd tea.Cmd
+		for i := 0; i < 5 && m.activeModal != nil; i++ {
+			cmd = update(m, enterKey)
+		}
+		if m.activeModal != nil {
+			t.Fatal("the wizard did not close")
+		}
+		requireParkedRun(t, m, cmd)
+	})
 }
 
 func TestParkedRun_NoWorkingModel(t *testing.T) {
-	m := wizardOverParked(t, func(*Model) {})
-	requireNoInput(t, m, update(m, enterKey))
-	for i := 0; i < 5 && m.activeModal != nil; i++ {
+	synctest.Test(t, func(t *testing.T) {
+		m := wizardOverParked(t, func(*Model) {})
 		requireNoInput(t, m, update(m, enterKey))
-	}
-	if m.activeModal != nil || m.runActive() {
-		t.Fatalf("modal %T, active %v; want the idle editor", m.activeModal, m.runActive())
-	}
+		for i := 0; i < 5 && m.activeModal != nil; i++ {
+			requireNoInput(t, m, update(m, enterKey))
+		}
+		if m.activeModal != nil || m.runActive() {
+			t.Fatalf("modal %T, active %v; want the idle editor", m.activeModal, m.runActive())
+		}
 
-	typeRunes(m, "hello")
-	requireNoInput(t, m, update(m, enterKey))
-	if m.editor.Value() != "hello" || m.statusMsg != parkNeedsModelMsg {
-		t.Errorf("editor %q, status %q; want the text kept and the reason shown", m.editor.Value(), m.statusMsg)
-	}
-	m.editor.SetValue("")
-	typeRunes(m, "/compact")
-	requireNoInput(t, m, update(m, enterKey))
-	if m.statusMsg != parkNeedsModelMsg {
-		t.Errorf("status = %q, want /compact refused", m.statusMsg)
-	}
+		typeRunes(m, "hello")
+		requireNoInput(t, m, update(m, enterKey))
+		if m.editor.Value() != "hello" || m.statusMsg != parkNeedsModelMsg {
+			t.Errorf("editor %q, status %q; want the text kept and the reason shown", m.editor.Value(), m.statusMsg)
+		}
+		m.editor.SetValue("")
+		typeRunes(m, "/compact")
+		requireNoInput(t, m, update(m, enterKey))
+		if m.statusMsg != parkNeedsModelMsg {
+			t.Errorf("status = %q, want /compact refused", m.statusMsg)
+		}
 
-	m.SetSlashCallbacks(SlashCallbacks{SetModel: func(string) (string, int, error) { return "m", 8000, nil }})
-	typeRunes(m, "/model c")
-	requireParkedRun(t, m, update(m, enterKey))
+		m.SetSlashCallbacks(SlashCallbacks{SetModel: func(string) (string, int, error) { return "m", 8000, nil }})
+		typeRunes(m, "/model c")
+		requireParkedRun(t, m, update(m, enterKey))
+	})
 }
 
 func TestParkedRun_DroppedWithItsSession(t *testing.T) {
-	m := wizardOverParked(t, func(*Model) {})
-	for i := 0; i < 6 && m.activeModal != nil; i++ {
-		m.Update(enterKey)
-	}
-	if m.activeModal != nil || !m.parkPending {
-		t.Fatalf("modal %T, park pending %v; want the wizard closed and the call waiting", m.activeModal, m.parkPending)
-	}
-	m.SetSlashCallbacks(SlashCallbacks{
-		NewSession: func() (string, error) { return "n1", nil },
-		SetModel:   func(string) (string, int, error) { return "m", 8000, nil },
+	synctest.Test(t, func(t *testing.T) {
+		m := wizardOverParked(t, func(*Model) {})
+		for i := 0; i < 6 && m.activeModal != nil; i++ {
+			m.Update(enterKey)
+		}
+		if m.activeModal != nil || !m.parkPending {
+			t.Fatalf("modal %T, park pending %v; want the wizard closed and the call waiting", m.activeModal, m.parkPending)
+		}
+		m.SetSlashCallbacks(SlashCallbacks{
+			NewSession: func() (string, error) { return "n1", nil },
+			SetModel:   func(string) (string, int, error) { return "m", 8000, nil },
+		})
+		m.handleSlashCommand("/new")
+		if m.mainID != "n1" {
+			t.Fatalf("mainID = %q, want n1", m.mainID)
+		}
+		typeRunes(m, "/model c")
+		requireNoInput(t, m, update(m, enterKey))
+		if m.runActive() {
+			t.Error("run active in the new session")
+		}
 	})
-	m.handleSlashCommand("/new")
-	if m.mainID != "n1" {
-		t.Fatalf("mainID = %q, want n1", m.mainID)
-	}
-	typeRunes(m, "/model c")
-	requireNoInput(t, m, update(m, enterKey))
-	if m.runActive() {
-		t.Error("run active in the new session")
-	}
 }
 
 func TestHandover(t *testing.T) {
-	m := New(NewFrontend(), "main")
-	typeRunes(m, "one")
-	cmd := update(m, enterKey)
-	m.SetPendingMessages([]string{"two", "three"})
-	q, active := m.Handover()
-	if !active {
-		t.Fatal("no run active after a message was submitted")
-	}
-	if len(q) != 2 || q[0].Text != "one" || q[1].Text != "two\nthree" {
-		t.Errorf("queued = %+v, want one, then two and three as one message", q)
-	}
-	requireNoInput(t, m, cmd)
-	if q, _ := m.Handover(); len(q) != 0 {
-		t.Errorf("queued = %+v on the second call, want none", q)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := New(NewFrontend(), "main")
+		typeRunes(m, "one")
+		cmd := update(m, enterKey)
+		m.SetPendingMessages([]string{"two", "three"})
+		q, active := m.Handover()
+		if !active {
+			t.Fatal("no run active after a message was submitted")
+		}
+		if len(q) != 2 || q[0].Text != "one" || q[1].Text != "two\nthree" {
+			t.Errorf("queued = %+v, want one, then two and three as one message", q)
+		}
+		requireNoInput(t, m, cmd)
+		if q, _ := m.Handover(); len(q) != 0 {
+			t.Errorf("queued = %+v on the second call, want none", q)
+		}
 
-	m = New(NewFrontend(), "main")
-	typeRunes(m, "one")
-	if got := sentInputs(m, update(m, enterKey), 1); len(got) != 1 || got[0].Text != "one" {
-		t.Fatalf("inputs = %+v", got)
-	}
-	if q, _ := m.Handover(); len(q) != 0 {
-		t.Errorf("queued = %+v, want none", q)
-	}
+		m = New(NewFrontend(), "main")
+		typeRunes(m, "one")
+		if got := sentInputs(m, update(m, enterKey)); len(got) != 1 || got[0].Text != "one" {
+			t.Fatalf("inputs = %+v", got)
+		}
+		if q, _ := m.Handover(); len(q) != 0 {
+			t.Errorf("queued = %+v, want none", q)
+		}
 
-	runDone(m)
-	if _, active := m.Handover(); active {
-		t.Error("active after the run ended")
-	}
+		runDone(m)
+		if _, active := m.Handover(); active {
+			t.Error("active after the run ended")
+		}
 
-	m = New(NewFrontend(), "main")
-	submit(m, "one")
-	m.cancelRun()
-	submit(m, "two")
-	if q, active := m.Handover(); !active || len(q) != 1 || q[0].Text != "two" {
-		t.Errorf("queued = %+v, active %v; want only two, not the cancelled message", q, active)
-	}
+		m = New(NewFrontend(), "main")
+		submit(m, "one")
+		m.cancelRun()
+		submit(m, "two")
+		if q, active := m.Handover(); !active || len(q) != 1 || q[0].Text != "two" {
+			t.Errorf("queued = %+v, active %v; want only two, not the cancelled message", q, active)
+		}
+	})
 }
 
 func TestCachedSudoPassword(t *testing.T) {
@@ -403,10 +413,7 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 		m := New(NewFrontend(), "main")
 		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		now := menuClock(m)
-		s := session.NewSession("p1", "/r", "m", "c")
-		s.History = parkedHist()
-		s.Parked = &session.Parked{ToolUseID: "t1"}
-		resumeFromBrowser(m, s)
+		resumeFromBrowser(m, parkedSession())
 		return m, now
 	}
 	for name, open := range map[string]func(*testing.T) (*Model, *time.Time){"startup": atStartup, "/resume": inTUI} {
@@ -493,10 +500,7 @@ func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 	setup := func(t *testing.T) (*Model, *int) {
 		m := New(NewFrontend(), "p1")
 		m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		s := session.NewSession("p1", "/r", "m", "c")
-		s.History = parkedHist()
-		s.Parked = &session.Parked{ToolUseID: "t1"}
-		m.ShowResumed(s, nil)
+		m.ShowResumed(parkedSession(), nil)
 		parks := 0
 		m.SetSlashCallbacks(SlashCallbacks{Park: func() { parks++ }})
 		requireParkedRun(t, m, m.Init())
@@ -507,18 +511,18 @@ func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 		r.SessionID, r.ToolUseID = "p1", id
 		return r
 	}
-	t.Run("the parked call", func(t *testing.T) {
+	runBubble(t, "the parked call", func(t *testing.T) {
 		m, parks := setup(t)
 		reply := sendReq(m, req("t1"))
 		if v := viewText(m); !strings.Contains(v, "Ctrl+C not now") {
 			t.Errorf("the prompt does not name the key:\n%s", v)
 		}
-		if cmd := update(m, ctrlCKey); !isQuit(cmd) || *parks != 1 || !m.detached {
-			t.Errorf("quit %v, parks %d, detached %v", isQuit(cmd), *parks, m.detached)
+		if cmd := update(m, ctrlCKey); !isQuit(cmd) || *parks != 1 || !m.leaving {
+			t.Errorf("quit %v, parks %d, detached %v", isQuit(cmd), *parks, m.leaving)
 		}
 		requireNoReply(t, reply)
 	})
-	t.Run("a parked question", func(t *testing.T) {
+	runBubble(t, "a parked question", func(t *testing.T) {
 		m, parks := setup(t)
 		ch := sendQuestion(m, "p1", qDatabase)
 		if v := viewText(m); !strings.Contains(v, "Ctrl+C not now") {
@@ -528,7 +532,7 @@ func TestParkedPrompt_CtrlCParksAgain(t *testing.T) {
 			t.Errorf("quit %v, parks %d, replies %d", isQuit(cmd), *parks, len(ch))
 		}
 	})
-	t.Run("a later call", func(t *testing.T) {
+	runBubble(t, "a later call", func(t *testing.T) {
 		m, parks := setup(t)
 		reply := sendReq(m, req("t2"))
 		if v := viewText(m); strings.Contains(v, "not now") {

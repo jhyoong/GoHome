@@ -46,10 +46,10 @@ func (m *Model) activateSelectedEntry() {
 		return
 	}
 	switch {
-	case entry.Kind == KindTool && entry.ToolName == "subagent":
-		if _, ok := m.sessions[entry.ChildSessionID]; ok && entry.ChildSessionID != "" {
+	case isSubagentCall(entry):
+		if m.sessions[entry.ChildSessionID] != nil {
 			m.setFocus(entry.ChildSessionID)
-		} else if st, _ := m.subagentStateOf(m.focused, entry); st == stateWaiting {
+		} else if st, _ := m.subagentStateOf(entry); st == stateWaiting {
 			m.statusMsg = "This subagent has not started yet"
 		} else {
 			m.statusMsg = "This subagent did not start"
@@ -70,7 +70,7 @@ func (m *Model) runSlashFromEditor(text string) tea.Cmd {
 }
 
 func (m *Model) submitText(text string) tea.Cmd {
-	sv := m.sessions[m.focused]
+	sv := m.focusedSession()
 	switch {
 	case sv.Depth > 0 && sv.ChildRunning && m.childSteerCh != nil:
 		m.steerChild(sv, text)
