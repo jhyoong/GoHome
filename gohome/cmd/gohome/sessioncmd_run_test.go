@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 func (w *ptyWorld) run(t *testing.T, args ...string) (code int, stdout, stderr string) {
@@ -127,5 +129,65 @@ func TestSessionCommands_RunningSession(t *testing.T) {
 	p.waitExit(exitInterrupted)
 	if out := w.printed(t, "--show-session", id); out["state"] != "finished" || out["live"] != false {
 		t.Errorf("show = %v, want finished", out)
+	}
+}
+
+func TestEmptyFlagValues(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	for _, args := range [][]string{
+		{"--session", ""},
+		{"--control", "--session="},
+		{"--control", "--model", ""},
+		{"--cwd", "", "--prompt", "hi"},
+		{"--prompt", ""},
+		{"--show-session", ""},
+		{"--stop-session", ""},
+		{"--delete-session", ""},
+		{"--list-sessions", "--cwd", ""},
+	} {
+		code, stdout, stderr := w.run(t, args...)
+		if code != exitUsage || stdout != "" || !strings.Contains(stderr, "needs a value") {
+			t.Errorf("%q: code %d, stdout %q, stderr %q; want a usage error", args, code, stdout, stderr)
+		}
+	}
+	if l, err := session.List(w.home, w.cwd); err != nil || len(l) != 0 {
+		t.Errorf("sessions = %v (err %v), want none", l, err)
+	}
+}
+
+func TestSessionCommands_DeletedProject(t *testing.T) {
+	t.Parallel()
+	w := newPTYWorld(t)
+	parent := t.TempDir()
+	project := filepath.Join(parent, "a", "project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(parent, "link")
+	if err := os.Symlink(filepath.Join(parent, "a"), link); err != nil {
+		t.Fatal(err)
+	}
+	savedSession(t, w.home, project)
+	if err := os.RemoveAll(project); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, cwd := range []string{project, filepath.Join(link, "project")} {
+		if out := w.printed(t, "--cwd", cwd, "--show-session", "old1"); out["id"] != "old1" {
+			t.Errorf("show with --cwd %s = %v, want old1", cwd, out)
+		}
+	}
+	if code, _, stderr := w.run(t, "--cwd", filepath.Join(parent, "other"), "--show-session", "old1"); code != exitError || !strings.Contains(stderr, "no session") {
+		t.Errorf("show with another missing folder: code %d, stderr %q", code, stderr)
+	}
+	if code, _, stderr := w.run(t, "--cwd", project, "--config"); code != exitUsage || !strings.Contains(stderr, "--cwd") {
+		t.Errorf("--config in a missing folder: code %d, stderr %q; want a usage error", code, stderr)
+	}
+	if code, _, stderr := w.run(t, "--cwd", project, "--delete-session", "old1"); code != exitOK {
+		t.Errorf("delete: code %d, stderr %q", code, stderr)
+	}
+	if code, stdout, _ := w.run(t, "--list-sessions"); code != exitOK || stdout != "" {
+		t.Errorf("list after delete: code %d, stdout %q", code, stdout)
 	}
 }

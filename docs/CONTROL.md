@@ -25,7 +25,7 @@ gohome --control --cwd <dir> [--session <id> | --resume] [--model <name>] [--aut
 | `--model <name>` | A model config name from the settings. Without it, `defaultModel` |
 | `--auto`, `--yolo` | Start in that approval mode. Without them, `ask` |
 
-- Any other flag together with `--control` is a usage error (exit 2).
+- Any other flag together with `--control` is a usage error (exit 2). So is an empty value for `--cwd`, `--session` or `--model`.
 - A new session, a resume, or a change of model, project or settings needs a new process.
 - A resumed session uses `--model` or `defaultModel`, not the model it last ran on. A caller that wants the old model passes it.
 - The settings, whitelist and denylist files are read as usual. Control mode cannot change the settings.
@@ -294,7 +294,7 @@ There is no event for a normal user message, because the caller sent it. `run_do
 
 ## Session commands
 
-One-shot flags that print and exit. Each one takes only `--cwd` besides its own flag, and only one can be given (else exit 2). They read no settings and write no log. `--show-session`, `--stop-session` and `--delete-session` look in the folder of `--cwd` (without it, the current folder). An unknown id gives exit 1, the reason on stderr and nothing on stdout.
+One-shot flags that print and exit. Each one takes only `--cwd` besides its own flag, and only one can be given (else exit 2). An empty id or an empty `--cwd` is a usage error too. They read no settings and write no log. `--show-session`, `--stop-session` and `--delete-session` look in the folder of `--cwd` (without it, the current folder). An unknown id gives exit 1, the reason on stderr and nothing on stdout.
 
 They do not take the session lock to read, so list and show work while a run is active.
 
@@ -316,7 +316,7 @@ One line per top-level session of **all** projects, newest activity first:
 | `live` | A gohome process holds the session |
 | `lockMode` | `foreground` or `background`. Only when `live` is `true` |
 
-A session whose project folder is gone is listed, but cannot be shown or deleted, because `--cwd` must exist.
+A session whose project folder is gone is listed too. To show or delete it, give that folder as `--cwd`: only these flags accept a `--cwd` that does not exist. When the project folder itself was a symlink, give the real path.
 
 ### `--show-session <id>`
 
