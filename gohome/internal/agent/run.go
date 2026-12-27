@@ -129,6 +129,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 					res = skippedResult(common.SkipCancelled, cancelSkipMsg)
 				}
 			}
+			res = capResult(block.ToolName, res, resultBlocks, a.State.ModelSettings().ContextWindow)
 			resultBlocks = append(resultBlocks, a.recordToolResult(sess, block.ToolUseID, res, elapsed))
 			sess.Parked = nil
 		}

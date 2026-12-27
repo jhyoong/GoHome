@@ -7,8 +7,19 @@ import (
 
 const bytesPerToken = 4
 
+// Measured: 2.5 bytes per token (ADR-013).
+func resultTokens(bytes int) int { return bytes * 2 / 5 }
+
+func resultBytes(tokens int) int { return tokens * 5 / 2 }
+
 func messageTokens(msgs ...common.Message) int {
-	return messageBytes(msgs)/bytesPerToken + imageTokens(msgs)
+	results := 0
+	for _, msg := range msgs {
+		for _, b := range msg.Content {
+			results += len(b.ResultText)
+		}
+	}
+	return (messageBytes(msgs)-results)/bytesPerToken + resultTokens(results) + imageTokens(msgs)
 }
 
 func messageBytes(msgs []common.Message) int {
@@ -52,5 +63,5 @@ func (a *Agent) estimateTokens(sess *session.Session) int {
 	if m.sessionID == sess.ID && m.histLen > 0 && m.histLen <= len(sess.History) {
 		return m.tokens + messageTokens(sess.History[m.histLen:]...)
 	}
-	return (len(a.Prompt.Text())+messageBytes(sess.History))/bytesPerToken + imageTokens(sess.History)
+	return len(a.Prompt.Text())/bytesPerToken + messageTokens(sess.History...)
 }
