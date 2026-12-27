@@ -112,7 +112,7 @@ func TestOnlyTypingOpensThePopup(t *testing.T) {
 		}},
 		{"queued message pulled back", func(t *testing.T) *Model {
 			m := startRun(t)
-			m.pendingMessages = []string{text}
+			m.SetPendingMessages([]string{text})
 			pressKey(m, escKey)
 			return m
 		}},

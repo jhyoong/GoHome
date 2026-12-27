@@ -100,7 +100,7 @@ func (m *Model) steerOrQueue(sv *SessionView, text string) {
 		m.statusMsg = "Message queue full (10)"
 		return
 	}
-	m.pendingMessages = append(m.pendingMessages, text)
+	m.queueMessage(text)
 	m.editor.SetValue("")
 	if m.run == runStopping {
 		m.statusMsg = "Message queued: " + stillStoppingMsg
@@ -113,10 +113,7 @@ func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
 	}
 	select {
 	case ch <- text:
-		sv.PendingSteer = text
-		sv.queuedBefore = len(m.pendingMessages)
-		m.steerCount++
-		sv.steerSeq = m.steerCount
+		sv.PendingSteer, sv.steerSeq = text, m.numberUnsent(text).seq
 		m.editor.SetValue("")
 		m.statusMsg = steerPendingMsg
 		return true

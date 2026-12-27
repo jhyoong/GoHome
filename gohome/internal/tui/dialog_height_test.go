@@ -35,7 +35,7 @@ func surround(m *Model, tabs, warning, busy bool) {
 	}
 	if busy {
 		m.spinner.Start("Working")
-		m.pendingMessages = []string{"q1", "q2", "q3"}
+		m.SetPendingMessages([]string{"q1", "q2", "q3"})
 		m.statusMsg = strings.Repeat("status ", 20)
 	}
 }

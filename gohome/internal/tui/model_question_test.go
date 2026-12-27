@@ -219,7 +219,7 @@ func TestPrompt_FitsWithPendingMessages(t *testing.T) {
 				m := sizedModel(80, h)
 				m.sessions["main"].PendingSteer = "a pending message"
 				for range queued {
-					m.pendingMessages = append(m.pendingMessages, "a queued message")
+					m.queueMessage("a queued message")
 				}
 				m.statusMsg = "a status"
 				return m

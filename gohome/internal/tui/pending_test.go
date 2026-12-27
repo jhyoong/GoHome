@@ -82,7 +82,7 @@ func TestPendingMessages_CtrlD_PopsLast(t *testing.T) {
 
 	m.Update(ctrlDMsg())
 
-	got := m.pendingMessages
+	got := m.queuedTexts()
 	if len(got) != 2 {
 		t.Fatalf("expected 2 pending, got %d", len(got))
 	}

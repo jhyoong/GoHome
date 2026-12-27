@@ -155,20 +155,16 @@ func (m *Model) handleReadOnlyKey(msg tea.KeyPressMsg) {
 }
 
 func (m *Model) pullBackUnsent() bool {
-	var steered []*SessionView
+	var steers []unsentMsg
 	status := unsentBackMsg
 	if sv := m.sessions[m.focused]; sv != nil && sv.PendingSteer != "" {
-		ch := m.steerCh
-		if sv.Depth > 0 {
-			ch = m.childSteerCh
-		}
-		if drainSteer(ch) != "" {
-			steered = append(steered, sv)
+		if steer, ok := m.takeBackSteer(sv, false); ok {
+			steers = append(steers, steer)
 		} else {
 			status = unsentBackSteerTakenMsg
 		}
 	}
-	if !m.returnUnsent(steered...) {
+	if !m.returnUnsent(steers...) {
 		return false
 	}
 	m.statusMsg = status
@@ -176,9 +172,9 @@ func (m *Model) pullBackUnsent() bool {
 }
 
 func (m *Model) removeLastQueued() {
-	if len(m.pendingMessages) > 0 {
-		m.cutQueue(len(m.pendingMessages) - 1)
-		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", len(m.pendingMessages))
+	if n := len(m.pendingMessages) - 1; n >= 0 {
+		m.pendingMessages = m.pendingMessages[:n]
+		m.statusMsg = fmt.Sprintf("Removed last queued message (%d remaining)", n)
 	}
 }
 

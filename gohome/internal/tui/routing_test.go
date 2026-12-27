@@ -88,7 +88,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 		t.Errorf("PendingSteer = %q after delivery, want empty", got)
 	}
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("pending = %v, want empty", m.pendingMessages)
+		t.Errorf("pending = %v, want empty", m.queuedTexts())
 	}
 }
 
@@ -129,7 +129,7 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 		t.Errorf("child timeline grew from %d to %d", before, n)
 	}
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("pending = %v, want empty", m.pendingMessages)
+		t.Errorf("pending = %v, want empty", m.queuedTexts())
 	}
 	select {
 	case got := <-m.inputCh:
@@ -176,7 +176,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	typeRunes(m, "queued msg")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(m.pendingMessages) != 1 {
-		t.Fatalf("setup: pending = %v", m.pendingMessages)
+		t.Fatalf("setup: pending = %v", m.queuedTexts())
 	}
 	focusSession(t, m, childID)
 
@@ -186,7 +186,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	}})
 
 	if len(m.pendingMessages) != 1 {
-		t.Errorf("child RunDone drained the queue: pending = %v", m.pendingMessages)
+		t.Errorf("child RunDone drained the queue: pending = %v", m.queuedTexts())
 	}
 	if !m.spinner.Active() {
 		t.Error("child RunDone stopped the spinner")
@@ -201,7 +201,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	sendEvent(m, "main", agent.EventRunDone)
 
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("main RunDone did not drain the queue: pending = %v", m.pendingMessages)
+		t.Errorf("main RunDone did not drain the queue: pending = %v", m.queuedTexts())
 	}
 	main := m.sessions["main"]
 	if last := main.Timeline[len(main.Timeline)-1]; last.Kind != KindUser || last.Text != "queued msg" {
@@ -227,12 +227,12 @@ func TestOnlyOneRunIsOutstanding(t *testing.T) {
 	submit(m, "second")
 	submit(m, "third")
 	if m.run != runStopping || len(m.pendingMessages) != 2 {
-		t.Fatalf("run state %v, queue %v; want both messages to wait", m.run, m.pendingMessages)
+		t.Fatalf("run state %v, queue %v; want both messages to wait", m.run, m.queuedTexts())
 	}
 
 	runDone(m)
 	if m.run != runRunning || !m.spinner.Active() || len(m.pendingMessages) != 0 {
-		t.Errorf("run state %v, queue %v; want one new run", m.run, m.pendingMessages)
+		t.Errorf("run state %v, queue %v; want one new run", m.run, m.queuedTexts())
 	}
 
 	runDone(m)

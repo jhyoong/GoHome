@@ -109,7 +109,7 @@ func TestCancel_BelongsToTheInputNotYetTaken(t *testing.T) {
 	submit(m, "steer")
 	<-m.steerCh
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: "steer"}})
-	m.pendingMessages = []string{"queued"}
+	m.SetPendingMessages([]string{"queued"})
 	send := runDone(m)
 
 	m.cancelRun()
@@ -245,8 +245,8 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 			for _, s := range []string{"two", "three"} {
 				submit(m, s)
 			}
-			if m.mainSession().PendingSteer != "two" || !slices.Equal(m.pendingMessages, []string{"one", "three"}) {
-				t.Fatalf("setup: steer %q, queue %v", m.mainSession().PendingSteer, m.pendingMessages)
+			if m.mainSession().PendingSteer != "two" || !slices.Equal(m.queuedTexts(), []string{"one", "three"}) {
+				t.Fatalf("setup: steer %q, queue %v", m.mainSession().PendingSteer, m.queuedTexts())
 			}
 			typeRunes(m, "draft")
 
@@ -256,7 +256,7 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 				t.Errorf("editor = %q, want %q", got, want)
 			}
 			if m.runActive() || m.mainSession().PendingSteer != "" || len(m.pendingMessages) != 0 {
-				t.Errorf("left over: active %v, steer %q, queue %v", m.runActive(), m.mainSession().PendingSteer, m.pendingMessages)
+				t.Errorf("left over: active %v, steer %q, queue %v", m.runActive(), m.mainSession().PendingSteer, m.queuedTexts())
 			}
 			requireEmpty(t, m.steerCh)
 		})
@@ -265,7 +265,7 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 
 func TestDenyStopWithoutSteerSendsTheQueue(t *testing.T) {
 	m := sentRun(t)
-	m.pendingMessages = []string{"one", "two"}
+	m.SetPendingMessages([]string{"one", "two"})
 	sendEvent(m, "main", agent.EventToolDenied)
 	if got := sentInputs(m, runDone(m), 1); len(got) != 1 || got[0].Text != "one\ntwo" {
 		t.Errorf("inputs = %+v, want the queue as one message", got)

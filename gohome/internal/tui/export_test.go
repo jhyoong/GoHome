@@ -34,7 +34,14 @@ func (m *Model) OpenTokensOverlay() {
 	m.activeModal = NewTokensOverlay(sv, m.modelName, m.contextWindow, func() { m.activeModal = nil })
 }
 
-func (m *Model) SetPendingMessages(msgs []string) { m.pendingMessages = msgs }
+func (m *Model) SetPendingMessages(msgs []string) {
+	m.pendingMessages = nil
+	for _, text := range msgs {
+		m.queueMessage(text)
+	}
+}
+
+func (m *Model) queuedTexts() []string { return textsOf(m.pendingMessages) }
 
 func (m *Model) ShowHelp() bool {
 	_, ok := m.activeModal.(*HelpOverlay)

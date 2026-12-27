@@ -212,18 +212,17 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	m.endRun()
 	m.dismissAllPrompts()
 	m.guardNextPrompt = false
-	switch {
-	case len(m.pendingMessages) == 0:
-		m.takePendingSteer(sv, m.steerCh)
+	if len(m.pendingMessages) == 0 {
+		m.takePendingSteer(sv)
 		return nil
-	case sv.PendingSteer != "":
-		drainSteer(m.steerCh)
-		m.returnUnsent(sv)
+	}
+	if steer, ok := m.takeBackSteer(sv, true); ok {
+		m.returnUnsent(steer)
 		m.statusMsg = unsentBackMsg
 		return nil
 	}
 	combined := m.joinQueued()
-	m.cutQueue(0)
+	m.pendingMessages = nil
 	sv.Timeline = append(sv.Timeline, TimelineEntry{
 		Kind: KindUser,
 		Text: combined,
@@ -235,7 +234,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 	return m.startRun(agent.UserInput{Text: combined})
 }
 
-func (m *Model) joinQueued() string { return strings.Join(m.pendingMessages, "\n") }
+func (m *Model) joinQueued() string { return strings.Join(textsOf(m.pendingMessages), "\n") }
 
 const rewoundMsg = "Cancelled. Your message is back in the editor"
 
@@ -283,7 +282,7 @@ func (m *Model) onSessionEnded(sv *SessionView, ev agent.Event) {
 	sv.EndedAt = m.now()
 	sv.EndReason = ev.EndReason
 	if sv.Depth > 0 {
-		m.takePendingSteer(sv, m.childSteerCh)
+		m.takePendingSteer(sv)
 	}
 }
 

@@ -114,7 +114,6 @@ type SessionView struct {
 	EndReason    string
 	Task         string
 	PendingSteer string
-	queuedBefore int
 	steerSeq     int
 
 	activity activity
@@ -162,8 +161,8 @@ type Model struct {
 
 	settings config.Settings
 
-	pendingMessages []string
-	steerCount      int
+	pendingMessages []unsentMsg
+	unsentCount     int
 
 	lastSend *inputSend
 
@@ -410,15 +409,13 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	}
 	m.dismissAllPrompts()
 	m.closeBackgroundMenu()
-	drainSteer(m.steerCh)
-	drainSteer(m.childSteerCh)
-	var steered []*SessionView
-	for _, id := range m.order {
-		if sv := m.sessions[id]; sv != nil && sv.PendingSteer != "" {
-			steered = append(steered, sv)
+	var steers []unsentMsg
+	for _, sv := range m.sessions {
+		if steer, ok := m.takeBackSteer(sv, false); ok {
+			steers = append(steers, steer)
 		}
 	}
-	m.returnUnsent(steered...)
+	m.returnUnsent(steers...)
 	m.statusMsg = statusMsg
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
@@ -434,14 +431,11 @@ func (m *Model) restoreToEditor(texts ...string) {
 	m.editor.SetValue(strings.Join(texts, "\n"))
 }
 
-func (m *Model) takePendingSteer(sv *SessionView, ch chan string) {
-	if sv.PendingSteer == "" {
-		return
+func (m *Model) takePendingSteer(sv *SessionView) {
+	if steer, ok := m.takeBackSteer(sv, true); ok {
+		m.restoreToEditor(steer.text)
+		m.statusMsg = "The model did not read your message; it is back in the editor"
 	}
-	drainSteer(ch)
-	m.restoreToEditor(sv.PendingSteer)
-	sv.PendingSteer = ""
-	m.statusMsg = "The model did not read your message; it is back in the editor"
 }
 
 func drainSteer(ch chan string) string {
@@ -716,7 +710,7 @@ func (m *Model) render() string {
 	if sv := m.sessions[m.focused]; sv != nil {
 		steer = sv.PendingSteer
 	}
-	if pendingLines := renderPending(m.winW, steer, m.pendingMessages); len(pendingLines) > 0 {
+	if pendingLines := renderPending(m.winW, steer, textsOf(m.pendingMessages)); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
 	if m.statusMsg != "" {

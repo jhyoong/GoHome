@@ -179,7 +179,7 @@ func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
 
 func TestBackgroundMenu_PassesQueued(t *testing.T) {
 	m, calls := menuModel(t, nil)
-	m.pendingMessages = []string{"first", "second"}
+	m.SetPendingMessages([]string{"first", "second"})
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
 	if len(*calls) != 1 {
@@ -190,7 +190,7 @@ func TestBackgroundMenu_PassesQueued(t *testing.T) {
 		t.Errorf("queued = %v, want one joined message", q)
 	}
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("pendingMessages = %v", m.pendingMessages)
+		t.Errorf("pendingMessages = %v", m.queuedTexts())
 	}
 }
 
@@ -383,7 +383,7 @@ func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
 
 func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
 	m, calls := menuModel(t, nil)
-	m.pendingMessages = []string{"next"}
+	m.SetPendingMessages([]string{"next"})
 	m.Update(ctrlZ)
 	reply := sendReq(m, bgShellReq)
 	runDone(m)

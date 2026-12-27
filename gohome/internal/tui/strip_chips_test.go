@@ -311,7 +311,7 @@ func TestFrameFits(t *testing.T) {
 			for range 40 {
 				m.AddTimelineEntry("main", TimelineEntry{Kind: KindNotice, Text: "line"})
 			}
-			m.pendingMessages = []string{"one", "two"}
+			m.SetPendingMessages([]string{"one", "two"})
 			m.statusMsg = "a status"
 			m.SetSessionUsage("main", common.Usage{InputTokens: m.contextWindow * 82 / 100})
 			sendReq(m, guard.ApprovalRequest{SessionID: "c1", Tool: "write",

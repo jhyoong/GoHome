@@ -32,7 +32,7 @@ func TestEscPullsBackPendingAndQueued(t *testing.T) {
 		t.Errorf("editor = %q, want %q", got, want)
 	}
 	if main.PendingSteer != "" || len(m.pendingMessages) != 0 {
-		t.Errorf("left over: steer %q, queue %v", main.PendingSteer, m.pendingMessages)
+		t.Errorf("left over: steer %q, queue %v", main.PendingSteer, m.queuedTexts())
 	}
 	requireEmpty(t, m.steerCh)
 	if m.run != runRunning {

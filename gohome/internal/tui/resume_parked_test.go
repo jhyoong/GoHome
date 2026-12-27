@@ -141,8 +141,8 @@ func TestParkedRun_InputWaitsForTheRun(t *testing.T) {
 	}
 	typeRunes(m, "second")
 	requireNoInput(t, m, update(m, enterKey))
-	if len(m.pendingMessages) != 1 || m.pendingMessages[0] != "second" {
-		t.Errorf("queued = %v, want the second message", m.pendingMessages)
+	if len(m.pendingMessages) != 1 || m.pendingMessages[0].text != "second" {
+		t.Errorf("queued = %v, want the second message", m.queuedTexts())
 	}
 	typeRunes(m, "/compact")
 	requireNoInput(t, m, update(m, enterKey))
@@ -267,7 +267,7 @@ func TestHandover(t *testing.T) {
 	m := New(NewFrontend(), "main")
 	typeRunes(m, "one")
 	cmd := update(m, enterKey)
-	m.pendingMessages = []string{"two", "three"}
+	m.SetPendingMessages([]string{"two", "three"})
 	q, active := m.Handover()
 	if !active {
 		t.Fatal("no run active after a message was submitted")

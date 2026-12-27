@@ -48,7 +48,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.openBackgroundMenu()
 	case "/clear-queue":
 		n := len(m.pendingMessages)
-		m.cutQueue(0)
+		m.pendingMessages = nil
 		m.statusMsg = fmt.Sprintf("Cleared %d queued message(s)", n)
 	case "/quit":
 		return tea.Quit
