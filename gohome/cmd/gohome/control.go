@@ -123,13 +123,12 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 		fe.Line(warningLine{Type: "warning", Message: w})
 	}
 	fe.Start(control.Hooks{
-		Cancel: loop.cancelRunOrNext,
+		Cancel: loop.cancelRun,
 		SetMode: func(mode string) error {
 			setMode(g, mode)
 			return nil
 		},
 		Detached: func() { a.callerLeft(g) },
-		Ended:    loop.dropCancel,
 	}, parked)
 	loop.run(ctx)
 	if ctx.Err() != nil {

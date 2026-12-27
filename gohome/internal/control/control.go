@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -30,7 +31,6 @@ type Hooks struct {
 	Cancel   func()
 	SetMode  func(mode string) error
 	Detached func()
-	Ended    func()
 }
 
 type Frontend struct {
@@ -44,6 +44,7 @@ type Frontend struct {
 
 	mu         sync.Mutex
 	running    bool
+	cancelled  *atomic.Bool
 	prompt     *prompt
 	parking    bool
 	child      string
@@ -78,8 +79,9 @@ func New(in io.Reader, out io.Writer, mainID, sudoPassword string) *Frontend {
 func (f *Frontend) Start(h Hooks, parked bool) {
 	f.hooks = h
 	if parked {
-		f.running = true
-		f.input <- agent.UserInput{ResumeParked: true}
+		f.mu.Lock()
+		f.sendLocked(agent.UserInput{ResumeParked: true})
+		f.mu.Unlock()
 	}
 	go f.read()
 }
@@ -230,7 +232,10 @@ func (f *Frontend) decideLocked(msg inputLine, images []imgpkg.Prepared) (act fu
 		if !f.running {
 			return nil, &refusal{codeIdle, "no run is active"}
 		}
-		return f.hooks.Cancel, nil
+		return func() {
+			f.cancelled.Store(true)
+			f.hooks.Cancel()
+		}, nil
 	case "approval_response", "question_response":
 		return f.answerPrompt(msg)
 	case "exit":
@@ -246,10 +251,14 @@ func (f *Frontend) startRun(in agent.UserInput) (func(), *refusal) {
 	if f.isGone() {
 		return nil, &refusal{codeRunning, "gohome is about to exit"}
 	}
-	return func() {
-		f.running = true
-		f.input <- in
-	}, nil
+	return func() { f.sendLocked(in) }, nil
+}
+
+func (f *Frontend) sendLocked(in agent.UserInput) {
+	f.running = true
+	f.cancelled = new(atomic.Bool)
+	in.Cancel = f.cancelled
+	f.input <- in
 }
 
 func (f *Frontend) steer(msg inputLine) (func(), *refusal) {
@@ -376,7 +385,6 @@ func (f *Frontend) RunEnded(outcome, errText string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.running = false
-	f.hooks.Ended()
 	f.endChildLocked()
 	f.returnSteerLocked(f.mainID, &f.mainSteer)
 	f.Line(runEndLine{Type: "run_end", SessionID: f.mainID, Outcome: outcome, Error: errText})

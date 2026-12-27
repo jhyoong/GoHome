@@ -16,9 +16,8 @@ type inputLoop struct {
 	fe       agent.Frontend
 	onRunEnd func(error)
 
-	mu         sync.Mutex
-	cancel     context.CancelCauseFunc
-	cancelNext bool
+	mu     sync.Mutex
+	cancel context.CancelCauseFunc
 }
 
 func (l *inputLoop) run(ctx context.Context) {
@@ -80,39 +79,14 @@ func (l *inputLoop) setCancel(cancel context.CancelCauseFunc) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cancel = cancel
-	if cancel != nil && l.cancelNext {
-		l.cancelNext = false
-		l.cancelLocked()
-	}
 }
 
 func (l *inputLoop) cancelRun() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.cancelLocked()
-}
-
-func (l *inputLoop) cancelLocked() bool {
-	if l.cancel == nil {
-		return false
+	if l.cancel != nil {
+		l.cancel(agent.ErrUserCancel)
 	}
-	l.cancel(agent.ErrUserCancel)
-	l.cancel = nil
-	return true
-}
-
-func (l *inputLoop) cancelRunOrNext() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if !l.cancelLocked() {
-		l.cancelNext = true
-	}
-}
-
-func (l *inputLoop) dropCancel() {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.cancelNext = false
 }
 
 const outcomeError = "error"

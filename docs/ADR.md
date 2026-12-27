@@ -625,7 +625,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 - **The agent decides, not the frontend.** Only the agent knows for sure whether a tool started.
 - **The history and the session file are cut back** to where they were before the message. There is no session event for it, so loading a session needs no extra rule. A model switch made during the run stays: its line is written again after the cut.
 - **The agent sends `rewound` with the text of the message.** The TUI removes the message and all that follows from the chat, and puts the text back into the editor.
-- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
+- **A cancel belongs to one input, not to the run that happens to be active.** The TUI and control mode both set a cancel flag on the input they sent last, and cancel the run if it has started. An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
 - **The TUI is idle, running or stopping, and sends one input at a time.** A message sent while a cancelled run is still stopping waits in the queue.
 - **Subagents are not affected.** Their parent already ran the `subagent` tool.
 

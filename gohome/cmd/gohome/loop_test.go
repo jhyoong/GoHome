@@ -211,34 +211,6 @@ func TestInputLoop_UnsavedApprovalKeepsTheCallWaiting(t *testing.T) {
 	}
 }
 
-func TestInputLoop_CancelBeforeStart(t *testing.T) {
-	client := &llmtest.Client{Events: []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
-	}}
-	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
-	l := startLoop(t, fe, client)
-
-	l.loop.cancelRunOrNext()
-	fe.input <- agent.UserInput{Text: "first"}
-	waitFor(t, "the first run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
-	if n := len(client.Requests()); n != 0 {
-		t.Errorf("%d model requests after the cancel, want 0", n)
-	}
-	if n := fe.count(agent.EventRewound); n != 1 {
-		t.Errorf("%d rewound events, want 1", n)
-	}
-
-	fe.input <- agent.UserInput{Text: "second"}
-	waitFor(t, "the second run to end", func() bool { return fe.count(agent.EventRunDone) == 2 })
-	l.stop(t)
-	if n := len(client.Requests()); n != 1 {
-		t.Errorf("%d model requests, want 1 for the second run", n)
-	}
-	if n := fe.count(agent.EventRewound); n != 1 {
-		t.Errorf("%d rewound events, want no second one", n)
-	}
-}
-
 func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	client := &llmtest.Client{Events: []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn"),
@@ -249,9 +221,7 @@ func TestInputLoop_LateCancelIsDropped(t *testing.T) {
 	ended := make(chan struct{}, 1)
 	l.loop.onRunEnd = func(err error) {
 		if errs = append(errs, err); len(errs) == 1 {
-			l.loop.cancelRunOrNext()
-			l.loop.cancelRunOrNext()
-			l.loop.dropCancel()
+			l.loop.cancelRun()
 		}
 		ended <- struct{}{}
 	}

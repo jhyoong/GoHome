@@ -31,8 +31,8 @@ type caller struct {
 	stdin *io.PipeWriter
 	lines chan map[string]any
 
-	cancels, detached, ended chan struct{}
-	modes                    chan string
+	cancels, detached chan struct{}
+	modes             chan string
 }
 
 func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
@@ -46,7 +46,6 @@ func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
 		lines:    make(chan map[string]any, 1000),
 		cancels:  make(chan struct{}, 10),
 		detached: make(chan struct{}, 10),
-		ended:    make(chan struct{}, 1000),
 		modes:    make(chan string, 10),
 	}
 	go func() {
@@ -78,7 +77,6 @@ func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
 			return nil
 		},
 		Detached: func() { c.detached <- struct{}{} },
-		Ended:    func() { c.ended <- struct{}{} },
 	}, parked)
 	return c
 }
@@ -347,6 +345,30 @@ func TestModeAndCancelCallTheHooks(t *testing.T) {
 	recv(t, c.cancels, "the cancel")
 }
 
+func TestCancelBelongsToOneInput(t *testing.T) {
+	for _, parked := range []bool{false, true} {
+		c := newCaller(t, "", parked)
+		if !parked {
+			c.send(`{"ref":"1","type":"user_message","content":"go"}`)
+			c.wantOK("1")
+		}
+		c.send(`{"ref":"2","type":"cancel"}`)
+		c.wantOK("2")
+		recv(t, c.cancels, "the cancel")
+		if in, err := c.fe.AwaitUserInput(c.ctx()); err != nil || !in.Cancelled() {
+			t.Errorf("parked %v: AwaitUserInput = %+v, %v; want a cancelled input", parked, in, err)
+		}
+		c.fe.RunEnded("cancelled", "")
+		c.want(map[string]any{"type": "run_end"})
+
+		c.send(`{"ref":"3","type":"user_message","content":"next"}`)
+		c.wantOK("3")
+		if in, err := c.fe.AwaitUserInput(c.ctx()); err != nil || in.Cancelled() {
+			t.Errorf("parked %v: AwaitUserInput = %+v, %v; want an input that is not cancelled", parked, in, err)
+		}
+	}
+}
+
 func TestOrder(t *testing.T) {
 	c := newCaller(t, "", false)
 	ctx := c.ctx()
@@ -373,9 +395,6 @@ func TestOrder(t *testing.T) {
 		c.wantOK("a")
 		c.want(map[string]any{"kind": "tool_started"})
 		c.want(map[string]any{"type": "run_end"})
-		if len(c.ended) != i+1 {
-			t.Fatalf("Ended ran %d times before run_end %d", len(c.ended), i+1)
-		}
 	}
 }
 
@@ -432,7 +451,7 @@ func TestOrder_MessageAtRunEnd(t *testing.T) {
 		}
 		replies <- string(p)
 	}), "main", "")
-	fe.Start(Hooks{Ended: func() {}, Detached: func() {}}, false)
+	fe.Start(Hooks{Detached: func() {}}, false)
 	_, _ = io.WriteString(inW, `{"ref":"1","type":"user_message","content":"go"}`+"\n")
 	recv(t, replies, "the first reply")
 	if _, err := fe.AwaitUserInput(context.Background()); err != nil {
@@ -1008,7 +1027,7 @@ func TestBrokenStdout(t *testing.T) {
 	r, w := io.Pipe()
 	detached := make(chan struct{}, 1)
 	fe := New(r, brokenWriter{}, "main", "")
-	fe.Start(Hooks{Detached: func() { detached <- struct{}{} }, Ended: func() {}}, false)
+	fe.Start(Hooks{Detached: func() { detached <- struct{}{} }}, false)
 	_, _ = io.WriteString(w, `{"type":"user_message","content":"hi"}`+"\n")
 	ctx, cancel := context.WithTimeout(context.Background(), waitLimit)
 	defer cancel()
