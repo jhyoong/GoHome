@@ -101,7 +101,7 @@ func (QuestionTool) InputSchema() json.RawMessage { return questionSchema }
 func (t QuestionTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	qs, err := ParseQuestions(in)
 	if err != nil {
-		return Result{IsError: true, Content: "question: " + err.Error()}, nil
+		return failf("question: %v", err)
 	}
 	answers, err := t.Asker.AskUser(ctx, QuestionRequest{
 		SessionID: SessionIDFrom(ctx),
@@ -115,7 +115,7 @@ func (t QuestionTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 		return Result{}, err
 	}
 	if err != nil {
-		return Result{IsError: true, Content: "question: " + err.Error()}, nil
+		return failf("question: %v", err)
 	}
 	lines := make([]string, len(qs))
 	for i, q := range qs {

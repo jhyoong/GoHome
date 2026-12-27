@@ -36,17 +36,17 @@ type writeInput struct {
 func (WriteTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp writeInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return Result{IsError: true, Content: "write: invalid input: " + err.Error()}, nil
+		return failf("write: invalid input: %v", err)
 	}
 	inp.Path = ResolvePath(ctx, inp.Path)
 
 	parent := filepath.Dir(inp.Path)
 	if _, err := os.Stat(parent); os.IsNotExist(err) {
-		return Result{IsError: true, Content: fmt.Sprintf("write: parent directory %q does not exist", parent)}, nil
+		return failf("write: parent directory %q does not exist", parent)
 	}
 
 	if err := WriteFileAtomic(inp.Path, []byte(inp.Content), newFileMode); err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("write: cannot write %q: %v", inp.Path, err)}, nil
+		return failf("write: cannot write %q: %v", inp.Path, err)
 	}
 
 	if s := SessionFrom(ctx); s != nil {

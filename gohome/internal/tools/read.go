@@ -56,18 +56,18 @@ type readInput struct {
 func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp readInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return Result{IsError: true, Content: "read: invalid input: " + err.Error()}, nil
+		return failf("read: invalid input: %v", err)
 	}
 	inp.Path = ResolvePath(ctx, inp.Path)
 
 	f, err := openChecked(inp.Path, checkReadFile)
 	if err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("read: cannot open %q: %v", inp.Path, err)}, nil
+		return failf("read: cannot open %q: %v", inp.Path, err)
 	}
 	defer func() { _ = f.Close() }()
 
 	if imgpkg.IsImage(inp.Path) {
-		return readImage(ctx, inp.Path), nil
+		return readImage(ctx, inp.Path)
 	}
 
 	offset := 1
@@ -94,7 +94,7 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 			break
 		}
 		if err != nil {
-			return Result{IsError: true, Content: fmt.Sprintf("read: error reading %q: %v", inp.Path, err)}, nil
+			return failf("read: error reading %q: %v", inp.Path, err)
 		}
 		lineno++
 		if lineno < offset {
@@ -140,21 +140,21 @@ func openChecked(path string, check func(os.FileInfo, error) error) (*os.File, e
 	return f, nil
 }
 
-func readImage(ctx context.Context, path string) Result {
+func readImage(ctx context.Context, path string) (Result, error) {
 	s := SessionFrom(ctx)
 	if s == nil {
-		return Result{IsError: true, Content: "read: cannot return image without a session"}
+		return failf("read: cannot return image without a session")
 	}
 	ref, err := imgpkg.Process(path, s.ImageDir())
 	if err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("read: cannot read image %s: %v", path, err)}
+		return failf("read: cannot read image %s: %v", path, err)
 	}
 	s.MarkRead(path)
 	size := fmt.Sprintf("%dx%d", ref.Width, ref.Height)
 	if ref.Resized() {
 		size += fmt.Sprintf(", resized from %dx%d", ref.OrigWidth, ref.OrigHeight)
 	}
-	return Result{Content: fmt.Sprintf("Image: %s (%s)", path, size), Images: []common.ImageRef{ref}}
+	return Result{Content: fmt.Sprintf("Image: %s (%s)", path, size), Images: []common.ImageRef{ref}}, nil
 }
 
 func readLineCapped(r *bufio.Reader, keep bool) (string, error) {

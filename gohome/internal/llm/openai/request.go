@@ -1,6 +1,7 @@
 package openai
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -121,26 +122,11 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 		msgs = append(msgs, openaiTextMessage{Role: "system", Content: req.System})
 	}
 
+	var err error
 	for _, m := range req.Messages {
-		translated, err := translateMessage(m)
-		if err != nil {
+		if msgs, err = appendMessage(msgs, m); err != nil {
 			return nil, err
 		}
-		if m.Role == common.RoleUser && len(msgs) > 0 && len(translated) > 0 {
-			if prev, ok := msgs[len(msgs)-1].(openaiPartsMessage); ok && prev.fromTool {
-				prev.Content = append(prev.Content, userParts(translated[0])...)
-				prev.fromTool = false
-				msgs[len(msgs)-1] = prev
-				translated = translated[1:]
-			}
-		}
-		if len(translated) > 0 {
-			if u, ok := translated[0].(openaiTextMessage); ok && u.Content == "" {
-				u.Content = common.EmptyMessageText
-				translated[0] = u
-			}
-		}
-		msgs = append(msgs, translated...)
 	}
 
 	var tools []openaiTool
@@ -177,33 +163,20 @@ func buildOpenAIBody(req common.Request, opts bodyOptions) ([]byte, error) {
 	return json.Marshal(body)
 }
 
-func translateMessage(m common.Message) ([]any, error) {
+func appendMessage(msgs []any, m common.Message) ([]any, error) {
 	switch m.Role {
 	case common.RoleUser:
-		return translateUserMessage(m)
+		return appendUserMessage(msgs, m)
 	case common.RoleAssistant:
-		return translateAssistantMessage(m)
+		return appendAssistantMessage(msgs, m)
 	case common.RoleTool:
-		return translateToolMessage(m)
+		return appendToolMessages(msgs, m)
 	default:
 		return nil, fmt.Errorf("openai: unknown role %q", m.Role)
 	}
 }
 
-func userParts(msg any) []any {
-	switch u := msg.(type) {
-	case openaiPartsMessage:
-		return u.Content
-	case openaiTextMessage:
-		if u.Content == "" {
-			return nil
-		}
-		return []any{textPart(u.Content)}
-	}
-	return nil
-}
-
-func translateUserMessage(m common.Message) ([]any, error) {
+func appendUserMessage(msgs []any, m common.Message) ([]any, error) {
 	var texts []string
 	var parts []any
 	hasImage := false
@@ -226,13 +199,23 @@ func translateUserMessage(m common.Message) ([]any, error) {
 			return nil, fmt.Errorf("openai: unexpected block kind %q in user message", b.Kind)
 		}
 	}
-	if hasImage {
-		return []any{openaiPartsMessage{Role: "user", Content: parts}}, nil
+	text := strings.Join(texts, "\n")
+	if len(msgs) > 0 {
+		if prev, ok := msgs[len(msgs)-1].(openaiPartsMessage); ok && prev.fromTool {
+			if !hasImage && text != "" {
+				parts = []any{textPart(text)}
+			}
+			msgs[len(msgs)-1] = openaiPartsMessage{Role: "user", Content: append(prev.Content, parts...)}
+			return msgs, nil
+		}
 	}
-	return []any{openaiTextMessage{Role: "user", Content: strings.Join(texts, "\n")}}, nil
+	if hasImage {
+		return append(msgs, openaiPartsMessage{Role: "user", Content: parts}), nil
+	}
+	return append(msgs, openaiTextMessage{Role: "user", Content: cmp.Or(text, common.EmptyMessageText)}), nil
 }
 
-func translateAssistantMessage(m common.Message) ([]any, error) {
+func appendAssistantMessage(msgs []any, m common.Message) ([]any, error) {
 	var textParts []string
 	var toolCalls []openaiToolCall
 
@@ -271,14 +254,13 @@ func translateAssistantMessage(m common.Message) ([]any, error) {
 	if !blank || len(toolCalls) == 0 {
 		msg.Content = &text
 	}
-	return []any{msg}, nil
+	return append(msgs, msg), nil
 }
 
-func translateToolMessage(m common.Message) ([]any, error) {
+func appendToolMessages(msgs []any, m common.Message) ([]any, error) {
 	if len(m.Content) == 0 {
 		return nil, fmt.Errorf("openai: tool message has no content blocks")
 	}
-	var msgs []any
 	var imageParts []any
 	for _, b := range m.Content {
 		if b.Kind != common.BlockToolResult {

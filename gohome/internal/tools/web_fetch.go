@@ -146,33 +146,29 @@ func decodeCharset(body []byte, ctype string) []byte {
 	return out
 }
 
-func fetchFail(format string, a ...any) (Result, error) {
-	return Result{IsError: true, Content: "web_fetch: " + fmt.Sprintf(format, a...)}, nil
-}
-
 func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var inp webFetchInput
 	if err := json.Unmarshal(in, &inp); err != nil {
-		return fetchFail("invalid input: %v", err)
+		return failf("web_fetch: invalid input: %v", err)
 	}
 	raw := strings.TrimSpace(inp.URL)
 	if raw == "" {
-		return fetchFail("url is required")
+		return failf("web_fetch: url is required")
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return fetchFail("invalid url: %v", err)
+		return failf("web_fetch: invalid url: %v", err)
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return fetchFail("only http and https URLs are supported")
+		return failf("web_fetch: only http and https URLs are supported")
 	}
 	if u.Host == "" {
-		return fetchFail("invalid url: missing host")
+		return failf("web_fetch: invalid url: missing host")
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return fetchFail("invalid url: %v", err)
+		return failf("web_fetch: invalid url: %v", err)
 	}
 	if w.UserAgent != "" {
 		req.Header.Set("User-Agent", w.UserAgent)
@@ -181,16 +177,16 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 
 	resp, err := w.client().Do(req)
 	if err != nil {
-		return fetchFail("%v", err)
+		return failf("web_fetch: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fetchFail("HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+		return failf("web_fetch: HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, fetchReadLimit))
 	if err != nil {
-		return fetchFail("reading body: %v", err)
+		return failf("web_fetch: reading body: %v", err)
 	}
 
 	ctype := resp.Header.Get("Content-Type")
@@ -207,14 +203,14 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 	case mt == "text/html" || mt == "application/xhtml+xml":
 		title, text, err = htmlToText(bytes.NewReader(decodeCharset(body, ctype)))
 		if err != nil {
-			return fetchFail("parsing html: %v", err)
+			return failf("web_fetch: parsing html: %v", err)
 		}
 	case strings.HasPrefix(mt, "text/"):
 		text = string(decodeCharset(body, ctype))
 	case mt == "application/json" || mt == "application/xml":
 		text = string(body)
 	default:
-		return fetchFail("unsupported content type %q", mt)
+		return failf("web_fetch: unsupported content type %q", mt)
 	}
 	title = cleanText(title)
 	text = cleanText(text)

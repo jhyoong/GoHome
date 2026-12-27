@@ -33,30 +33,18 @@ func isSSEField(line []byte) bool {
 	return false
 }
 
-func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
-	if atEOF && len(data) == 0 {
-		return 0, nil, nil
-	}
+func cutSSELine(data []byte, atEOF bool) (int, []byte) {
 	i := bytes.IndexAny(data, "\r\n")
-	if i < 0 {
-		if atEOF {
-			return len(data), data, nil
-		}
-		return 0, nil, nil
+	mayBeCRLF := i >= 0 && data[i] == '\r' && i+1 == len(data)
+	switch {
+	case atEOF && i < 0 && len(data) > 0:
+		return len(data), data
+	case i < 0, mayBeCRLF && !atEOF:
+		return 0, nil
+	case bytes.HasPrefix(data[i:], []byte("\r\n")):
+		return i + 2, data[:i]
 	}
-	if data[i] == '\n' {
-		return i + 1, data[:i], nil
-	}
-	if i+1 < len(data) {
-		if data[i+1] == '\n' {
-			return i + 2, data[:i], nil
-		}
-		return i + 1, data[:i], nil
-	}
-	if atEOF {
-		return i + 1, data[:i], nil
-	}
-	return 0, nil, nil
+	return i + 1, data[:i]
 }
 
 func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
@@ -70,11 +58,11 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 		var other strings.Builder
 
 		scanner.Split(func(data []byte, atEOF bool) (int, []byte, error) {
-			n, line, err := splitSSELines(data, atEOF)
-			if n == 0 && err == nil && !isStream && len(bytes.TrimSpace(data)) >= maxNotStreamText && !isSSEField(data) {
+			n, line := cutSSELine(data, atEOF)
+			if n == 0 && !isStream && len(bytes.TrimSpace(data)) >= maxNotStreamText && !isSSEField(data) {
 				return len(data), data, nil
 			}
-			return n, line, err
+			return n, line, nil
 		})
 
 		emit := func() bool {
@@ -85,6 +73,14 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 			event = ""
 			dataParts = dataParts[:0]
 			return yield(f)
+		}
+
+		startsStream := func(line string) bool {
+			if strings.HasPrefix(strings.TrimSpace(line), "<") || strings.HasPrefix(other.String(), "<") {
+				return false
+			}
+			return other.Len() == 0 && isSSEField([]byte(line)) ||
+				strings.HasPrefix(line, "event:") || strings.HasPrefix(line, "data:")
 		}
 
 		addOther := func(line string) (goOn bool) {
@@ -107,23 +103,17 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 				}
 				continue
 			}
-			if !isStream && (strings.HasPrefix(strings.TrimSpace(line), "<") || strings.HasPrefix(other.String(), "<")) {
+			isStream = isStream || startsStream(line)
+			if !isStream {
 				if !addOther(line) {
 					return
 				}
 				continue
 			}
-			if other.Len() == 0 && isSSEField(scanner.Bytes()) {
-				isStream = true
-			}
 			if v, ok := strings.CutPrefix(line, "event:"); ok {
-				isStream = true
 				event = strings.TrimSpace(v)
 			} else if v, ok := strings.CutPrefix(line, "data:"); ok {
-				isStream = true
 				dataParts = append(dataParts, strings.TrimPrefix(v, " "))
-			} else if !isStream && !addOther(line) {
-				return
 			}
 		}
 
