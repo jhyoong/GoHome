@@ -71,7 +71,7 @@ func TestCompact_KeepsRecentMessages(t *testing.T) {
 		t.Errorf("prefix[1] = %q, want 'reply'", sess.History[1].Content[0].Text)
 	}
 
-	want := "[Auto-compact summary]\n\n" + summaryText
+	want := session.CompactSummaryPrefix + summaryText
 	if sess.History[2].Content[0].Text != want {
 		t.Errorf("summary message = %q, want %q", sess.History[2].Content[0].Text, want)
 	}

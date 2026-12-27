@@ -345,7 +345,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 - The tool results of one reply together may use at most 25% of `contextWindow`, also in a subagent and with `autoCompact` off. That is 80,000 bytes with a window of 128,000 tokens and 20,000 bytes with 32,000. A result that does not fit is cut, and a note in it tells the model how much it shows and how to get the rest. A result of up to 1,000 bytes is never cut. This keeps room for the last messages after a compaction, so set `contextWindow` to the real size of your model.
 - `/compact` compacts the main session right away, whatever its size. It is refused while a run is active.
 - A summary that is empty, cut off or not shorter than the messages it replaces is not used: a notice says why, and the full history stays. After that, or after a summary request that failed for good, automatic compaction waits for some new messages, or for a switch to another model, before it tries again. `/compact` does not wait.
-- The history is replaced with a concise summary (prefixed with `[Auto-compact summary]`) that preserves:
+- The history is replaced with a concise summary (marked with `[Auto-compact summary]` and a line that says it is not a new request) that preserves:
   - Your current goal and sub-tasks
   - Key decisions and reasoning
   - File paths and code changes

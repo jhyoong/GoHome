@@ -110,7 +110,8 @@ type Warning struct {
 	Message string `json:"message"`
 }
 
-const CompactSummaryPrefix = "[Auto-compact summary]\n\n"
+const CompactSummaryPrefix = "[Auto-compact summary]\n" +
+	"Earlier messages of this conversation, shortened to save space. This is not a new request: go on from the latest messages below.\n\n"
 
 type Compaction struct {
 	BeforeTokens int              `json:"beforeTokens"`
