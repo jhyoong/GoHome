@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
@@ -145,14 +144,8 @@ func quoteCut(s string, limit int) string {
 		return quote(s)
 	}
 	tailLen := limit / 4
-	head, tail := limit-tailLen, len(s)-tailLen
-	for head > 0 && !utf8.RuneStart(s[head]) {
-		head--
-	}
-	for tail < len(s) && !utf8.RuneStart(s[tail]) {
-		tail++
-	}
-	return fmt.Sprintf("%s [cut: %d of %d bytes not shown] %s", quote(s[:head]), tail-head, len(s), quote(s[tail:]))
+	head, tail := tools.CutHead(s, limit-tailLen), tools.CutTail(s, tailLen)
+	return fmt.Sprintf("%s [cut: %d of %d bytes not shown] %s", quote(head), len(s)-len(head)-len(tail), len(s), quote(tail))
 }
 
 func parseVerdict(text string) (guard.Verdict, error) {

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -719,14 +718,6 @@ func capToolOutput(s string) string {
 	if len(s) <= maxDisplayToolOutput {
 		return s
 	}
-	half := maxDisplayToolOutput / 2
-	head := half
-	for head > 0 && !utf8.RuneStart(s[head]) {
-		head--
-	}
-	tail := len(s) - half
-	for tail < len(s) && !utf8.RuneStart(s[tail]) {
-		tail++
-	}
-	return fmt.Sprintf("%s\n… %d bytes not shown …\n%s", s[:head], tail-head, s[tail:])
+	head, tail := tools.CutHead(s, maxDisplayToolOutput/2), tools.CutTail(s, maxDisplayToolOutput/2)
+	return fmt.Sprintf("%s\n… %d bytes not shown …\n%s", head, len(s)-len(head)-len(tail), tail)
 }

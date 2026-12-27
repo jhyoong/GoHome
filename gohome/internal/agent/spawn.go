@@ -9,7 +9,6 @@ import (
 	"runtime/debug"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -51,7 +50,7 @@ func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, s
 
 	cw.Emit(child.StartEvent())
 
-	return a.runChild(ctx, parent, child, cw, client, ms, task, false)
+	return a.runChild(ctx, a.newChildAgent(child, cw, client, ms), task, false)
 }
 
 func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, resumeID string) (string, bool, error) {
@@ -71,7 +70,7 @@ func (a *Agent) resumeChild(ctx context.Context, parent *session.Session, task, 
 
 	client, ms := a.State.ClientAndModel()
 
-	return a.runChild(ctx, parent, child, cw, client, ms, task, true)
+	return a.runChild(ctx, a.newChildAgent(child, cw, client, ms), task, true)
 }
 
 func (a *Agent) loadChild(parent *session.Session, id string) (*session.Session, string, error) {
@@ -128,7 +127,7 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 	client, ms := a.State.ClientAndModel()
 	childAgent := a.newChildAgent(child, cw, client, ms)
 	childAgent.lastReply = lastTextIn(child.History)
-	a.emitChildStarted(parent, child)
+	a.emitChildStarted(child)
 	return a.finishChild(ctx, childAgent, childAgent.ResumeParked)
 }
 
@@ -153,21 +152,19 @@ func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer, client
 	}
 }
 
-func (a *Agent) emitChildStarted(parent, child *session.Session) {
+func (a *Agent) emitChildStarted(child *session.Session) {
 	a.emit(child.ID, Event{
 		Kind:            EventSessionStarted,
-		ParentSessionID: parent.ID,
+		ParentSessionID: child.ParentID,
 		ToolCallID:      child.ParentToolUseID,
 	})
 }
 
-func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw *session.Writer,
-	client common.Client, ms ModelSettings, task string, resumed bool) (string, bool, error) {
-	childAgent := a.newChildAgent(child, cw, client, ms)
-
+func (a *Agent) runChild(ctx context.Context, childAgent *Agent, task string, resumed bool) (string, bool, error) {
+	child := childAgent.State.Session()
 	childAgent.appendUserMessage(child, []common.Block{{Kind: common.BlockText, Text: task}})
 
-	a.emitChildStarted(parent, child)
+	a.emitChildStarted(child)
 
 	a.save(session.SubagentSpawn{
 		ChildID: child.ID,
@@ -199,13 +196,14 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 	childAgent.drainSteer()
 
 	endReason := session.EndDone
+	var denied *DeniedError
 	switch {
 	case runErr == nil:
 	case callStillWaits(runErr):
 		endReason = session.EndParked
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
 		endReason = session.EndCancelled
-	case errors.Is(runErr, ErrToolDenied):
+	case errors.As(runErr, &denied):
 		endReason = session.EndStopped
 	default:
 		endReason = session.EndError
@@ -242,15 +240,10 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 	case session.EndCancelled:
 		return "", true, runErr
 	case session.EndStopped:
-		var de *DeniedError
-		tool, summary := "a tool", ""
-		if errors.As(runErr, &de) {
-			tool, summary = de.Tool, de.Summary
-		}
 		return fmt.Sprintf("Subagent %s was stopped: the user denied %s %q. "+
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
-			childID, tool, capDetail(summary), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), false, nil
+			childID, denied.Tool, capDetail(denied.Summary), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), false, nil
 	case session.EndError:
 		return fmt.Sprintf("Subagent %s failed: %s\nLast reply from the subagent:\n%s\n%s",
 			childID, capDetail(runErr.Error()), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), true, nil
@@ -269,27 +262,18 @@ const maxReplyBytes = 50000
 const maxDetailBytes = 2000
 
 func capReply(text string) string {
-	if cut, ok := cutUTF8(text, maxReplyBytes); ok {
-		return cut + fmt.Sprintf("\n\n[The reply was cut at %d bytes. Resume the subagent to get the rest.]", maxReplyBytes)
-	}
-	return text
+	return cutWithNote(text, maxReplyBytes, fmt.Sprintf("\n\n[The reply was cut at %d bytes. Resume the subagent to get the rest.]", maxReplyBytes))
 }
 
 func capDetail(text string) string {
-	if cut, ok := cutUTF8(text, maxDetailBytes); ok {
-		return cut + fmt.Sprintf("... [cut at %d bytes]", maxDetailBytes)
-	}
-	return text
+	return cutWithNote(text, maxDetailBytes, fmt.Sprintf("... [cut at %d bytes]", maxDetailBytes))
 }
 
-func cutUTF8(text string, n int) (string, bool) {
+func cutWithNote(text string, n int, note string) string {
 	if len(text) <= n {
-		return text, false
+		return text
 	}
-	for n > 0 && !utf8.RuneStart(text[n]) {
-		n--
-	}
-	return text[:n], true
+	return tools.CutHead(text, n) + note
 }
 
 type childSteerFrontend struct {

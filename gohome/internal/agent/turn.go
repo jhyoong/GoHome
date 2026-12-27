@@ -197,16 +197,7 @@ func (a *Agent) finishReply(sess *session.Session, blocks []common.Block, end co
 	if len(blocks) == 0 {
 		blocks = []common.Block{{Kind: common.BlockText, Text: common.EmptyReplyText}}
 	}
-	sess.History = append(sess.History, common.Message{
-		Role:       common.RoleAssistant,
-		Content:    blocks,
-		StopReason: stopReason,
-	})
-	a.save(session.AssistantMessage{
-		Content:    blocks,
-		StopReason: stopReason,
-		Usage:      usage,
-	})
+	a.appendReply(sess, session.AssistantMessage{Content: blocks, StopReason: stopReason, Usage: usage})
 
 	var stats *TurnStats
 	if usage != nil {

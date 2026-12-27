@@ -3,7 +3,6 @@ package agent
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
@@ -73,7 +72,7 @@ func cutResult(text string, room int, keepEnd bool, note func(shown int) string)
 }
 
 func startLines(text string, n int) string {
-	cut, _ := cutUTF8(text, n)
+	cut := tools.CutHead(text, n)
 	if i := strings.LastIndexByte(cut, '\n'); i >= n-n/4 {
 		return cut[:i]
 	}
@@ -81,11 +80,7 @@ func startLines(text string, n int) string {
 }
 
 func endLines(text string, n int) string {
-	from := len(text) - n
-	for from < len(text) && !utf8.RuneStart(text[from]) {
-		from++
-	}
-	cut := text[from:]
+	cut := tools.CutTail(text, n)
 	if i := strings.IndexByte(cut, '\n'); i >= 0 && i < n/4 {
 		return cut[i+1:]
 	}

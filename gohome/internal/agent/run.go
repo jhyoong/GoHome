@@ -243,8 +243,12 @@ func staysParked(ctx context.Context, sess *session.Session) bool {
 
 func (a *Agent) markRunFailed(sess *session.Session, err error) {
 	blocks := []common.Block{{Kind: common.BlockText, Text: runFailedPrefix + err.Error()}}
-	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
-	a.save(session.AssistantMessage{Content: blocks, StopReason: "error"})
+	a.appendReply(sess, session.AssistantMessage{Content: blocks, StopReason: "error"})
+}
+
+func (a *Agent) appendReply(sess *session.Session, msg session.AssistantMessage) {
+	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: msg.Content, StopReason: msg.StopReason})
+	a.save(msg)
 }
 
 const runFailedPrefix = "[Run failed] "
@@ -258,8 +262,7 @@ func (a *Agent) markCancelled(sess *session.Session, partial string) {
 		text = partial + "\n\n" + cancelledMarker
 	}
 	blocks := []common.Block{{Kind: common.BlockText, Text: text}}
-	sess.History = append(sess.History, common.Message{Role: common.RoleAssistant, Content: blocks})
-	a.save(session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
+	a.appendReply(sess, session.AssistantMessage{Content: blocks, StopReason: "cancelled"})
 }
 
 type runMark struct {

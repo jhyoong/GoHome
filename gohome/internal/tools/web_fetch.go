@@ -15,7 +15,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"golang.org/x/net/html/charset"
@@ -223,11 +222,7 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 	limit := w.maxBytes()
 	truncated := false
 	if len(text) > limit {
-		n := limit
-		for n > 0 && !utf8.RuneStart(text[n]) {
-			n--
-		}
-		text = text[:n]
+		text = CutHead(text, limit)
 		truncated = true
 	}
 

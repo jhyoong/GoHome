@@ -68,10 +68,7 @@ func reattachBlocks(old, kept []common.Message) []common.Block {
 			continue
 		}
 		seen[l.name] = true
-		text := l.text
-		if cut, ok := cutUTF8(text, reattachSkillTokens*bytesPerToken); ok {
-			text = cut + reattachCutNote
-		}
+		text := cutWithNote(l.text, reattachSkillTokens*bytesPerToken, reattachCutNote)
 		if total+len(text) > reattachTotalTokens*bytesPerToken {
 			break
 		}
