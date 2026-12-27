@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 const legacyDefault = `You are gohome, an AI coding assistant. You help users with software development tasks.
@@ -172,5 +173,17 @@ func TestWithIdentity_KeepsSkills(t *testing.T) {
 	p := Build(nil, "E", Skills{State: "1 found", Text: "S"})
 	if got := p.WithIdentity("x").Skills; got != "S" {
 		t.Errorf("WithIdentity Skills = %q", got)
+	}
+}
+
+func TestSubagentOrderIsTheSameInPromptAndTool(t *testing.T) {
+	const rule = "Subagents run one at a time, not in parallel: several subagent calls in one message run one after another."
+	for name, text := range map[string]string{
+		"DefaultTools":              DefaultTools,
+		"subagent tool description": tools.NewSubagentTool(nil).Description(),
+	} {
+		if !strings.Contains(text, rule) {
+			t.Errorf("%s does not contain %q", name, rule)
+		}
 	}
 }

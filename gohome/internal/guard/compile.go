@@ -74,22 +74,7 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		if neverMatches(args.Command) {
-			return false
-		}
-		var assign string
-		if words, _ := splitWords(args.Command); len(words) > 0 && isAssignment(words[0]) {
-			assign = assignmentWord.FindString(words[0])
-		}
-		for _, re := range patterns {
-			if assign != "" && !strings.HasPrefix(rulePrefix(re), assign) {
-				continue
-			}
-			if matchesWholeWord(re, args.Command) {
-				return true
-			}
-		}
-		return false
+		return allowedByAny(patterns, args.Command)
 	}
 
 	w.mu.Lock()
@@ -109,12 +94,30 @@ func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 	return false
 }
 
+func allowedByAny(patterns []*regexp.Regexp, cmd string) bool {
+	if neverMatches(cmd) {
+		return false
+	}
+	words, raw, _ := scanWords(cmd)
+	squeezed := strings.Join(raw, " ")
+	var assign string
+	if len(words) > 0 && isAssignment(words[0]) {
+		assign = assignmentWord.FindString(words[0])
+	}
+	return slices.ContainsFunc(patterns, func(re *regexp.Regexp) bool {
+		return (assign == "" || strings.HasPrefix(rulePrefix(re), assign)) &&
+			(matchesWholeWord(re, squeezed) || matchesWholeWord(re, cmd))
+	})
+}
+
 func neverMatches(cmd string) bool {
 	return hasShellOperator(cmd) || hasUnsafeForm(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
 }
 
+var powerShellRequotes = regexp.MustCompile("[\u2013-\u2015\u2018-\u201e]" + `|\\['"]|""|'[^']*"[^']*'|--%`)
+
 func hasShellOperator(cmd string) bool {
-	if hostGOOS == "windows" && strings.Contains(cmd, "(") {
+	if hostGOOS == "windows" && (strings.Contains(cmd, "(") || powerShellRequotes.MatchString(cmd)) {
 		return true
 	}
 	return strings.ContainsAny(cmd, ";&|\n\r`<>") || strings.Contains(cmd, "$(") ||

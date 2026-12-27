@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 )
 
 type EditTool struct{}
@@ -83,7 +82,7 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 
 	updated := strings.ReplaceAll(content, oldStr, newStr)
 
-	if err := writeFileAtomic(inp.Path, []byte(updated)); err != nil {
+	if err := WriteFileAtomic(inp.Path, []byte(updated), newFileMode); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot write %q: %v", inp.Path, err)}, nil
 	}
 	if s := SessionFrom(ctx); s != nil {
@@ -101,17 +100,11 @@ var (
 )
 
 func ReadForEdit(path string) ([]byte, error) {
-	if err := checkEditFile(os.Stat(path)); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := openChecked(path, checkEditFile)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	if err := checkEditFile(f.Stat()); err != nil {
-		return nil, err
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxEditFileBytes+1))
 	if err != nil {
 		return nil, err

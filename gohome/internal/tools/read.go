@@ -4,20 +4,23 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
 const (
 	defaultReadLimit        = 2000
 	maxReadLineRunes        = 2000
-	maxReadOutputBytes      = 100 * 1024
+	maxReadOutputBytes      = skills.MaxBodyBytes
 	readLineTruncatedMarker = " [line truncated]"
 )
 
@@ -57,6 +60,12 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 	inp.Path = ResolvePath(ctx, inp.Path)
 
+	f, err := openChecked(inp.Path, checkReadFile)
+	if err != nil {
+		return Result{IsError: true, Content: fmt.Sprintf("read: cannot open %q: %v", inp.Path, err)}, nil
+	}
+	defer func() { _ = f.Close() }()
+
 	if imgpkg.IsImage(inp.Path) {
 		return readImage(ctx, inp.Path), nil
 	}
@@ -69,12 +78,6 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	if inp.Limit != nil && *inp.Limit > 0 {
 		limit = *inp.Limit
 	}
-
-	f, err := os.Open(inp.Path)
-	if err != nil {
-		return Result{IsError: true, Content: fmt.Sprintf("read: cannot open %q: %v", inp.Path, err)}, nil
-	}
-	defer func() { _ = f.Close() }()
 
 	if s := SessionFrom(ctx); s != nil {
 		s.MarkRead(inp.Path)
@@ -108,6 +111,33 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 	}
 
 	return Result{Content: sb.String()}, nil
+}
+
+func checkReadFile(info os.FileInfo, err error) error {
+	switch {
+	case err != nil:
+		return err
+	case info.IsDir():
+		return errors.New("it is a directory, not a file")
+	case !info.Mode().IsRegular():
+		return errors.New("not a regular file")
+	}
+	return nil
+}
+
+func openChecked(path string, check func(os.FileInfo, error) error) (*os.File, error) {
+	if err := check(os.Stat(path)); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	if err := check(f.Stat()); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
 }
 
 func readImage(ctx context.Context, path string) Result {

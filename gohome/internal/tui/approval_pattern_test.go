@@ -248,3 +248,21 @@ func TestApproval_WebFetchShowsLookalikeHostInASCII(t *testing.T) {
 		t.Errorf("SavedPattern = %q, want %q", dec.SavedPattern, "*."+ascii)
 	}
 }
+
+func TestApproval_WebFetchNamesTheRealHostBelowTheURL(t *testing.T) {
+	for url, want := range map[string]string{
+		"https://\u0430pple.com/":                                "goes to xn--pple-43d.com",
+		"https://\u0430pple.com/" + strings.Repeat("long/", 200): "goes to xn--pple-43d.com",
+		"https://\u212aube.com/":                                 "goes to kube.com",
+		"https://%D0%B0pple.com/":                                "goes to xn--pple-43d.com",
+		"https://Example.COM./x":                                 "",
+		"https://[::1]/":                                         "",
+	} {
+		m := sizedModel(80, 24)
+		sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "web_fetch", Input: jsonInput("url", url)})
+		out := viewText(m)
+		if want == "" && strings.Contains(out, "goes to") || want != "" && rowWith(out, want) == "" {
+			t.Errorf("%.40s: want %q in:\n%s", url, want, out)
+		}
+	}
+}

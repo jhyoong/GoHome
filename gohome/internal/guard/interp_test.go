@@ -82,6 +82,7 @@ func TestAddProjectRefusesInterpreter(t *testing.T) {
 }
 
 func TestAllowsMatchTimeChecks(t *testing.T) {
+	withGOOS(t, "linux")
 	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^/usr/bin/find", `^\\git`}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -name x":             true,
@@ -318,6 +319,7 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 }
 
 func TestUnquotedBracesAndBrackets(t *testing.T) {
+	withGOOS(t, "linux")
 	wl := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"ls[0 ]=1 bash -c id":            false,
@@ -350,6 +352,7 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 }
 
 func TestUnquotedGlobsRefused(t *testing.T) {
+	withGOOS(t, "linux")
 	wl := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -delet?":                            false,
@@ -493,6 +496,103 @@ func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
 	} {
 		if got := wl.Allows("shell", shellInput(cmd)); got != want {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+func TestAllowsGitSubcommandsThatRunAProgram(t *testing.T) {
+	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"git bisect run make":                             false,
+		"git -C sub bisect run make":                      false,
+		"git bisect 'run' make":                           false,
+		"git bisect view git log":                         false,
+		"git bisect visualize":                            false,
+		"git bisect start HEAD v1":                        true,
+		"git bisect good":                                 true,
+		"git submodule foreach 'rm x'":                    false,
+		"git submodule --quiet foreach --recursive ls":    false,
+		"git submodule update --init":                     true,
+		"git submodule status":                            true,
+		"git difftool -x rm HEAD":                         false,
+		"git difftool --extcmd=rm HEAD":                   false,
+		"git difftool HEAD":                               false,
+		"git mergetool":                                   false,
+		"git filter-branch --tree-filter 'rm x' HEAD":     false,
+		"git filter-repo --name-callback x":               false,
+		"git send-email --to-cmd=x a.patch":               false,
+		"git merge-index git-merge-one-file -a":           false,
+		"git remote-ext x 'sh -c id'":                     false,
+		"git svn fetch --authors-prog=x":                  false,
+		"git svn info":                                    true,
+		"git daemon --access-hook=x":                      false,
+		"git config alias.x '!id'":                        false,
+		"git config --global core.pager x":                false,
+		"git config --add core.pager x":                   false,
+		"git config set core.pager x":                     false,
+		"git config --edit":                               false,
+		"git config edit":                                 false,
+		"git config --unset core.pager":                   false,
+		"git config --comment --get alias.x '!id'":        false,
+		"git config alias.x '!id' -- --get":               false,
+		"git config --file list alias.x '!id'":            false,
+		"git config --file=x alias.x '!id'":               false,
+		"git config --new-flag --get a.b":                 false,
+		"git config":                                      true,
+		"git config user.name":                            true,
+		"git config --global user.name":                   true,
+		"git config --get user.name":                      true,
+		"git config --get-regexp '^alias'":                true,
+		"git config -l --show-origin":                     true,
+		"git config --global --list":                      true,
+		"git config list":                                 true,
+		"git config get --all user.name":                  true,
+		"git config -f .gitmodules --get submodule.x.url": true,
+		"git config --file=.gitmodules --list":            true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+func TestAllowsPowerShellQuoting(t *testing.T) {
+	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^cat", `^C:\\Git\\bin\\git\.exe`}}, WhitelistFile{}, "")
+	withGOOS(t, "windows")
+	for cmd, want := range map[string]bool{
+		`find "a\" -del* "b\"`:                false,
+		`find "a\" -delete "b\"`:              false,
+		`find a\ -delete`:                     false,
+		`find "a b\" "x -delete y\" "c"`:      false,
+		`find 'a" -delete "b'`:                false,
+		`find "a"" -delete ""b"`:              false,
+		"find \u201c-delete\u201d":            false,
+		"find \u2018-delete\u2019":            false,
+		"find \u2013delete":                   false,
+		`find . --% \" -delete \"`:            false,
+		`find . -del\*`:                       false,
+		`C:\Git\bin\git.exe -c alias.x=!id x`: false,
+		`C:\Git\bin\git.exe log`:              true,
+		`cat C:\src\a.txt 'C:\my dir\b.txt'`:  true,
+		`git log --format="%H %s" -- src\a`:   true,
+		`git commit -m "it's done"`:           true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+	if _, err := ValidatePattern(`^C:\\msys\\bash\.exe -c`); err == nil {
+		t.Error("a Windows path hides the interpreter")
+	}
+	withGOOS(t, "linux")
+	for cmd, want := range map[string]bool{
+		`find a\ -delete`:          true,
+		`find . 'a"b' "c\"d"`:      true,
+		`cat "a""b" --%`:           true,
+		"cat \u201cx\u201d \u2013": true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("linux: Allows(%q) = %v, want %v", cmd, got, want)
 		}
 	}
 }

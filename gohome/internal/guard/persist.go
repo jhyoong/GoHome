@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func (w *Whitelist) AddProject(tool, pattern string) error {
@@ -38,7 +41,7 @@ func (w *Whitelist) save(tool, pattern string) error {
 
 	if w.projectPath != "" {
 		if err := w.persistToFile(tool, pattern); err != nil {
-			return fileError(w.projectPath, err)
+			return err
 		}
 	}
 
@@ -60,26 +63,15 @@ func (w *Whitelist) save(tool, pattern string) error {
 }
 
 func (w *Whitelist) persistToFile(tool, pattern string) error {
-	if err := os.MkdirAll(filepath.Dir(w.projectPath), 0o700); err != nil {
-		return err
-	}
-
-	f, err := os.OpenFile(w.projectPath, os.O_RDWR|os.O_CREATE, 0o600)
+	unlock, err := lockPath(w.projectPath + ".lock")
 	if err != nil {
-		return err
+		return fileError(w.projectPath, err)
 	}
-	defer func() { _ = f.Close() }()
-
-	if err := lockFile(f); err != nil {
-		return err
-	}
-	defer unlockFile(f) //nolint:errcheck
+	defer unlock()
 
 	var wf WhitelistFile
-	info, _ := f.Stat()
-	if info != nil && info.Size() > 0 {
-		dec := json.NewDecoder(f)
-		if err := dec.Decode(&wf); err != nil {
+	if info, err := os.Stat(w.projectPath); err != nil || info.Size() > 0 {
+		if wf, _, err = loadJSONFile[WhitelistFile](w.projectPath); err != nil {
 			return err
 		}
 	}
@@ -105,16 +97,34 @@ func (w *Whitelist) persistToFile(tool, pattern string) error {
 		wf.Shell = []string{}
 	}
 
-	if err := f.Truncate(0); err != nil {
-		return err
-	}
-	if _, err := f.Seek(0, 0); err != nil {
-		return err
-	}
-
-	enc := json.NewEncoder(f)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
-	return enc.Encode(wf)
+	if err := enc.Encode(wf); err != nil {
+		return err
+	}
+	if err := tools.WriteFileAtomic(w.projectPath, buf.Bytes(), 0o600); err != nil {
+		return fileError(w.projectPath, err)
+	}
+	return nil
+}
+
+func lockPath(path string) (unlock func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockFile(f); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = unlockFile(f)
+		_ = f.Close()
+	}, nil
 }
 
 func NormalizeRule(tool, pattern string) (rule, warn string, err error) {

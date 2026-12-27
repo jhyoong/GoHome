@@ -44,7 +44,7 @@ func TestCheck_AlwaysAllowed(t *testing.T) {
 	}
 }
 
-func TestSetConfigDirs_MissingDirUnderSymlink(t *testing.T) {
+func TestNewGuard_MissingConfigDirUnderSymlink(t *testing.T) {
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
 	if err := os.MkdirAll(real, 0o755); err != nil {
@@ -55,8 +55,7 @@ func TestSetConfigDirs_MissingDirUnderSymlink(t *testing.T) {
 		t.Skip("symlinks not supported:", err)
 	}
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-	g := NewGuard(emptyWhitelist(t), fe, nil)
-	g.SetConfigDirs(filepath.Join(link, ".agents", "skills"))
+	g := NewGuard(emptyWhitelist(t), fe, nil, filepath.Join(link, ".agents", "skills"))
 	g.SetYolo(true)
 	in := pathInput(filepath.Join(link, ".agents", "skills", "x", "SKILL.md"))
 	if _, err := g.Check(context.Background(), "s", "write", in); err != nil {

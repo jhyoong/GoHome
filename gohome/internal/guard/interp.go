@@ -28,6 +28,9 @@ func stripQuotes(s string) string {
 }
 
 func normWord(w string) (name, unversioned string) {
+	if hostGOOS == "windows" {
+		w = strings.ReplaceAll(w, `\`, "/")
+	}
 	w = stripQuotes(w)
 	if i := strings.LastIndex(w, "/"); i >= 0 {
 		w = w[i+1:]
@@ -120,8 +123,13 @@ func isAssignment(w string) bool {
 	return assignmentWord.MatchString(w)
 }
 
-func isWrapperArg(w string) bool {
-	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrVariable.MatchString(w)
+func isWrapperArg(words []string, i, j int, cmd string) bool {
+	w := words[j]
+	if strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrVariable.MatchString(w) {
+		return true
+	}
+	isNotFlag := func(w string) bool { return !strings.HasPrefix(w, "-") }
+	return cmd == "taskset" && hexMaskWord.MatchString(w) && !slices.ContainsFunc(words[i+1:j], isNotFlag)
 }
 
 var envBoolFlags = wordSet("-i -0 --ignore-environment --null")
@@ -140,48 +148,56 @@ func isFlagValue(words []string, i, j int, cmd string) bool {
 	return true
 }
 
+func escapeChar() rune {
+	if hostGOOS == "windows" {
+		return '`'
+	}
+	return '\\'
+}
+
 func splitWords(s string) (words []string, open bool) {
+	words, _, open = scanWords(s)
+	return words, open
+}
+
+func scanWords(s string) (words, raw []string, open bool) {
 	var sb strings.Builder
-	inWord := false
+	start := -1
 	var quote rune
 	escaped := false
-	rs := []rune(s)
-	for i, r := range rs {
+	escape := escapeChar()
+	end := func(i int) {
+		if start >= 0 {
+			words, raw = append(words, sb.String()), append(raw, s[start:i])
+			sb.Reset()
+			start = -1
+		}
+	}
+	for i, r := range s {
+		if (r == ' ' || r == '\t') && quote == 0 && !escaped {
+			end(i)
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
 		switch {
-		case r == '$' && quote == 0 && !escaped && i+1 < len(rs) && (rs[i+1] == '\'' || rs[i+1] == '"'):
-			inWord = true
 		case escaped:
 			sb.WriteRune(r)
 			escaped = false
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			} else if r == '\\' && quote == '"' {
-				escaped = true
-			} else {
-				sb.WriteRune(r)
-			}
-		case r == '\'' || r == '"':
-			quote = r
-			inWord = true
-		case r == '\\':
+		case r == '$' && quote == 0 && (strings.HasPrefix(s[i+1:], "'") || strings.HasPrefix(s[i+1:], `"`)):
+		case quote != 0 && r == quote:
+			quote = 0
+		case r == escape && quote != '\'':
 			escaped = true
-			inWord = true
-		case r == ' ' || r == '\t':
-			if inWord {
-				words = append(words, sb.String())
-				sb.Reset()
-				inWord = false
-			}
+		case quote == 0 && (r == '\'' || r == '"'):
+			quote = r
 		default:
 			sb.WriteRune(r)
-			inWord = true
 		}
 	}
-	if inWord {
-		words = append(words, sb.String())
-	}
-	return words, quote != 0 || escaped
+	end(len(s))
+	return words, raw, quote != 0 || escaped
 }
 
 func (lw literalWords) check(i int, pat string) (string, error) {
@@ -247,8 +263,7 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 			return refuse(cmd)
 		}
 		for j := i + 1; j < len(lw.words); j++ {
-			w := lw.words[j]
-			if isWrapperArg(w) {
+			if isWrapperArg(lw.words, i, j, cmd) {
 				continue
 			}
 			if isFlagValue(lw.words, i, j, cmd) {
@@ -336,7 +351,7 @@ func commandStarts(words []string) []int {
 			return
 		}
 		for j := i + 1; j < len(words); j++ {
-			if isWrapperArg(words[j]) {
+			if isWrapperArg(words, i, j, cmd) {
 				continue
 			}
 			walk(j)
@@ -368,24 +383,73 @@ func unsafeAt(words []string, i int) bool {
 }
 
 func gitUnsafe(args []string) bool {
+	args, known := skipFlags(args, gitGlobalFlags, gitGlobalValueFlags)
+	if !known {
+		return true
+	}
+	if len(args) == 0 {
+		return false
+	}
+	return gitRunsProgram(args[0], args[1:]) ||
+		slices.ContainsFunc(args[1:], func(arg string) bool { return gitUnsafeArg(args[0], arg) })
+}
+
+func skipFlags(args []string, flags, valueFlags map[string]struct{}) (rest []string, known bool) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
-		if _, ok := gitGlobalFlags[args[0]]; ok {
+		if _, ok := flags[args[0]]; ok {
 			args = args[1:]
 			continue
 		}
 		flag, _, attached := strings.Cut(args[0], "=")
-		if _, ok := gitGlobalValueFlags[flag]; !ok {
-			return true
+		if _, ok := valueFlags[flag]; !ok {
+			return args, false
 		}
 		args = args[1:]
 		if !attached && len(args) > 0 {
 			args = args[1:]
 		}
 	}
-	if len(args) == 0 {
+	return args, true
+}
+
+var gitProgramRunners = wordSet("difftool mergetool filter-branch filter-repo send-email merge-index instaweb web--browse remote-ext")
+
+var gitProgramRunnersOf = map[string]map[string]struct{}{
+	"bisect":            wordSet("run view visualize"),
+	"submodule":         wordSet("foreach"),
+	"submodule--helper": wordSet("foreach"),
+}
+
+func gitRunsProgram(sub string, args []string) bool {
+	if _, ok := gitProgramRunners[sub]; ok {
+		return true
+	}
+	if sub == "config" {
+		return !gitConfigReads(args)
+	}
+	i := slices.IndexFunc(args, func(arg string) bool { return !strings.HasPrefix(arg, "-") })
+	if i < 0 {
 		return false
 	}
-	return slices.ContainsFunc(args[1:], func(arg string) bool { return gitUnsafeArg(args[0], arg) })
+	_, ok := gitProgramRunnersOf[sub][args[i]]
+	return ok
+}
+
+var gitConfigFlags = wordSet("--global --local --system --worktree --show-origin --show-scope --name-only --null -z --includes --no-includes --bool --int --path")
+
+var gitConfigValueFlags = wordSet("--file -f --blob --type")
+
+var gitConfigReaders = wordSet("--get --get-all --get-regexp --get-urlmatch --get-color --get-colorbool --list -l get list")
+
+func gitConfigReads(args []string) bool {
+	args, _ = skipFlags(args, gitConfigFlags, gitConfigValueFlags)
+	if len(args) == 0 {
+		return true
+	}
+	if _, ok := gitConfigReaders[args[0]]; ok {
+		return true
+	}
+	return len(args) == 1 && !strings.HasPrefix(args[0], "-") && strings.Contains(args[0], ".")
 }
 
 var gitGlobalFlags = wordSet("--no-pager -P --bare --no-replace-objects --no-lazy-fetch --no-optional-locks --no-advice --literal-pathspecs --glob-pathspecs --noglob-pathspecs --icase-pathspecs --version -v --help -h --html-path --man-path --info-path")
@@ -401,6 +465,8 @@ var gitUnsafeLongOf = map[string][]string{
 	"clone":   {"--template"},
 	"init":    {"--template"},
 	"init-db": {"--template"},
+	"svn":     {"--authors-prog"},
+	"daemon":  {"--access-hook"},
 }
 
 var gitUnsafeShort = map[string]string{
@@ -471,29 +537,21 @@ func unquotedBracket(s string) int { return unquotedAny(s, "{[") }
 func unquotedExpansion(s string) int { return unquotedAny(s, "{[*?") }
 
 func unquotedAny(s, chars string) int {
-	var quote byte
+	var quote rune
 	escaped := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	escape := escapeChar()
+	for i, r := range s {
 		switch {
 		case escaped:
 			escaped = false
-		case quote == '\'':
-			if c == '\'' {
-				quote = 0
-			}
-		case quote == '"':
-			switch c {
-			case '\\':
-				escaped = true
-			case '"':
-				quote = 0
-			}
-		case c == '\\':
+		case quote != 0 && r == quote:
+			quote = 0
+		case r == escape && quote != '\'':
 			escaped = true
-		case c == '\'' || c == '"':
-			quote = c
-		case strings.IndexByte(chars, c) >= 0:
+		case quote != 0:
+		case r == '\'' || r == '"':
+			quote = r
+		case strings.ContainsRune(chars, r):
 			return i
 		}
 	}
