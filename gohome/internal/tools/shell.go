@@ -170,7 +170,8 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 	} else {
 		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", script)
 	}
-	detachFromTerminal(cmd)
+	tree := isolateProcessTree(cmd)
+	defer tree.close()
 	var killed atomic.Bool
 	cancelProcess := cmd.Cancel
 	cmd.Cancel = func() error {
@@ -207,6 +208,7 @@ func (s ShellTool) Execute(ctx context.Context, in json.RawMessage) (res Result,
 	startErr := cmd.Start()
 	var waitErr error
 	if startErr == nil {
+		tree.add(cmd.Process)
 		waitErr = cmd.Wait()
 	}
 	pw.CloseWithError(io.EOF)

@@ -9,7 +9,9 @@ import (
 	"syscall"
 )
 
-func detachFromTerminal(cmd *exec.Cmd) {
+type processTree struct{}
+
+func isolateProcessTree(cmd *exec.Cmd) processTree {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.Cancel = func() error {
 		if cmd.Process == nil {
@@ -21,4 +23,9 @@ func detachFromTerminal(cmd *exec.Cmd) {
 		}
 		return err
 	}
+	return processTree{}
 }
+
+func (processTree) add(*os.Process) {}
+
+func (processTree) close() {}
