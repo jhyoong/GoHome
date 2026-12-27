@@ -10,18 +10,21 @@ import (
 	"sync"
 )
 
+var errForeignWrite = errors.New("another process changed the session file")
+
 type Writer struct {
 	f         *os.File
 	out       io.Writer
 	sync      func() error
-	ch        chan any
 	done      chan struct{}
 	known     int64
 	midLine   bool
 	closeOnce sync.Once
 	closeErr  error
 
-	mu     sync.RWMutex
+	mu     sync.Mutex
+	wake   *sync.Cond
+	queue  []any
 	closed bool
 
 	errMu sync.Mutex
@@ -40,11 +43,14 @@ func OpenWriter(path string) (*Writer, error) {
 		f:       f,
 		out:     f,
 		sync:    f.Sync,
-		ch:      make(chan any, 64),
 		done:    make(chan struct{}),
 		midLine: endsMidLine(f),
 	}
-	w.known = w.size()
+	w.wake = sync.NewCond(&w.mu)
+	if w.known, err = w.size(); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
 	go w.run()
 	return w, nil
 }
@@ -74,13 +80,25 @@ func (w *Writer) Emit(ev any) {
 }
 
 func (w *Writer) send(v any) bool {
-	w.mu.RLock()
-	defer w.mu.RUnlock()
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.closed {
 		return false
 	}
-	w.ch <- v
+	w.queue = append(w.queue, v)
+	w.wake.Signal()
 	return true
+}
+
+func (w *Writer) take() []any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for len(w.queue) == 0 && !w.closed {
+		w.wake.Wait()
+	}
+	batch := w.queue
+	w.queue = nil
+	return batch
 }
 
 type lenReq struct{ reply chan int64 }
@@ -114,12 +132,12 @@ func (w *Writer) Truncate(n int64) {
 	}
 }
 
-func (w *Writer) size() int64 {
+func (w *Writer) size() (int64, error) {
 	st, err := w.f.Stat()
 	if err != nil {
-		return -1
+		return 0, err
 	}
-	return st.Size()
+	return st.Size(), nil
 }
 
 func (w *Writer) Err() error {
@@ -143,7 +161,7 @@ func (w *Writer) Close() error {
 	w.closeOnce.Do(func() {
 		w.mu.Lock()
 		w.closed = true
-		close(w.ch)
+		w.wake.Signal()
 		w.mu.Unlock()
 		<-w.done
 		w.closeErr = w.f.Close()
@@ -161,35 +179,54 @@ func isCritical(ev any) bool {
 
 func (w *Writer) run() {
 	defer close(w.done)
-	for ev := range w.ch {
-		switch req := ev.(type) {
-		case lenReq:
-			w.known = w.size()
-			req.reply <- w.known
-		case truncateReq:
-			w.cutTo(req.n)
-		case syncedReq:
-			err := w.write(req.ev, true)
-			w.setErr(err)
-			req.reply <- err
-		default:
-			w.setErr(w.write(ev, false))
+	for batch := w.take(); len(batch) > 0; batch = w.take() {
+		for i, ev := range batch {
+			batch[i] = nil
+			w.handle(ev)
 		}
 	}
 }
 
-func (w *Writer) cutTo(n int64) {
-	if size := w.size(); size != w.known {
-		slog.Warn("session: not truncating a file another process wrote to", "path", w.f.Name(), "size", size, "known", w.known)
-		return
+func (w *Writer) handle(ev any) {
+	switch req := ev.(type) {
+	case lenReq:
+		size, err := w.size()
+		if err != nil {
+			w.setErr(err)
+			req.reply <- -1
+			return
+		}
+		w.known = size
+		req.reply <- size
+	case truncateReq:
+		if err := w.cutTo(req.n); err != nil {
+			w.setErr(fmt.Errorf("the cancelled message is still in the file and comes back when the session is resumed: %w", err))
+		}
+	case syncedReq:
+		err := w.write(req.ev, true)
+		w.setErr(err)
+		req.reply <- err
+	default:
+		w.setErr(w.write(ev, false))
+	}
+}
+
+func (w *Writer) cutTo(n int64) error {
+	size, err := w.size()
+	if err != nil {
+		return err
+	}
+	if size != w.known {
+		slog.Warn("session: not truncating a file another process changed", "path", w.f.Name(), "size", size, "known", w.known)
+		return errForeignWrite
 	}
 	// Windows cannot truncate O_APPEND handles.
 	if err := os.Truncate(w.f.Name(), n); err != nil {
-		w.setErr(err)
-		return
+		return err
 	}
 	w.known = n
 	w.midLine = endsMidLine(w.f)
+	return nil
 }
 
 func (w *Writer) write(ev any, mustSync bool) error {
@@ -212,7 +249,9 @@ func (w *Writer) write(ev any, mustSync bool) error {
 		failed = err != nil && mustSync
 	}
 	if failed && n > 0 {
-		w.cutTo(w.known - int64(n))
+		if cutErr := w.cutTo(w.known - int64(n)); cutErr != nil {
+			err = fmt.Errorf("%w; the failed line is still in the file: %w", err, cutErr)
+		}
 	}
 	return err
 }

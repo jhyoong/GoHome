@@ -472,7 +472,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock) and PR #118 (no queue)
+- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps) and PR #121 (no limit on the queue of the session writer)
 
 ### Context
 
@@ -489,11 +489,14 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - **No swap during a run.** The TUI refuses `/new` and `/resume` while a run is active or stopping. `Swap` also returns `ErrRunActive` then, and the TUI shows it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a swap that the TUI allows is not refused.
 - **File I/O outside `mu`.** `Swap` opens the new file, replaces the session, writer and lock under `mu`, and then ends and closes the old file.
 - **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. The order is `swapMu`, then `mu`. Readers take only `mu`.
+- **The queue of the session writer has no limit.** Some events are queued under `mu`, which keeps them in order. This never waits for the disk. With a limit, a disk that stalls would block every reader of the state. It would also freeze the screen, because `/model` runs on the TUI goroutine.
 - **`Swap` owns the session lock it is given (ADR-031).** After a swap, `SessionState` holds it, and the old lock is released after the old file is closed. When the swap is refused or the file does not open, `Swap` releases the new lock, and the old session stays in use.
 
 ### Consequences
 
-- Readers do not wait while a swap opens or closes files. They can still wait when the queue of the session writer is full, because some events are queued under `mu` (follow-up 102).
+- Readers of the state never wait for file I/O.
+- While the disk does not answer, the queue grows in memory, and a crash loses what is in it. A new message waits until the queue is written, so the queue holds about one run at most.
+- `/new`, `/resume` and quitting wait until the old file is written and closed.
 - The input loop reads the session before `Run` calls `MarkBusy`. Only the TUI keeps a swap out of that gap (follow-up 99).
 
 ## ADR-025: gohome targets models with a context window of at least 128k tokens
@@ -606,7 +609,7 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 ## ADR-029: A cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run) and PR #115 (a cancel belongs to one input)
+- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input) and PR #121 (an error when the file is not cut)
 - Exception to ADR-027
 
 ### Context
@@ -631,7 +634,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 
 - The partial reply is lost with the message. Copies of its images stay next to the session file.
 - Ctrl+C twice quits. The first press can already have removed the message, and the editor text is not saved.
-- The session lock (ADR-031) keeps other processes from writing the file. The code still has a check for that case, which skips the cut and only writes to the log. It should report an error (follow-up 125).
+- If another process changed the session file in spite of the session lock (ADR-031), the file is not cut, because that could remove its lines. The `session not saved` notice then says that the message comes back on resume.
 
 ## ADR-030: The model asks questions with a `question` tool, on a path beside approvals
 

@@ -7,7 +7,7 @@
 
 ## Progress (2026-12-27)
 
-All 36 records are done: 23 in PR #117 and the last 13 on branch docs/adr-review-2. `docs/ADR.md` went from 19,030 to 11,843 words. The code changes D4 and D5 are still open.
+All 36 records are done: 23 in PR #117 and the last 13 on branch docs/adr-review-2. `docs/ADR.md` went from 19,030 to 11,843 words. The code changes D4, D5 and D6 are done too, on their own branches.
 
 | State | Records |
 |---|---|
@@ -22,8 +22,8 @@ All 36 records are done: 23 in PR #117 and the last 13 on branch docs/adr-review
 |---|---|
 | D1, D2 | Accepted and in use since ADR-001 and ADR-002 |
 | D3 | Done in PR #118. Tests on the old code showed that the TUI refuses `/new` and `/resume` in 13 busy states. `Swap` now returns an error during a run |
-| D4 | Code open: follow-up 125. ADR-029 no longer describes the case as normal, and names the gap |
-| D5 | Code open: follow-up 102, which now names `cutFile` too. ADR-024 names the gap |
+| D4 | Done on branch fix/session-writer-queue. When another process changed the session file, the cut is still skipped, but the `session not saved` notice now says so |
+| D5 | Done on branch fix/session-writer-queue. The queue of the session writer has no limit, so a disk that stalls no longer blocks the readers of the state or `/model` |
 | D6 | Done on branch fix/parked-call-approval. The approval of a parked call is on disk before the call runs, and a damaged line clears the park. If the approval cannot be saved, the call does not run and still waits |
 
 ### Moved
