@@ -128,11 +128,13 @@ type ModelSettings struct {
 	ContextWindow   int
 }
 
+const fallbackMaxTokens = 4096
+
 func (ms ModelSettings) requestMaxTokens() int {
 	if ms.MaxTokens > 0 {
 		return ms.MaxTokens
 	}
-	return 4096
+	return fallbackMaxTokens
 }
 
 func (s *SessionState) ModelSettings() ModelSettings {

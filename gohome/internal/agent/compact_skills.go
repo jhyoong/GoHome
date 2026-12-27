@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
@@ -13,7 +14,7 @@ const (
 	reattachTotalTokens = 25000
 )
 
-const reattachCutNote = "\n[Cut at 5,000 tokens. Call the skill tool for the full text.]"
+var reattachCutNote = fmt.Sprintf("\n[Cut at %d tokens. Call the skill tool for the full text.]", reattachSkillTokens)
 
 type skillLoadText struct {
 	name, text string
@@ -61,10 +62,10 @@ func reattachBlocks(old, kept []common.Message) []common.Block {
 		}
 		seen[l.name] = true
 		text := l.text
-		if cut, ok := cutUTF8(text, reattachSkillTokens*4); ok {
+		if cut, ok := cutUTF8(text, reattachSkillTokens*bytesPerToken); ok {
 			text = cut + reattachCutNote
 		}
-		if total+len(text) > reattachTotalTokens*4 {
+		if total+len(text) > reattachTotalTokens*bytesPerToken {
 			break
 		}
 		total += len(text)
