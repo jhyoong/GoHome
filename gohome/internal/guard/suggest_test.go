@@ -260,3 +260,94 @@ func TestExactRuleHasNoWarning(t *testing.T) {
 		t.Errorf("python3 -m pytest: got %q, %q", pattern, warning)
 	}
 }
+
+func TestSuggest_AlwaysAllowsItsOwnCommand(t *testing.T) {
+	commands := []string{
+		"git status", "git log --oneline", "git --no-pager log -p", "git -C sub status", "git -C 'my  dir' status -sb", "git --version",
+		"go test ./...", "npm run build x", "python -m pytest -q", "python x.py a", "ls", "cat 'a  b' c", `cat a\ b c`, "'my  prog' x y",
+		"rm -rf build", "sudo apt install x", "sudo echo 'a  b'", "timeout 5 go test", "taskset ff go test", "strace -f ls x",
+		"FOO=1 go test ./x", "FOO='a  b' go test", "A=1 B=2 git -P log x", "xargs -0 echo a", "echo \"it's\" x", `echo a\ `, "echo \u00a0x y",
+		"make -j4 all", "/usr/bin/git  log x", "docker compose up", "bash run.sh", "git", "git --no-pager",
+	}
+	blanks := []func(string) string{
+		func(c string) string { return c },
+		func(c string) string { return " " + c },
+		func(c string) string { return "\t  " + c + "  " },
+		func(c string) string { return strings.ReplaceAll(c, " ", "  ") },
+		func(c string) string { return strings.ReplaceAll(c, " ", "\t") },
+		func(c string) string { return strings.ReplaceAll(c, " ", " \t ") + "\t" },
+	}
+	for _, goos := range []string{"linux", "windows"} {
+		withGOOS(t, goos)
+		for _, base := range commands {
+			for _, spaced := range blanks {
+				cmd := spaced(base)
+				pattern := suggestedPattern("shell", shellInput(cmd))
+				if pattern == "" {
+					t.Errorf("%s: Suggest(%q): no rule", goos, cmd)
+					continue
+				}
+				wl := Compile(WhitelistFile{Shell: []string{pattern}}, WhitelistFile{}, "")
+				if !wl.Allows("shell", shellInput(cmd)) {
+					t.Errorf("%s: Suggest(%q) = %q does not allow it", goos, cmd, pattern)
+				}
+			}
+		}
+	}
+}
+
+func FuzzSuggest_AllowsItsOwnCommand(f *testing.F) {
+	for _, cmd := range []string{"git  status", "\tgit -C 'a  b' log", `x\ y  z`, "FOO=1  go test", "$\"a\"  b", "ls \u00a0 x", "''A= 0"} {
+		f.Add(cmd)
+	}
+	f.Fuzz(func(t *testing.T, cmd string) {
+		pattern := suggestedPattern("shell", shellInput(cmd))
+		if pattern == "" {
+			return
+		}
+		wl := Compile(WhitelistFile{Shell: []string{pattern}}, WhitelistFile{}, "")
+		if !wl.Allows("shell", shellInput(cmd)) {
+			t.Errorf("Suggest(%q) = %q does not allow it", cmd, pattern)
+		}
+	})
+}
+
+func TestBlanksInsideQuotesStillCount(t *testing.T) {
+	withGOOS(t, "linux")
+	wl := Compile(WhitelistFile{Shell: []string{"^rm 'a b'$", `^rm c\\ d$`}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"rm   'a b' ": true,
+		"rm 'a  b'":   false,
+		"rm 'a\tb'":   false,
+		`rm  c\ d`:    true,
+		"rm c d":      false,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+func TestSuggest_GitGlobalFlags(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"git --no-pager log --oneline":               "^git --no-pager log",
+		"git -C sub status":                          "^git -C sub status",
+		"git -C sub status -sb":                      "^git -C sub status",
+		"git -C 'my dir' status -sb":                 "^git -C 'my dir' status",
+		"git --git-dir=x -P --work-tree y diff --st": "^git --git-dir=x -P --work-tree y diff",
+		"GIT_PAGER=cat git -P log x":                 "^GIT_PAGER=cat git -P log",
+		"/usr/bin/git -P log x":                      "^/usr/bin/git -P log",
+		"git --no-pager":                             "^git --no-pager$",
+		"git -C sub":                                 "^git -C sub$",
+		"git --version":                              "^git --version$",
+		"git log --oneline":                          "^git log",
+	} {
+		if got := suggestedPattern("shell", shellInput(cmd)); got != want {
+			t.Errorf("Suggest(%q) = %q, want %q", cmd, got, want)
+		}
+	}
+	wl := Compile(WhitelistFile{Shell: []string{suggestedPattern("shell", shellInput("git --no-pager log"))}}, WhitelistFile{}, "")
+	if wl.Allows("shell", shellInput("git --no-pager push --force")) {
+		t.Error("the rule of git --no-pager log allows a push")
+	}
+}

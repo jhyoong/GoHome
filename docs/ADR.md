@@ -834,7 +834,7 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 - **A rule that could run any code is refused** (`ValidatePattern`). It must fix the command word, and for an interpreter or a wrapper also what it runs. So `^py.*` is refused, because it could match `python`.
 - **A match ends at a word boundary.** `^git status` does not allow `git statusx`, and `^ba` is accepted because it does not allow `bash`.
 - **A command that bash can read another way never matches a rule** (`neverMatches`): shell operators, expansions, globs and unbalanced quotes, `find` and `git` flags that write a file or run a program, `git` subcommands that run a program or change the configuration, and unknown `git` flags before the subcommand.
-- **Suggest and match ask the same function.** A command that no rule can allow gets no suggested rule, because the saved rule would be wider than the command and the command would still prompt.
+- **Suggest and match ask the same function.** A command that no rule can allow gets no suggested rule, because the saved rule would be wider than the command and the command would still prompt. A suggested rule is tried on its own command first.
 - **A rule that lets a program run code from its arguments carries a warning.** The TUI shows it before the user saves the rule. Control mode does not send it yet (follow-up 149).
 - **The rule checks, the denylist and the sudo check share one list of wrappers and one of shell keywords** (`wrappers.go`). The denylist lets any wrapper flag take a value, so that no value hides a command. The price is that the harmless `sudo -n echo rm -rf /` is denied.
 
