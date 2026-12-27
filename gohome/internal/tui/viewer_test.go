@@ -442,7 +442,7 @@ func TestViewer_TypingIgnored(t *testing.T) {
 	}
 	for _, msg := range []tea.Msg{
 		tea.PasteMsg{Content: "pasted"}, tea.PasteMsg{}, ExternalEditorMsg{Content: "edited"},
-		ApprovalReqMsg{Req: guard.ApprovalRequest{Tool: "shell"}, Reply: make(chan guard.ApprovalDecision, 1)},
+		ApprovalReqOn(guard.ApprovalRequest{Tool: "shell"}, make(chan guard.ApprovalDecision, 1)),
 		AgentEventMsg{SessionID: "p1", Ev: agent.Event{Kind: agent.EventSending}},
 	} {
 		if cmd := update(m, msg); cmd != nil {

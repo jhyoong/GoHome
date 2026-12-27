@@ -16,7 +16,7 @@ import (
 
 func sendQuestion(m *Model, sid string, qs ...tools.Question) chan QuestionReply {
 	ch := make(chan QuestionReply, 1)
-	m.Update(QuestionReqMsg{Req: tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, Reply: ch})
+	m.Update(QuestionReqOn(tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, ch))
 	return ch
 }
 
@@ -164,7 +164,7 @@ func TestFrontendAskUser(t *testing.T) {
 		f, _, _ := startSpy(t, spy)
 		go func() {
 			if msg, ok := (<-spy.got).(QuestionReqMsg); ok {
-				msg.Reply <- reply
+				msg.reply <- reply
 			}
 		}()
 		return f.AskUser(context.Background(), req)

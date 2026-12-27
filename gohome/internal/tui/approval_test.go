@@ -35,7 +35,7 @@ func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 	t.Cleanup(func() { _ = tm.Quit() })
 
 	ch := make(chan guard.ApprovalDecision, 1)
-	tm.Send(tui.ApprovalReqMsg{Req: lsReq, Reply: ch})
+	tm.Send(tui.ApprovalReqOn(lsReq, ch))
 
 	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
 		return bytes.Contains(out, []byte("$ ls"))

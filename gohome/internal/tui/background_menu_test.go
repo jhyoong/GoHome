@@ -427,7 +427,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 		reply, done := make(chan guard.ApprovalDecision, 1), make(chan result, 1)
 		req := bgShellReq
 		m.Update(ctrlZ)
-		m.Update(ApprovalReqMsg{Req: req, Reply: reply})
+		m.Update(ApprovalReqOn(req, reply))
 		go func() {
 			dec, err := fe.awaitDecision(ctx, req, reply)
 			done <- result{dec, err}

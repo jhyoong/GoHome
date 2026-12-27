@@ -11,8 +11,17 @@ import (
 )
 
 type ApprovalReqMsg struct {
-	Req   guard.ApprovalRequest
-	Reply chan guard.ApprovalDecision
+	req   guard.ApprovalRequest
+	reply chan guard.ApprovalDecision
+	file  targetFile
+}
+
+func newApprovalReq(req guard.ApprovalRequest) ApprovalReqMsg {
+	return ApprovalReqMsg{
+		req:   req,
+		reply: make(chan guard.ApprovalDecision, 1),
+		file:  readTargetFile(req.Tool, req.Input, req.Dir),
+	}
 }
 
 type approvalPrompt struct {
@@ -74,7 +83,8 @@ const notNowKey = "Ctrl+C not now, quit"
 
 var onOneLine = strings.NewReplacer("\n", " ", "\t", " ")
 
-func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) *approvalPrompt {
+func newApprovalPrompt(msg ApprovalReqMsg) *approvalPrompt {
+	req := msg.req
 	pattern, warning := req.SuggestedPattern, req.PatternWarning
 	if sanitizeText(pattern) != pattern {
 		pattern, warning = "", ""
@@ -97,7 +107,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		}
 	}
 
-	preview := newCallPreview(req.Tool, req.Input, req.Dir)
+	preview := newCallPreview(req.Tool, req.Input, msg.file)
 	if preview != nil && preview.controls {
 		argCtl = true
 	}
@@ -129,7 +139,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 
 	ap := &approvalPrompt{
 		req:           req,
-		reply:         reply,
+		reply:         msg.reply,
 		pattern:       pattern,
 		patternWarn:   warning,
 		toolLabel:     toolLabel,

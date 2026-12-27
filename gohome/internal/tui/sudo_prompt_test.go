@@ -22,7 +22,7 @@ func sizedModel(w, h int) *Model {
 
 func sendReq(m *Model, req guard.ApprovalRequest) chan guard.ApprovalDecision {
 	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqMsg{Req: req, Reply: ch})
+	m.Update(ApprovalReqOn(req, ch))
 	return ch
 }
 

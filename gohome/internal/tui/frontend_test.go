@@ -54,7 +54,7 @@ func TestRequestApproval_CancelledCtxSendsNoPrompt(t *testing.T) {
 
 	select {
 	case req := <-spy.got:
-		t.Errorf("approval prompt sent after cancel: %+v", req.Req)
+		t.Errorf("approval prompt sent after cancel: %+v", req.req)
 	case <-time.After(100 * time.Millisecond):
 	}
 }
@@ -63,8 +63,8 @@ func TestCancelClearsApprovals(t *testing.T) {
 	m := startRun(t)
 	active := make(chan guard.ApprovalDecision, 1)
 	queued := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: active})
-	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "write"}, Reply: queued})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, active))
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "write"}, queued))
 	if m.activeApproval == nil || len(m.promptQueue) != 1 {
 		t.Fatalf("setup: active=%v queue=%d", m.activeApproval != nil, len(m.promptQueue))
 	}
@@ -92,7 +92,7 @@ func TestSpinnerShowsWaitingForApproval(t *testing.T) {
 	reply := make(chan guard.ApprovalDecision, 1)
 	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 	m.now = func() time.Time { return now }
-	m.Update(ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply))
 	if got := m.spinnerText(now.Add(2 * time.Second)); got != "Waiting for approval · 2.0s" {
 		t.Errorf("spinner text with approval open = %q, want %q", got, "Waiting for approval · 2.0s")
 	}
@@ -279,7 +279,7 @@ func TestApprovalComesAfterEarlierDeltas(t *testing.T) {
 	if !ok {
 		t.Fatalf("second message: got %T, want ApprovalReqMsg", req)
 	}
-	req.Reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce}
+	req.reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce}
 	<-done
 }
 
@@ -336,7 +336,7 @@ func TestApprovalAfterDeltaWhileFlushBlocked(t *testing.T) {
 	if !ok {
 		t.Fatalf("got %T, want ApprovalReqMsg", req)
 	}
-	req.Reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce}
+	req.reply <- guard.ApprovalDecision{Outcome: guard.AllowOnce}
 	<-done
 }
 

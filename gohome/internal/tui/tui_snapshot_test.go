@@ -72,15 +72,14 @@ func newSized() *tui.Model { return sizedModel(snapshotW, snapshotH) }
 
 func sendEv(m *tui.Model, sid string, evs ...agent.Event) *tui.Model {
 	for _, ev := range evs {
-		ev.SessionID = sid
-		m = apply(m, tui.AgentEventMsg{SessionID: sid, Ev: ev})
+		m = apply(m, tui.NewAgentEvent(sid, ev))
 	}
 	return m
 }
 
 func sendReq(m *tui.Model, req guard.ApprovalRequest) (*tui.Model, chan guard.ApprovalDecision) {
 	reply := make(chan guard.ApprovalDecision, 1)
-	return apply(m, tui.ApprovalReqMsg{Req: req, Reply: reply}), reply
+	return apply(m, tui.ApprovalReqOn(req, reply)), reply
 }
 
 func completedChild(m *tui.Model, task, text string) *tui.Model {

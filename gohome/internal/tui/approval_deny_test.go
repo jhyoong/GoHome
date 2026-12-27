@@ -72,15 +72,12 @@ func TestApproval_MenuLabels(t *testing.T) {
 func TestApproval_ConfigWrite(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqMsg{
-		Req: guard.ApprovalRequest{
-			SessionID:   "main",
-			Tool:        "write",
-			Input:       []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
-			ConfigWrite: true,
-		},
-		Reply: ch,
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{
+		SessionID:   "main",
+		Tool:        "write",
+		Input:       []byte(`{"path":"/home/u/.gohome/settings.json","content":"{}"}`),
+		ConfigWrite: true,
+	}, ch))
 	out := renderActiveApproval(m)
 	if !strings.Contains(out, "2  always  not for this file") {
 		t.Errorf("config write label missing:\n%s", out)

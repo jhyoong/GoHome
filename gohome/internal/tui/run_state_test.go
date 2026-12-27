@@ -140,7 +140,7 @@ func TestStopping_LateEventsKeepItStopping(t *testing.T) {
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}},
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventToolDenied}},
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventError}},
-		ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply},
+		ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply),
 	}
 	for _, msg := range late {
 		m.Update(msg)

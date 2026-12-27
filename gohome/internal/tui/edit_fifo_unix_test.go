@@ -20,8 +20,8 @@ func TestEditOfANamedPipeDoesNotBlockUpdate(t *testing.T) {
 	in := toolInput(t, map[string]any{"path": path, "old_string": "old", "new_string": "new"})
 	for name, send := range map[string]func(*Model){
 		"chat": func(m *Model) {
-			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-				Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: string(in)}})
+			m.Update(newAgentEvent("main", agent.Event{
+				Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: string(in)}))
 		},
 		"prompt": func(m *Model) { sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "edit", Input: in}) },
 	} {

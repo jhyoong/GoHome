@@ -22,13 +22,13 @@ func (m *Model) promptsDeaf() bool { return m.now().Before(m.promptsDeafUntil) }
 const promptDeafMsg = "Key ignored: the prompt had just opened. Press it again."
 
 func (m *Model) handleApprovalReq(msg ApprovalReqMsg) {
-	if m.replyFromCache(msg.Req, msg.Reply) {
+	if m.replyFromCache(msg.req, msg.reply) {
 		return
 	}
-	ap := newApprovalPrompt(msg.Req, msg.Reply)
-	ap.subagent = msg.Req.SessionID != m.mainID
+	ap := newApprovalPrompt(msg)
+	ap.subagent = msg.req.SessionID != m.mainID
 	m.showPrompt(queuedPrompt{approval: ap})
-	m.setActivity(msg.Req.SessionID, "Waiting for approval")
+	m.setActivity(msg.req.SessionID, "Waiting for approval")
 }
 
 func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {

@@ -206,9 +206,9 @@ func TestView_SanitizesDiffPreview(t *testing.T) {
 	})
 
 	m := newSanitizeModel()
-	m.handleAgentEvent(AgentEventMsg{SessionID: "s1", Ev: agent.Event{
+	m.handleAgentEvent(newAgentEvent("s1", agent.Event{
 		Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: string(input),
-	}})
+	}))
 	sv := m.sessions["s1"]
 	if strings.ContainsAny(sv.Timeline[0].DiffPreview, "\x1b\x07") {
 		t.Errorf("diff preview keeps control chars: %q", sv.Timeline[0].DiffPreview)
@@ -244,16 +244,13 @@ func TestView_ApprovalPromptShowsControlChars(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newSanitizeModel()
-			m.Update(ApprovalReqMsg{
-				Req: guard.ApprovalRequest{
-					SessionID:        "s1",
-					Tool:             tc.tool,
-					Input:            tc.input,
-					SuggestedPattern: tc.pattern,
-					PasswordOnly:     tc.sudo,
-				},
-				Reply: make(chan guard.ApprovalDecision, 1),
-			})
+			m.Update(ApprovalReqOn(guard.ApprovalRequest{
+				SessionID:        "s1",
+				Tool:             tc.tool,
+				Input:            tc.input,
+				SuggestedPattern: tc.pattern,
+				PasswordOnly:     tc.sudo,
+			}, make(chan guard.ApprovalDecision, 1)))
 			view := m.View().Content
 			assertNoRawControls(t, view)
 			if strings.Contains(view, "\u202e") {
@@ -278,10 +275,7 @@ func assertNoRawControls(t *testing.T, view string) {
 
 func TestView_ApprovalPromptNoWarningForPlainCommand(t *testing.T) {
 	m := newSanitizeModel()
-	m.Update(ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "s1", Tool: "shell", Input: json.RawMessage(`{"command":"ls\t-la\nx"}`)},
-		Reply: make(chan guard.ApprovalDecision, 1),
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "s1", Tool: "shell", Input: json.RawMessage(`{"command":"ls\t-la\nx"}`)}, make(chan guard.ApprovalDecision, 1)))
 	if view := m.View().Content; strings.Contains(view, controlCharWarning) {
 		t.Errorf("warning shown for a plain command: %q", view)
 	}
@@ -294,10 +288,7 @@ func TestApproval_ControlCharPatternSavesNothing(t *testing.T) {
 	for _, suggested := range []string{first, "^\x1b\\.\x1b\\*"} {
 		m := newSanitizeModel()
 		reply := make(chan guard.ApprovalDecision, 1)
-		m.Update(ApprovalReqMsg{
-			Req:   guard.ApprovalRequest{SessionID: "s1", Tool: "shell", Input: input, SuggestedPattern: suggested},
-			Reply: reply,
-		})
+		m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "s1", Tool: "shell", Input: input, SuggestedPattern: suggested}, reply))
 		if strings.Contains(m.View().Content, "^.*") {
 			t.Errorf("suggested %q: view offers ^.*", suggested)
 		}
@@ -324,10 +315,7 @@ func TestApproval_AllowAlwaysEmptyPatternShowsError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m := newSanitizeModel()
 			reply := make(chan guard.ApprovalDecision, 1)
-			m.Update(ApprovalReqMsg{
-				Req:   guard.ApprovalRequest{SessionID: "s1", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)},
-				Reply: reply,
-			})
+			m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "s1", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)}, reply))
 			for _, k := range keys {
 				m.Update(k)
 			}

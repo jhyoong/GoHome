@@ -6,6 +6,8 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func (m *Model) SetClipboardReader(r func(context.Context) (clip.Content, error)) {
@@ -63,3 +65,17 @@ func (m *Model) EditorValue() string { return m.editor.Value() }
 func (m *Model) Cursor() int { return m.cursor }
 
 func (m *Model) SetCursor(i int) { m.cursor = i }
+
+func ApprovalReqOn(req guard.ApprovalRequest, reply chan guard.ApprovalDecision) ApprovalReqMsg {
+	msg := newApprovalReq(req)
+	msg.reply = reply
+	return msg
+}
+
+func QuestionReqOn(req tools.QuestionRequest, reply chan QuestionReply) QuestionReqMsg {
+	msg := newQuestionReq(req)
+	msg.reply = reply
+	return msg
+}
+
+var NewAgentEvent = newAgentEvent

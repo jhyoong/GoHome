@@ -30,7 +30,7 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		m.appendDelta(sv, KindAssistant, ev.TextDelta)
 
 	case agent.EventToolCallDone:
-		m.onToolCallDone(sv, ev)
+		m.onToolCallDone(sv, msg)
 
 	case agent.EventToolResult:
 		m.onToolResult(sv, ev)
@@ -116,7 +116,8 @@ func (m *Model) appendDelta(sv *SessionView, kind string, text string) {
 	sv.Timeline = append(sv.Timeline, entry)
 }
 
-func (m *Model) onToolCallDone(sv *SessionView, ev agent.Event) {
+func (m *Model) onToolCallDone(sv *SessionView, msg AgentEventMsg) {
+	ev := msg.Ev
 	toolName := sanitizeText(ev.ToolName)
 	inputText := sanitizeText(ev.InputJSON)
 	entry := TimelineEntry{
@@ -125,9 +126,8 @@ func (m *Model) onToolCallDone(sv *SessionView, ev agent.Event) {
 		ToolUseID: ev.ToolCallID,
 		Text:      inputText,
 		Status:    "pending",
-	}
-	if toolName == "edit" {
-		entry.DiffPreview = buildDiffPreview(ev.InputJSON)
+
+		DiffPreview: msg.diff,
 	}
 	sv.Timeline = append(sv.Timeline, entry)
 }

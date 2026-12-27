@@ -91,10 +91,7 @@ func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
 func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 	m := sizedModel(80, 24)
 	input, _ := json.Marshal(map[string]string{"query": "golang"})
-	m.Update(ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "web_search", Input: input},
-		Reply: make(chan guard.ApprovalDecision, 1),
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "web_search", Input: input}, make(chan guard.ApprovalDecision, 1)))
 
 	out := renderActiveApproval(m)
 	if strings.Contains(out, "e edit") {

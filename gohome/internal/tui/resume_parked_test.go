@@ -341,7 +341,7 @@ func TestDetachedModel_IgnoresEverything(t *testing.T) {
 		tea.MouseClickMsg{Button: tea.MouseLeft},
 		tea.MouseWheelMsg{Button: tea.MouseWheelUp},
 		ExternalEditorMsg{Content: "edited"},
-		ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply},
+		ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply),
 	} {
 		if cmd := update(m, msg); cmd != nil {
 			t.Errorf("%T returned a command", msg)

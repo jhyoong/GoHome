@@ -71,6 +71,7 @@ type Event struct {
 	ToolCallID      string            `json:"toolCallID,omitempty"`
 	ToolName        string            `json:"toolName,omitempty"`
 	InputJSON       string            `json:"inputJSON,omitempty"`
+	Dir             string            `json:"dir,omitempty"`
 	Result          *ToolResult       `json:"result,omitempty"`
 	Usage           *common.Usage     `json:"usage,omitempty"`
 	StopReason      string            `json:"stopReason,omitempty"`
