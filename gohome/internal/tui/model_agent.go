@@ -33,6 +33,11 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 	case agent.EventToolCallDone:
 		m.onToolCallDone(sv, msg)
 
+	case agent.EventToolStarted:
+		if e := pendingToolEntry(sv.Timeline, ev.ToolCallID); e != nil && msg.diff != "" {
+			e.DiffPreview = msg.diff
+		}
+
 	case agent.EventToolResult:
 		m.onToolResult(sv, ev)
 

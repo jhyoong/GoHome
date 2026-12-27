@@ -29,7 +29,7 @@ type AgentEventMsg struct {
 func newAgentEvent(sessionID string, ev agent.Event) AgentEventMsg {
 	ev.SessionID = sessionID
 	msg := AgentEventMsg{SessionID: sessionID, Ev: ev}
-	if ev.Kind == agent.EventToolCallDone && ev.ToolName == "edit" {
+	if (ev.Kind == agent.EventToolCallDone || ev.Kind == agent.EventToolStarted) && ev.ToolName == "edit" {
 		file := readTargetFile(ev.ToolName, json.RawMessage(ev.InputJSON), ev.Dir)
 		msg.diff, _ = showControls(file.diff)
 	}

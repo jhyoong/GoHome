@@ -511,6 +511,7 @@ func (a *Agent) executeCall(sess *session.Session, block common.Block, execute f
 		ToolCallID: block.ToolUseID,
 		ToolName:   block.ToolName,
 		InputJSON:  block.InputJSON,
+		Dir:        shellDir(sess),
 	})
 
 	start := time.Now()
