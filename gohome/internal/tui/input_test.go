@@ -225,7 +225,7 @@ func TestDoublePressUsesTheModelClock(t *testing.T) {
 			if got := m.run == runStopping; got != c.done {
 				t.Errorf("Esc after %s: cancelled = %v, want %v", c.pause, got, c.done)
 			}
-	
+
 			m = sizedModel(80, 24)
 			m.now = func() time.Time { return clock }
 			m.Update(ctrlCKey)
