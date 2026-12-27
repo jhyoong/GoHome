@@ -31,10 +31,6 @@ func (o *TokensOverlay) Render(width int) []string {
 	u := o.sv.Usage
 	used := u.Total()
 	total := o.contextWindow
-	pct := 0
-	if total > 0 {
-		pct = min(int(float64(used)/float64(total)*100), 100)
-	}
 	modelName := showLine(cmp.Or(o.modelName, "?"))
 	lines := []string{
 		fmt.Sprintf("Token usage -- %s -- %s", o.sv.ID, modelName),
@@ -43,7 +39,7 @@ func (o *TokensOverlay) Render(width int) []string {
 		fmt.Sprintf("  Cache reads     %d", u.CacheReadTokens),
 		fmt.Sprintf("  Cache writes    %d", u.CacheWriteTokens),
 		"  --------------------",
-		fmt.Sprintf("  Total           %d / %d (%d%%)", used, total, pct),
+		fmt.Sprintf("  Total           %d / %d (%d%%)", used, total, usedPct(used, total)),
 		"  Esc to close",
 	}
 	const totalRow = 6

@@ -25,6 +25,13 @@ func formatTokens(n int) string {
 	return fmt.Sprintf("%.1fk", k)
 }
 
+func usedPct(used, total int) int {
+	if total <= 0 {
+		return 0
+	}
+	return min(int(float64(used)/float64(total)*100), 100)
+}
+
 func shortenPath(path, home string) string {
 	h := home
 	for len(h) > 0 && os.IsPathSeparator(h[len(h)-1]) {
@@ -58,11 +65,6 @@ func (m *Model) statusBar() string {
 
 	bar := progressBar(used, total, 10)
 
-	pct := 0
-	if total > 0 {
-		pct = min(int(float64(used)/float64(total)*100), 100)
-	}
-
 	project := m.focused
 	if m.cwd != "" {
 		project = filepath.Base(m.cwd)
@@ -73,7 +75,7 @@ func (m *Model) statusBar() string {
 
 	cwdDisplay := shortenPath(m.cwd, m.homeDir)
 
-	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), pct)
+	tokens := fmt.Sprintf("%s %s/%s (%d%%)", bar, formatTokens(used), formatTokens(total), usedPct(used, total))
 	tags := ""
 	if m.yolo {
 		tags += " · " + yoloStyle.Render("[YOLO]")
@@ -89,11 +91,7 @@ func (m *Model) statusBar() string {
 		var parts []string
 		if !m.chat.IsAutoScroll() {
 			currentLine, totalLines := m.chat.ScrollInfo(m.winW)
-			scrollPct := 0
-			if totalLines > 0 {
-				scrollPct = int(float64(currentLine) / float64(totalLines) * 100)
-			}
-			parts = append(parts, fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, scrollPct))
+			parts = append(parts, fmt.Sprintf("Ln %d/%d (%d%%)", currentLine, totalLines, usedPct(currentLine, totalLines)))
 		}
 		parts = append(parts, m.navHints(sv)...)
 		right = strings.Join(parts, " · ")

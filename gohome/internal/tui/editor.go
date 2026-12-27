@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -46,56 +47,37 @@ func NewEditor(width, termHeight int) *EditorComponent {
 }
 
 func wrapLine(line string, logicalIdx int, width int) []visualRow {
-	if width < 1 {
-		width = 1
-	}
+	width = max(width, 1)
 	clusters := graphemeClusters(line)
 	if len(clusters) == 0 {
 		return []visualRow{{logicalLine: logicalIdx, startCol: 0, runeLen: 0}}
 	}
 
-	var rows []visualRow
-	start := 0
 	runeAt := make([]int, len(clusters)+1)
 	for i, c := range clusters {
 		runeAt[i+1] = runeAt[i] + c.runes
 	}
 
-	for start < len(clusters) {
-		visualW := 0
-		end := start
-		lastSpace := -1
-
-		for end < len(clusters) {
-			c := clusters[end]
-			if visualW+c.width > width {
-				break
+	var rows []visualRow
+	for start := 0; start < len(clusters); {
+		end, rowWidth, afterSpace := start, 0, start
+		for end < len(clusters) && rowWidth+clusters[end].width <= width {
+			rowWidth += clusters[end].width
+			end++
+			if clusters[end-1].space {
+				afterSpace = end
 			}
-			if c.space {
-				lastSpace = end
-			}
-			visualW += c.width
+		}
+		switch {
+		case end == len(clusters):
+		case afterSpace > start+1:
+			end = afterSpace
+		case end == start:
 			end++
 		}
-
-		if end == len(clusters) {
-			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[end] - runeAt[start]})
-			break
-		}
-
-		if lastSpace > start {
-			breakAt := lastSpace + 1
-			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[breakAt] - runeAt[start]})
-			start = breakAt
-		} else {
-			if end == start {
-				end = start + 1
-			}
-			rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[end] - runeAt[start]})
-			start = end
-		}
+		rows = append(rows, visualRow{logicalLine: logicalIdx, startCol: runeAt[start], runeLen: runeAt[end] - runeAt[start]})
+		start = end
 	}
-
 	return rows
 }
 
@@ -109,22 +91,15 @@ func (e *EditorComponent) buildVisualLayout(width int) []visualRow {
 }
 
 func findVisualRow(rows []visualRow, logLine, logCol int) int {
+	last := 0
 	for i, r := range rows {
 		if r.logicalLine != logLine {
 			continue
 		}
-		if logCol >= r.startCol && logCol < r.startCol+r.runeLen {
+		if logCol < r.startCol+r.runeLen {
 			return i
 		}
-		if r.runeLen == 0 && logCol == r.startCol {
-			return i
-		}
-	}
-	last := 0
-	for i, r := range rows {
-		if r.logicalLine == logLine {
-			last = i
-		}
+		last = i
 	}
 	return last
 }
@@ -193,7 +168,6 @@ func (e *EditorComponent) setText(s string) {
 	e.lines = strings.Split(s, "\n")
 	e.cursorLine = len(e.lines) - 1
 	e.cursorCol = utf8.RuneCountInString(e.lines[e.cursorLine])
-	e.clampScroll()
 }
 
 func (e *EditorComponent) snapToCluster(col int) int {
@@ -215,11 +189,7 @@ func (e *EditorComponent) InsertText(s string) {
 	e.textChanged()
 
 	line := []rune(e.lines[e.cursorLine])
-	col := e.cursorCol
-	if col > len(line) {
-		col = len(line)
-	}
-
+	col := min(e.cursorCol, len(line))
 	before := string(line[:col])
 	after := string(line[col:])
 	parts := strings.Split(cleanEditorText(before, s), "\n")
@@ -232,18 +202,12 @@ func (e *EditorComponent) InsertText(s string) {
 
 	e.lines[e.cursorLine] = before + parts[0]
 
-	newLines := make([]string, 0, len(e.lines)+len(parts)-1)
-	newLines = append(newLines, e.lines[:e.cursorLine+1]...)
-	newLines = append(newLines, parts[1:len(parts)-1]...)
-
-	lastPart := parts[len(parts)-1]
-	newLines = append(newLines, lastPart+after)
-	newLines = append(newLines, e.lines[e.cursorLine+1:]...)
-
-	e.lines = newLines
-	e.cursorLine = e.cursorLine + len(parts) - 1
-	e.cursorCol = e.snapToCluster(utf8.RuneCountInString(lastPart))
-	e.clampScroll()
+	last := len(parts) - 1
+	endCol := utf8.RuneCountInString(parts[last])
+	parts[last] += after
+	e.lines = slices.Insert(e.lines, e.cursorLine+1, parts[1:]...)
+	e.cursorLine += last
+	e.cursorCol = e.snapToCluster(endCol)
 }
 
 func (e *EditorComponent) Render(width int) []string {
@@ -258,7 +222,7 @@ func (e *EditorComponent) Render(width int) []string {
 	rows := e.buildVisualLayout(width)
 	totalRows := len(rows)
 
-	cursorRow := e.clampScrollVisual(rows, maxH)
+	cursorRow := e.clampScroll(rows, maxH)
 
 	end := min(e.scrollTop+maxH, totalRows)
 	visible := rows[e.scrollTop:end]
@@ -311,12 +275,7 @@ func renderCursorInRow(text string, localCol int) string {
 	return before + "\x1b[7m \x1b[0m"
 }
 
-func (e *EditorComponent) clampScroll() {
-	rows := e.buildVisualLayout(e.width)
-	e.clampScrollVisual(rows, e.maxHeight())
-}
-
-func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) (cursorRow int) {
+func (e *EditorComponent) clampScroll(rows []visualRow, maxH int) (cursorRow int) {
 	vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 	if vrIdx < e.scrollTop {
 		e.scrollTop = vrIdx
@@ -335,131 +294,100 @@ func (e *EditorComponent) moveToRow(rows []visualRow, from, to int) {
 	target := rows[to]
 	e.cursorLine = target.logicalLine
 	e.cursorCol = logColFromVisualCol(e.lines[target.logicalLine], target, e.desiredCol)
-	e.clampScroll()
 }
 
-func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
+func (e *EditorComponent) lineLen() int { return utf8.RuneCountInString(e.lines[e.cursorLine]) }
+
+func (e *EditorComponent) cut(from, to int) {
+	if from == to {
+		return
+	}
+	e.textChanged()
+	line := []rune(e.lines[e.cursorLine])
+	e.lines[e.cursorLine] = string(line[:from]) + string(line[to:])
+	e.cursorCol = from
+}
+
+func (e *EditorComponent) joinNextLine() {
+	e.textChanged()
+	i := e.cursorLine
+	e.lines = slices.Replace(e.lines, i, i+2, e.lines[i]+e.lines[i+1])
+}
+
+func (e *EditorComponent) moveVertical(dir int) {
+	rows := e.buildVisualLayout(e.width)
+	from := findVisualRow(rows, e.cursorLine, e.cursorCol)
+	to := from + dir
+	if to >= 0 && to < len(rows) {
+		e.moveToRow(rows, from, to)
+		return
+	}
+	if dir > 0 {
+		e.HistoryNext()
+	} else if e.history.Browsing() || e.Value() == "" {
+		e.HistoryPrev()
+	}
+	e.desiredCol = -1
+}
+
+func (e *EditorComponent) HandleInput(msg tea.KeyPressMsg) {
+	key := msg.String()
+	switch key {
+	case "up":
+		e.moveVertical(-1)
+		return
+	case "down":
+		e.moveVertical(1)
+		return
+	}
+
+	line := e.lines[e.cursorLine]
+	switch key {
 	case "shift+down":
 		e.InsertText("\n")
-		return nil
-
-	case "up":
-		rows := e.buildVisualLayout(e.width)
-		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
-		if vrIdx == 0 {
-			if e.history.Browsing() || e.Value() == "" {
-				e.HistoryPrev()
-			}
-			e.desiredCol = -1
-		} else {
-			e.moveToRow(rows, vrIdx, vrIdx-1)
-		}
-		return nil
-
-	case "down":
-		rows := e.buildVisualLayout(e.width)
-		vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
-		if vrIdx >= len(rows)-1 {
-			e.HistoryNext()
-			e.desiredCol = -1
-		} else {
-			e.moveToRow(rows, vrIdx, vrIdx+1)
-		}
-		return nil
-
 	case "left":
-		e.desiredCol = -1
 		if e.cursorCol > 0 {
-			e.cursorCol = prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
+			e.cursorCol = prevGrapheme(line, e.cursorCol)
 		} else if e.cursorLine > 0 {
 			e.cursorLine--
-			e.cursorCol = utf8.RuneCountInString(e.lines[e.cursorLine])
-			e.clampScroll()
+			e.cursorCol = e.lineLen()
 		}
-		return nil
-
 	case "right":
-		e.desiredCol = -1
-		lineLen := utf8.RuneCountInString(e.lines[e.cursorLine])
-		if e.cursorCol < lineLen {
-			e.cursorCol = nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
+		if e.cursorCol < e.lineLen() {
+			e.cursorCol = nextGrapheme(line, e.cursorCol)
 		} else if e.cursorLine < len(e.lines)-1 {
 			e.cursorLine++
 			e.cursorCol = 0
-			e.clampScroll()
 		}
-		return nil
-
 	case "ctrl+a", "home":
-		e.desiredCol = -1
 		e.cursorCol = 0
-		return nil
-
 	case "ctrl+e", "end":
-		e.desiredCol = -1
-		e.cursorCol = utf8.RuneCountInString(e.lines[e.cursorLine])
-		return nil
-
+		e.cursorCol = e.lineLen()
 	case "ctrl+k":
-		e.desiredCol = -1
-		if line := []rune(e.lines[e.cursorLine]); e.cursorCol < len(line) {
-			e.textChanged()
-			e.lines[e.cursorLine] = string(line[:e.cursorCol])
-		}
-		return nil
-
+		e.cut(e.cursorCol, e.lineLen())
 	case "ctrl+u":
-		e.desiredCol = -1
-		if e.cursorCol > 0 {
-			e.textChanged()
-			line := []rune(e.lines[e.cursorLine])
-			e.lines[e.cursorLine] = string(line[e.cursorCol:])
-			e.cursorCol = 0
-		}
-		return nil
-
+		e.cut(0, e.cursorCol)
 	case "backspace":
-		e.desiredCol = -1
 		if e.cursorCol > 0 {
-			e.textChanged()
-			line := []rune(e.lines[e.cursorLine])
-			start := prevGrapheme(e.lines[e.cursorLine], e.cursorCol)
-			e.lines[e.cursorLine] = string(line[:start]) + string(line[e.cursorCol:])
-			e.cursorCol = start
+			e.cut(prevGrapheme(line, e.cursorCol), e.cursorCol)
 		} else if e.cursorLine > 0 {
-			e.textChanged()
-			prev := e.lines[e.cursorLine-1]
-			cur := e.lines[e.cursorLine]
-			newCol := utf8.RuneCountInString(prev)
-			e.lines = append(e.lines[:e.cursorLine-1], append([]string{prev + cur}, e.lines[e.cursorLine+1:]...)...)
 			e.cursorLine--
-			e.cursorCol = newCol
-			e.clampScroll()
+			e.cursorCol = e.lineLen()
+			e.joinNextLine()
 		}
-		return nil
-
 	case "delete":
-		e.desiredCol = -1
-		line := []rune(e.lines[e.cursorLine])
-		if e.cursorCol < len(line) {
-			e.textChanged()
-			end := nextGrapheme(e.lines[e.cursorLine], e.cursorCol)
-			e.lines[e.cursorLine] = string(line[:e.cursorCol]) + string(line[end:])
+		if e.cursorCol < e.lineLen() {
+			e.cut(e.cursorCol, nextGrapheme(line, e.cursorCol))
 		} else if e.cursorLine < len(e.lines)-1 {
-			e.textChanged()
-			cur := e.lines[e.cursorLine]
-			next := e.lines[e.cursorLine+1]
-			e.lines = append(e.lines[:e.cursorLine], append([]string{cur + next}, e.lines[e.cursorLine+2:]...)...)
+			e.joinNextLine()
 		}
-		return nil
-
+	default:
+		if text := typedText(msg); text != "" {
+			e.InsertText(text)
+		}
+		return
 	}
-
-	if text := typedText(msg); text != "" {
-		e.InsertText(text)
-	}
-	return nil
+	e.desiredCol = -1
 }
 
 func (e *EditorComponent) AddHistory(text string) {

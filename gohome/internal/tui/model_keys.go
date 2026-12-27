@@ -199,17 +199,18 @@ func (m *Model) handleEditorKey(msg tea.KeyPressMsg) tea.Cmd {
 	if m.fileSearchOpen() {
 		switch msg.String() {
 		case "up":
-			m.fileSearch.MoveUp()
+			m.fileSearch.move(-1)
 			return nil
 		case "down":
-			m.fileSearch.MoveDown()
+			m.fileSearch.move(1)
 			return nil
 		}
 	}
 	if m.handleTimelineKey(msg) {
 		return nil
 	}
-	return m.editor.HandleInput(msg)
+	m.editor.HandleInput(msg)
+	return nil
 }
 
 func (m *Model) handleTimelineKey(msg tea.KeyPressMsg) bool {

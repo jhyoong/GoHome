@@ -16,16 +16,14 @@ func historyToTimeline(msgs []common.Message) []TimelineEntry {
 			var refs []common.ImageRef
 			var skillNotes []TimelineEntry
 			for _, b := range msg.Content {
-				if b.Kind == common.BlockText {
+				switch b.Kind {
+				case common.BlockText:
 					if note, ok := skillNote(b.Text); ok {
 						skillNotes = append(skillNotes, TimelineEntry{Kind: KindNotice, Text: note})
-						continue
+					} else if b.Text != "" {
+						parts = append(parts, sanitizeText(b.Text))
 					}
-				}
-				if b.Kind == common.BlockText && b.Text != "" {
-					parts = append(parts, sanitizeText(b.Text))
-				}
-				if b.Kind == common.BlockImage {
+				case common.BlockImage:
 					refs = append(refs, b.Images...)
 				}
 			}

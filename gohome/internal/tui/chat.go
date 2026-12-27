@@ -116,41 +116,24 @@ func (c *ChatComponent) DisableAutoScroll(maxWidth int) {
 }
 
 func (c *ChatComponent) EnsureCursorVisible(maxWidth int) {
-	if c.timeline == nil || c.cursor < 0 || c.cursor >= len(*c.timeline) {
-		return
-	}
-	if c.maxHeight <= 0 {
+	if c.timeline == nil || c.cursor < 0 || c.cursor >= len(*c.timeline) || c.maxHeight <= 0 {
 		return
 	}
 
 	l := c.layout(maxWidth)
-	cursorTop := l.starts[c.cursor]
-	cursorHeight := l.counts[c.cursor]
-
-	total := l.total
-	if total <= c.maxHeight {
+	start, height, top := l.starts[c.cursor], l.counts[c.cursor], c.top(l.total)
+	tall := height > c.maxHeight
+	switch {
+	case l.total <= c.maxHeight, tall && start >= top && start < top+c.maxHeight:
+		return
+	case tall, start < top:
+		c.scrollTop = start
+	case start+height > top+c.maxHeight:
+		c.scrollTop = start + height - c.maxHeight
+	default:
 		return
 	}
-
-	effectiveTop := c.top(total)
-
-	needsAdjust := false
-	if cursorHeight > c.maxHeight {
-		if cursorTop < effectiveTop || cursorTop >= effectiveTop+c.maxHeight {
-			c.scrollTop = cursorTop
-			needsAdjust = true
-		}
-	} else if cursorTop < effectiveTop {
-		c.scrollTop = cursorTop
-		needsAdjust = true
-	} else if cursorTop+cursorHeight > effectiveTop+c.maxHeight {
-		c.scrollTop = cursorTop + cursorHeight - c.maxHeight
-		needsAdjust = true
-	}
-
-	if needsAdjust {
-		c.autoScroll = false
-	}
+	c.autoScroll = false
 }
 
 func (c *ChatComponent) entryLineCount(e *TimelineEntry, maxWidth int) int {
@@ -208,67 +191,37 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 	}
 
 	var all []string
-	selFrom, selTo := 0, 0
-	allStartLine := -1
+	allStart, selFrom, selTo := 0, 0, 0
 	for i := range tl {
-		e := &tl[i]
-		startLine := lay.starts[i]
-		entryEnd := startLine + lay.counts[i]
-
-		top := startLine
+		top, end := lay.starts[i], lay.starts[i]+lay.counts[i]
 		if lay.sepBefore[i] {
 			top--
 		}
-
-		if entryEnd <= viewStart || top >= viewEnd {
+		if end <= viewStart || top >= viewEnd {
 			continue
 		}
-
+		if len(all) == 0 {
+			allStart = top
+		}
 		if lay.sepBefore[i] {
-			if allStartLine < 0 {
-				allStartLine = startLine - 1
-			}
 			all = append(all, "")
 		}
-
-		if allStartLine < 0 {
-			allStartLine = startLine
-		}
-
-		lines := c.entryLines(e, maxWidth)
 		if i == c.cursor {
-			selFrom = len(all)
-			selTo = selFrom + len(lines)
+			selFrom, selTo = lay.starts[i]-viewStart, end-viewStart
 		}
-		all = append(all, lines...)
+		all = append(all, c.entryLines(&tl[i], maxWidth)...)
 	}
-
-	skip := 0
-	if c.maxHeight > 0 && len(all) > c.maxHeight {
-		if allStartLine < 0 {
-			allStartLine = viewStart
-		}
-		skip = max(viewStart-allStartLine, 0)
-		end := min(skip+c.maxHeight, len(all))
-		skip = min(skip, len(all))
-		all = all[skip:end]
-	}
+	all = all[viewStart-allStart : viewEnd-allStart]
 
 	if selTo > selFrom {
-		selectLines(tl[c.cursor].Kind, all, selFrom-skip, selTo-skip, maxWidth)
+		selectLines(tl[c.cursor].Kind, all, selFrom, selTo, maxWidth)
 	}
-
-	if total > c.maxHeight && c.maxHeight > 0 && len(all) > 0 {
-		effectiveTop := viewStart
-		if effectiveTop > 0 {
-			all[0] = dimLine(all[0])
-		}
-		if viewEnd < total {
-			last := len(all) - 1
-			all[last] = dimLine(all[last])
-		}
+	if viewStart > 0 {
+		all[0] = dimLine(all[0])
 	}
-
+	if viewEnd < total {
+		all[len(all)-1] = dimLine(all[len(all)-1])
+	}
 	return all
 }
 
@@ -386,17 +339,14 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 	var body []string
 	add := func(s string) { body = append(body, s) }
 	trimmed := strings.TrimSpace(e.ToolResult)
-	full := e.ToolName == "question"
 	cutHint := ""
-	if !e.Expanded && full {
-		if trimmed != "" {
-			for _, l := range wrapKeepIndent(trimmed, bodyW) {
-				add(text(l))
-			}
-		}
-	} else if !e.Expanded {
+	if !e.Expanded {
 		var rows []string
-		rows, cutHint = collapsedPreview(trimmed, bodyW)
+		if e.ToolName != "question" {
+			rows, cutHint = collapsedPreview(trimmed, bodyW)
+		} else if trimmed != "" {
+			rows = wrapKeepIndent(trimmed, bodyW)
+		}
 		for _, l := range rows {
 			add(text(l))
 		}
@@ -424,20 +374,23 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 		add(tlTheme.Hint.Render(cutHint))
 	}
 
-	lines := []string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}
+	lines := append([]string{indent + renderToolHeader(*e, max(maxWidth-len(indent), 1))}, gutterRows(body)...)
+	for i, l := range lines {
+		lines[i] = TruncateText(l, maxWidth)
+	}
+	return lines
+}
+
+func gutterRows(body []string) []string {
+	rows := make([]string, len(body))
 	for i, l := range body {
 		g := gutterMid
 		if i == len(body)-1 {
 			g = gutterEnd
 		}
-		lines = append(lines, indent+"  "+tlTheme.Gutter.Render(g)+" "+l)
+		rows[i] = "    " + tlTheme.Gutter.Render(g) + " " + l
 	}
-	for i, l := range lines {
-		if VisualWidth(l) > maxWidth {
-			lines[i] = TruncateText(l, maxWidth)
-		}
-	}
-	return lines
+	return rows
 }
 
 func renderDiffLines(diff string, width int) []string {
@@ -660,11 +613,7 @@ func renderToolHeader(e TimelineEntry, maxWidth int) string {
 	if e.Duration > 0 && e.Status != "pending" {
 		text += tlTheme.Hint.Render(" · " + formatDuration(e.Duration))
 	}
-	line := marker.Render(markerDot) + " " + text
-	if VisualWidth(line) > maxWidth {
-		line = TruncateText(line, maxWidth)
-	}
-	return line
+	return TruncateText(marker.Render(markerDot)+" "+text, maxWidth)
 }
 
 func wrapKeepIndent(s string, width int) []string {

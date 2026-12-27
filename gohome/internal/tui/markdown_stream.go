@@ -59,10 +59,7 @@ func (s *mdStream) Render(source string, width int) []string {
 	lines := make([]string, 0, len(s.done)+len(rest))
 	lines = append(lines, s.done...)
 	lines = append(lines, rest...)
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
+	return trimBlankEnd(lines)
 }
 
 func (s *mdStream) reset(width int) {

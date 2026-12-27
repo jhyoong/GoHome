@@ -74,11 +74,11 @@ func TestFileSearchPopup_SelectionWrap(t *testing.T) {
 		{Path: "b.go", Score: 20},
 	}
 	p.visible = true
-	p.MoveDown()
+	p.move(1)
 	if p.selected != 1 {
 		t.Errorf("after MoveDown: selected=%d, want 1", p.selected)
 	}
-	p.MoveDown()
+	p.move(1)
 	if p.selected != 0 {
 		t.Errorf("after second MoveDown (wrap): selected=%d, want 0", p.selected)
 	}
@@ -165,7 +165,7 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 	p.results = manyResults(15)
 	p.visible = true
 	for i := 0; i < 12; i++ {
-		p.MoveDown()
+		p.move(1)
 	}
 	joined := StripAnsi(strings.Join(p.Render(80), "\n"))
 	if !strings.Contains(joined, "› file12.go") {
@@ -180,13 +180,13 @@ func TestFileSearchPopup_SelectedRowStaysVisible(t *testing.T) {
 
 	p.selected = 0
 	p.offset = 0
-	p.MoveUp()
+	p.move(-1)
 	joined = StripAnsi(strings.Join(p.Render(80), "\n"))
 	if !strings.Contains(joined, "› file14.go") {
 		t.Fatalf("last row not visible after wrap:\n%s", joined)
 	}
 
-	p.MoveDown()
+	p.move(1)
 	joined = StripAnsi(strings.Join(p.Render(80), "\n"))
 	if !strings.Contains(joined, "› file00.go") {
 		t.Fatalf("first row not visible after wrap:\n%s", joined)

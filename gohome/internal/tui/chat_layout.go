@@ -50,12 +50,10 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 	l.kinds = l.kinds[:from]
 
 	line := 0
-	hasOutput := false
 	last := ""
 	for i := from - 1; i >= 0; i-- {
 		if l.counts[i] > 0 {
 			line = l.starts[i] + l.counts[i]
-			hasOutput = true
 			last = l.kinds[i]
 			break
 		}
@@ -65,7 +63,7 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 		e := &tl[i]
 		n := c.entryLineCount(e, width)
 		sep := false
-		if n > 0 && hasOutput && needsSeparator(sepKind(e), last) {
+		if n > 0 && last != "" && needsSeparator(sepKind(e), last) {
 			sep = true
 			line++
 		}
@@ -75,7 +73,6 @@ func (c *ChatComponent) layout(width int) *chatLayout {
 		l.kinds = append(l.kinds, sepKind(e))
 		line += n
 		if n > 0 {
-			hasOutput = true
 			last = sepKind(e)
 		}
 	}
