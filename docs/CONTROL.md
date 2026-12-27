@@ -99,7 +99,7 @@ Every line gets exactly one `reply`, also an empty or broken one. Lines after `e
 
 - `user_message` needs `content` or `images`. Give absolute image paths; a relative one starts from the project folder. Images can be PNG, JPEG, GIF (first frame) or WebP, up to 20 MB and 50 megapixels. If one file in `images` cannot be read, the whole message is refused. An image path written in `content` is attached too; if that file cannot be read as an image, a `notice` says so and the message is sent without it.
 - A `steer` is a message for a run that is at work. The model reads it after the current tool call or turn. The first call of a reply, and a call that waits for approval, still go on. Only the later calls of that reply are skipped, each with an error `tool_result`. After a `deny_stop` that session reads no more steers: an unread one comes back as `steer_returned`.
-- `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction succeeded, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message.
+- `cancel` ends the run. In the run of a `user_message`, the message and everything after it are removed from the session, and a `rewound` event carries its text, as long as in this run no tool started (`tool_started`, also for a question), no compaction succeeded, and no steer or `deny_steer` message reached the model. So a reply that is already streaming, or a call that waits for approval, is removed too: remove everything after the message. Otherwise the session keeps what happened, with `[Cancelled by the user]` after a partial reply. A cancel by signal never removes the message. A cancel that comes when the run has just finished changes nothing: the message stays, and `run_end` says how the run ended.
 - `set_mode` works during a run. It applies from the next tool call that is checked, and does not answer a prompt that is already open.
 
 ### Replies
@@ -252,7 +252,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `compacted` | `compactBefore`, `compactAfter`: estimated tokens of the replaced part, before and after. Compaction can also start by itself during a run |
 | `steer_delivered` | `steerText`, `images` |
 | `user_images` | `images` |
-| `rewound` | `rewoundText`: the cancelled message was removed, or the message was not sent because a [parked call](#parked-sessions) still waits. Act on it whatever the `outcome` of the run is: in rare cases that is `done` |
+| `rewound` | `rewoundText`: the cancelled message was removed, or the message was not sent because a [parked call](#parked-sessions) still waits. The `outcome` of the run is `cancelled` in the first case and `error` in the second |
 | `session_started` | `parentSessionID`, `toolCallID`: a subagent started |
 | `session_ended` | `endReason`: a subagent ended (`done`, `stopped`, `cancelled`, `parked` or `error`) |
 

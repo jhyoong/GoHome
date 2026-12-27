@@ -626,7 +626,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 - **The agent decides, not the frontend.** Only the agent knows for sure whether a tool started.
 - **The history and the session file are cut back** to where they were before the message. There is no session event for it, so loading a session needs no extra rule. A model switch made during the run stays: its line is written again after the cut.
 - **The agent sends `rewound` with the text of the message.** The TUI removes the message and all that follows from the chat, and puts the text back into the editor.
-- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message.
+- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
 - **The TUI is idle, running or stopping, and sends one input at a time.** A message sent while a cancelled run is still stopping waits in the queue.
 - **Subagents are not affected.** Their parent already ran the `subagent` tool.
 
@@ -691,6 +691,7 @@ gohome often runs over SSH without tmux. A lost connection sent SIGHUP, which ki
 
 - **A run that needs the user stops at the call, and the process exits.** It does not guess and does not wait. The session file gets a `parked` event with the ID of the call. The call and the later calls of the reply have no result yet. A `question` call parks in the same way. In a subagent, the subagent parks first, and then its parent at the `subagent` call.
 - **A later message, tool result, approval or compaction in the file clears the park.** An approval too: a call that was allowed just before a crash may have run, so it must not be offered again. A later line that is damaged counts as an approval, because it may have been one. The model is told that the call may or may not have run.
+- **A `question` call saves no approval.** Its result clears the park, so a question that was open when gohome was killed is asked again.
 - **The approval of a parked call is on disk before the call runs.** Only this call waits for the file. If the approval cannot be saved, for example on a full disk, the call does not run and stays parked, and the run ends with an error. In a subagent, its parent stays parked too. gohome takes no message for the session until it is opened again, because the history ends in a call without a result.
 - **A failed write is cut out of the session file,** so that half a line does not clear the park of a call that never ran. If the cut fails too, the park is cleared. That is the safe direction.
 - **Opening the session carries on from the call.** The call goes through the guard again, and nothing is sent to the model a second time (ADR-010). The prompt takes no answer for one second, so that a key meant for the viewer cannot approve it. Ctrl+C leaves the call parked and quits.

@@ -79,7 +79,7 @@ func (f *answerFrontend) RequestApproval(context.Context, guard.ApprovalRequest)
 func parkedHistory() []common.Message {
 	return []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "fake", InputJSON: `{}`}}},
+		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}}},
 	}
 }
 

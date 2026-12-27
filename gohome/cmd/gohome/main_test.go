@@ -119,13 +119,15 @@ func startLoop(t *testing.T, fe interface {
 	guard.Frontend
 }, client common.Client) *testLoop {
 	t.Helper()
+	reg := tools.NewRegistry()
+	reg.Register(tools.ShellTool{})
 	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
 	path := filepath.Join(t.TempDir(), "test.jsonl")
 	writer := sessiontest.OpenWriter(t, path)
 	state := agent.NewSessionState(sess, writer, client)
 	a := &agent.Agent{
-		Tools:    tools.NewRegistry(),
+		Tools:    reg,
 		Guard:    guard.NewGuard(wl, fe, nil),
 		Frontend: fe,
 		State:    state,

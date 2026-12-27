@@ -124,3 +124,47 @@ func TestQuestion_ChildParksParent(t *testing.T) {
 	}
 	r.stop(p)
 }
+
+type askerFunc func() []tools.Answer
+
+func (f askerFunc) AskUser(context.Context, tools.QuestionRequest) ([]tools.Answer, error) {
+	return f(), nil
+}
+
+func TestQuestion_StaysParkedWhileItIsOpen(t *testing.T) {
+	for name, c := range map[string]struct {
+		turns [][]common.StreamEvent
+		path  func(*parkRig) string
+	}{
+		"main session": {[][]common.StreamEvent{toolUseTurn("q1", "question", dbQuestion)}, func(r *parkRig) string { return r.path }},
+		"subagent":     {[][]common.StreamEvent{toolTurn("", "subagent:s1"), toolUseTurn("q1", "question", dbQuestion)}, (*parkRig).childPath},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newParkRig(t)
+			p := r.start(&approver{}, c.turns...)
+			p.a.Tools.Register(tools.QuestionTool{Asker: &parkAsker{}})
+			if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
+				t.Fatalf("Run = %v, want ErrParked", err)
+			}
+			r.stop(p)
+
+			p = r.start(&approver{}, finalTurn("ok"), finalTurn("ok"))
+			asked := false
+			p.a.Tools.Register(tools.QuestionTool{Asker: askerFunc(func() []tools.Answer {
+				asked = true
+				p.a.State.Writer().Len()
+				for _, path := range []string{r.path, c.path(r)} {
+					if r.load(path).Parked == nil {
+						t.Errorf("%s is not parked while the question is open", path)
+					}
+				}
+				return []tools.Answer{{Text: "SQLite"}}
+			})})
+			p.resume(t)
+			r.stop(p)
+			if !asked || r.load(r.path).Parked != nil || r.load(c.path(r)).Parked != nil {
+				t.Errorf("asked = %v, want the question asked and the park cleared by its answer", asked)
+			}
+		})
+	}
+}

@@ -562,21 +562,73 @@ func TestResumeParked_ChildCannotResume(t *testing.T) {
 	}
 }
 
-func TestResumeParked_ChildPanicIsErrorResult(t *testing.T) {
-	r := newParkRig(t)
-	r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
-
-	p := r.start(&approver{}, textTurns("parent answer")...)
-	p.fe.approvalFunc = func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-		panic("prompt broke")
+func TestChildPanicEndsTheChild(t *testing.T) {
+	broken := func(_ context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+		if req.ToolUseID == "c1" {
+			panic("prompt broke")
+		}
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
 	}
-	p.resume(t)
-	checkHistory(t, p.sess.History)
-	if got := toolResultText(p.sess.History, "s1"); got != "tool panicked: prompt broke" {
-		t.Errorf("s1 result = %q", got)
+	resumeTurn := func() []common.StreamEvent {
+		turn := toolTurn("", "subagent:s1")
+		turn[0].InputJSON = `{"task":"more","resume_id":"parent-sub-1"}`
+		return turn
 	}
-	if got := lastTextIn(p.sess.History); got != "parent answer" || p.sess.Parked != nil {
-		t.Errorf("last reply = %q, Parked = %+v", got, p.sess.Parked)
+	for name, run := range map[string]func(*parkRig) *parkProc{
+		"new": func(r *parkRig) *parkProc {
+			p := r.start(&approver{}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"), textTurns("parent answer")[0])
+			p.fe.approvalFunc = broken
+			if err := p.a.Run(context.Background(), p.sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			return p
+		},
+		"resumed": func(r *parkRig) *parkProc {
+			p := r.start(&approver{}, toolTurn("", "subagent:s0"), textTurns("first")[0], textTurns("noted")[0])
+			if err := p.a.Run(context.Background(), p.sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			r.stop(p)
+			p = r.start(&approver{}, resumeTurn(), toolTurn("", "fake:c1"), textTurns("parent answer")[0])
+			p.fe.approvalFunc = broken
+			if err := p.a.Run(context.Background(), p.sess); err != nil {
+				t.Fatalf("Run: %v", err)
+			}
+			return p
+		},
+		"parked": func(r *parkRig) *parkProc {
+			r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("", "fake:c1"))
+			p := r.start(&approver{}, textTurns("parent answer")...)
+			p.fe.approvalFunc = broken
+			p.resume(t)
+			return p
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newParkRig(t)
+			p := run(r)
+			checkHistory(t, p.sess.History)
+			got := toolResultText(p.sess.History, "s1")
+			if !strings.HasPrefix(got, "Subagent parent-sub-1 failed: panic: prompt broke\n") || !strings.Contains(got, resumeHint("parent-sub-1")) {
+				t.Errorf("s1 result = %q", got)
+			}
+			if got := lastTextIn(p.sess.History); got != "parent answer" || p.sess.Parked != nil {
+				t.Errorf("last reply = %q, Parked = %+v", got, p.sess.Parked)
+			}
+			if started, ended := p.fe.count(EventSessionStarted), p.fe.count(EventSessionEnded); started != 1 || ended != 1 {
+				t.Errorf("%d session_started and %d session_ended events, want 1 of each", started, ended)
+			}
+			if ev, _ := p.fe.first(EventSessionEnded); ev.EndReason != "error" {
+				t.Errorf("end reason = %q, want error", ev.EndReason)
+			}
+			r.stop(p)
+			if child := r.lines(r.childPath()); child[len(child)-1] != "session_end error" {
+				t.Errorf("child file = %q", child)
+			}
+			if parent := r.lines(r.path); countLine(parent, "subagent_done parent-sub-1") == 0 {
+				t.Errorf("parent file = %q", parent)
+			}
+		})
 	}
 }
 

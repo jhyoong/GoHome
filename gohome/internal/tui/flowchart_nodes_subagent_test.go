@@ -80,7 +80,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "s_steer", Area: "subagents", Label: "Typing in the running child's view steers the child (one message waits, shown as Pending)", Anchor: "internal/tui.(*Frontend).ChildSteerCh",
 			Screen: &fcScreen{Marker: "Pending:", Height: 30, Build: fcChildSteer}},
 		{ID: "s_steer_late", Area: "subagents", Label: "Child finished or was stopped before reading the steer: message goes back to the editor", Anchor: "internal/tui.(*Model).takePendingSteer"},
-		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied), parked or error. A cancel after the child finished still counts as done", Anchor: "internal/agent.(*Agent).childResult",
+		{ID: "s_end", Area: "subagents", Label: "Child ends: done, cancelled, stopped (user denied), parked or error (also after a panic in the child). A cancel after the child finished still counts as done", Anchor: "internal/agent.(*Agent).childResult",
 			Covers: []string{"agent-event:session_ended"}},
 		{ID: "s_done", Area: "subagents", Label: "Done: last reply returned to the parent with a resume hint, or '(no text reply)' when it has no text; a reply over 50,000 bytes is cut, with a note to resume for the rest", Anchor: "internal/agent.(*Agent).childResult",
 			Screen: &fcScreen{Marker: "Session complete", Height: 30, Build: fcChildDone}},

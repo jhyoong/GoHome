@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -122,15 +123,13 @@ func (a *Agent) resumeParkedChild(ctx context.Context, parent *session.Session, 
 	if err != nil {
 		return failed(fmt.Errorf("open child writer: %w", err), hint)
 	}
-	defer func() { _ = cw.Close() }()
 	child.ParentToolUseID = block.ToolUseID
 
 	client, ms := a.State.ClientAndModel()
 	childAgent := a.newChildAgent(child, cw, client, ms)
 	childAgent.lastReply = lastTextIn(child.History)
 	a.emitChildStarted(parent, child)
-	runErr := childAgent.ResumeParked(ctx, child)
-	return a.childResult(ctx, childAgent, runErr)
+	return a.finishChild(ctx, childAgent, childAgent.ResumeParked)
 }
 
 func (a *Agent) newChildAgent(child *session.Session, cw *session.Writer, client common.Client, ms ModelSettings) *Agent {
@@ -176,7 +175,20 @@ func (a *Agent) runChild(ctx context.Context, parent, child *session.Session, cw
 		Resumed: resumed,
 	})
 
-	runErr := childAgent.Run(ctx, child)
+	return a.finishChild(ctx, childAgent, childAgent.Run)
+}
+
+func (a *Agent) finishChild(ctx context.Context, childAgent *Agent, run func(context.Context, *session.Session) error) (string, bool, error) {
+	child := childAgent.State.Session()
+	runErr := func() (err error) {
+		defer func() {
+			if r := recover(); r != nil {
+				slog.Error("subagent panicked", "session", child.ID, "panic", r, "stack", string(debug.Stack()))
+				err = fmt.Errorf("panic: %v", r)
+			}
+		}()
+		return run(ctx, child)
+	}()
 	return a.childResult(ctx, childAgent, runErr)
 }
 
