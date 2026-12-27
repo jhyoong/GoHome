@@ -122,60 +122,38 @@ echo "fake-sudo: $*"
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func TestBash_SudoPreauth_CorrectPasswordRunsCommand(t *testing.T) {
+func TestBash_SudoPreauth(t *testing.T) {
 	skipOnWindows(t)
 	installFakeSudo(t)
-	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "sudo -n head -3 /etc/shadow"})
-	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
-		t.Errorf("want exit 0, got %q", res.Content)
-	}
-	if !strings.Contains(res.Content, "fake-sudo: -n head -3 /etc/shadow") {
-		t.Errorf("command should run unchanged, got %q", res.Content)
-	}
-}
-
-func TestBash_SudoPreauth_WrongPasswordSkipsCommand(t *testing.T) {
-	skipOnWindows(t)
-	installFakeSudo(t)
-	res := runTool(t, WithSudoPassword(context.Background(), "badpass"), &ShellTool{}, map[string]any{"command": "echo ran"})
-	if !strings.HasPrefix(res.Content, "[exit code 1]\n") {
-		t.Errorf("want exit 1, got %q", res.Content)
-	}
-	if !strings.Contains(res.Content, SudoPreauthFailedMarker) {
-		t.Errorf("want pre-auth failure marker, got %q", res.Content)
-	}
-	if !strings.Contains(res.Content, "Sorry, try again.") {
-		t.Errorf("want sudo's own error kept, got %q", res.Content)
-	}
-	if strings.Contains(res.Content, "ran") {
-		t.Errorf("command must not run after rejection, got %q", res.Content)
-	}
-}
-
-func TestBash_SudoPreauth_FD3ClosedBeforeCommand(t *testing.T) {
-	skipOnWindows(t)
-	installFakeSudo(t)
-	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "(exec 0<&3) 2>/dev/null && echo FD3_OPEN || echo FD3_CLOSED"})
-	if !strings.Contains(res.Content, "FD3_CLOSED") || strings.Contains(res.Content, "FD3_OPEN") {
-		t.Errorf("fd 3 must be closed before the command, got %q", res.Content)
-	}
-}
-
-func TestBash_SudoPreauth_PipeIntoSudo(t *testing.T) {
-	skipOnWindows(t)
-	installFakeSudo(t)
-	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "echo data | sudo tee /tmp/x"})
-	if !strings.Contains(res.Content, "fake-sudo: tee /tmp/x") {
-		t.Errorf("want sudo to run without -S rewrite, got %q", res.Content)
-	}
-}
-
-func TestBash_SudoPreauth_ExitCodePreserved(t *testing.T) {
-	skipOnWindows(t)
-	installFakeSudo(t)
-	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": "echo a\nsh -c 'exit 7'"})
-	if !strings.HasPrefix(res.Content, "[exit code 7]\n") {
-		t.Errorf("want exit 7, got %q", res.Content)
+	for _, tt := range []struct {
+		name, password, command string
+		exit                    int
+		want, wantNot           []string
+	}{
+		{"correct password runs the command unchanged", "goodpass", "sudo -n head -3 /etc/shadow", 0, []string{"fake-sudo: -n head -3 /etc/shadow"}, nil},
+		{"wrong password skips the command", "badpass", "echo ran", 1, []string{SudoPreauthFailedMarker, "Sorry, try again."}, []string{"ran"}},
+		{"fd 3 is closed before the command", "goodpass", "(exec 0<&3) 2>/dev/null && echo FD3_OPEN || echo FD3_CLOSED", 0, []string{"FD3_CLOSED"}, []string{"FD3_OPEN"}},
+		{"pipe into sudo", "goodpass", "echo data | sudo tee /tmp/x", 0, []string{"fake-sudo: tee /tmp/x"}, nil},
+		{"exit code is kept", "goodpass", "echo a\nsh -c 'exit 7'", 7, nil, nil},
+		{"trailing backslash does not join the exit line", "goodpass", `echo a \`, 0, nil, []string{"a exit"}},
+		{"no password", "", "sudo ls", 0, []string{"fake-sudo: ls"}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := runTool(t, WithSudoPassword(context.Background(), tt.password), &ShellTool{}, map[string]any{"command": tt.command})
+			if !strings.HasPrefix(res.Content, fmt.Sprintf("[exit code %d]\n", tt.exit)) {
+				t.Errorf("want exit %d, got %q", tt.exit, res.Content)
+			}
+			for _, want := range tt.want {
+				if !strings.Contains(res.Content, want) {
+					t.Errorf("want %q, got %q", want, res.Content)
+				}
+			}
+			for _, not := range tt.wantNot {
+				if strings.Contains(res.Content, not) {
+					t.Errorf("want no %q, got %q", not, res.Content)
+				}
+			}
+		})
 	}
 }
 
@@ -197,15 +175,6 @@ func TestBash_SudoPreauth_LastCommandKeepsShellAsParent(t *testing.T) {
 	}
 }
 
-func TestBash_NoSudoPassword_CommandUnchanged(t *testing.T) {
-	skipOnWindows(t)
-	installFakeSudo(t)
-	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{"command": "sudo ls"})
-	if !strings.Contains(res.Content, "fake-sudo: ls") {
-		t.Errorf("want plain sudo call, got %q", res.Content)
-	}
-}
-
 func TestBash_DefaultTimeoutCapApplied(t *testing.T) {
 	skipOnWindows(t)
 	res := runTool(t, context.Background(), &ShellTool{MaxTimeoutMs: 200}, map[string]any{
@@ -214,18 +183,6 @@ func TestBash_DefaultTimeoutCapApplied(t *testing.T) {
 	})
 	if !res.IsError || !strings.Contains(res.Content, "timed out after 200ms") {
 		t.Errorf("want timeout at the 200ms cap, got IsError=%v %q", res.IsError, res.Content)
-	}
-}
-
-func TestBash_SudoPreauth_TrailingBackslash(t *testing.T) {
-	skipOnWindows(t)
-	installFakeSudo(t)
-	res := runTool(t, WithSudoPassword(context.Background(), "goodpass"), &ShellTool{}, map[string]any{"command": `echo a \`})
-	if !strings.HasPrefix(res.Content, "[exit code 0]\n") {
-		t.Errorf("want exit 0, got %q", res.Content)
-	}
-	if strings.Contains(res.Content, "exit") && strings.Contains(res.Content, "a exit") {
-		t.Errorf("trailing backslash joined the exit line: %q", res.Content)
 	}
 }
 
@@ -254,7 +211,8 @@ func TestBash_LargeOutputKeepsHeadAndTail(t *testing.T) {
 func TestBash_LongLineKeepsTailAndLaterOutput(t *testing.T) {
 	skipOnWindows(t)
 	res := runTool(t, context.Background(), &ShellTool{}, map[string]any{
-		"command": "head -c 2000000 /dev/zero | tr '\\000' a; printf 'zzEND\\nAFTER-LINE\\n'",
+		"command":    "head -c 2000000 /dev/zero | tr '\\000' a; printf 'zzEND\\nAFTER-LINE\\n'",
+		"timeout_ms": 5000,
 	})
 	if res.IsError {
 		t.Fatalf("unexpected IsError: %s", res.Content)
@@ -357,12 +315,6 @@ func TestBash_CwdFieldRejected(t *testing.T) {
 	want := "shell: the cwd field is not supported; run cd <dir> instead, and later calls start in that folder"
 	if res.Content != want {
 		t.Errorf("content = %q, want %q", res.Content, want)
-	}
-}
-
-func TestBash_SchemaHasNoCwd(t *testing.T) {
-	if strings.Contains(string(ShellTool{}.InputSchema()), "cwd") {
-		t.Errorf("schema still has cwd: %s", ShellTool{}.InputSchema())
 	}
 }
 

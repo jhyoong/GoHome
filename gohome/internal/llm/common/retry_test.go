@@ -19,33 +19,6 @@ func doRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRetry f
 	return s.doWithRetry(ctx)
 }
 
-func TestDoWithRetry_503TwiceThen200(t *testing.T) {
-	var attempts int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := atomic.AddInt32(&attempts, 1)
-		if n < 3 {
-			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	}))
-	defer srv.Close()
-
-	resp, err := doRetry(context.Background(), &http.Client{}, fixed(3, 0), nil, srv.URL)
-	if err != nil {
-		t.Fatalf("doRetry error: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("status: got %d, want 200", resp.StatusCode)
-	}
-	if atomic.LoadInt32(&attempts) != 3 {
-		t.Errorf("expected 3 attempts, got %d", atomic.LoadInt32(&attempts))
-	}
-}
-
 func TestDoWithRetry_ContextCancel(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
@@ -360,7 +333,7 @@ func TestDoWithRetry_OnRetry(t *testing.T) {
 	}
 }
 
-func TestStreamRequest_ErrorAfterRetriesStaysRetryable(t *testing.T) {
+func TestStream_ErrorAfterRetriesStaysRetryable(t *testing.T) {
 	closed := httptest.NewServer(http.NotFoundHandler())
 	closed.Close()
 	var count int32

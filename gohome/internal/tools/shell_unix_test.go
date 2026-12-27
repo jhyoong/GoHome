@@ -30,19 +30,6 @@ func execBashGuarded(t *testing.T, guard time.Duration, input any) (Result, time
 	}
 }
 
-func TestBash_HugeSingleLineDoesNotHang(t *testing.T) {
-	res, dur := execBashGuarded(t, 20*time.Second, map[string]any{
-		"command":    "head -c 2000000 /dev/zero | tr '\\0' a; echo; echo after",
-		"timeout_ms": 5000,
-	})
-	if dur > 5*time.Second {
-		t.Errorf("took too long: %v", dur)
-	}
-	if !strings.Contains(res.Content, "bytes omitted ...]") || !strings.Contains(res.Content, "\nafter") {
-		t.Errorf("expected omitted marker and later output, got %.200q", res.Content)
-	}
-}
-
 func TestBash_Timeout(t *testing.T) {
 	tests := []struct {
 		name    string

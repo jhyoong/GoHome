@@ -20,6 +20,7 @@ func TestToolMeta(t *testing.T) {
 		{tool: &ShellTool{}, name: "shell"},
 		{tool: NewSubagentTool(&fakeSpawner{}), name: "subagent"},
 		{tool: QuestionTool{}, name: "question", required: []string{"questions"}, descContains: "understandable on its own"},
+		{tool: SkillTool{}, name: "skill", required: []string{"name"}},
 		{tool: WebSearchTool{}, name: "web_search", required: []string{"query"}},
 		{tool: WebFetchTool{MaxBytes: 1234}, name: "web_fetch", descContains: "1234 bytes"},
 	}

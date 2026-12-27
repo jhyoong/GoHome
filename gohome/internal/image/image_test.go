@@ -183,9 +183,6 @@ func TestProcess_RejectsHugePixelCount(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "megapixels") {
 		t.Fatalf("got %v", err)
 	}
-	if _, _, _, err := decode(src); err == nil || !strings.Contains(err.Error(), "megapixels") {
-		t.Fatalf("check got %v", err)
-	}
 }
 
 func TestProcess_RejectsLargeFile(t *testing.T) {
@@ -200,16 +197,6 @@ func TestProcess_NotAnImage(t *testing.T) {
 	src := writeFile(t, "a.png", []byte("just text"))
 	if _, err := Process(src, t.TempDir()); err == nil {
 		t.Fatal("want error")
-	}
-	if _, _, _, err := decode(src); err == nil {
-		t.Fatal("want check error")
-	}
-}
-
-func TestCheck_OK(t *testing.T) {
-	src := writeFile(t, "a.png", pngBytes(t, opaqueRGBA(5, 5)))
-	if _, _, _, err := decode(src); err != nil {
-		t.Fatal(err)
 	}
 }
 

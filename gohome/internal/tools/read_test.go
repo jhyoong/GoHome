@@ -87,20 +87,6 @@ func TestRead_Default2000Cap(t *testing.T) {
 	}
 }
 
-func TestRead_RelativePath(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "rel.txt")
-	_ = os.WriteFile(path, []byte("hello\n"), 0644)
-
-	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
-	if res.IsError {
-		t.Fatalf("unexpected error: %s", res.Content)
-	}
-	if !strings.Contains(res.Content, "hello") {
-		t.Errorf("expected 'hello' in output, got %q", res.Content)
-	}
-}
-
 func TestRead_HugeLineTruncated(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "huge.txt")
 	long := strings.Repeat("a", 2*1024*1024)
@@ -219,7 +205,7 @@ func imageCtx(t *testing.T) (context.Context, *toolstest.Session) {
 func TestRead_ImageReturnsImage(t *testing.T) {
 	path := writeTestPNG(t, 3136, 1000)
 	ctx, sess := imageCtx(t)
-	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
+	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path, "offset": 5, "limit": 1})
 	if res.IsError {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
@@ -232,16 +218,6 @@ func TestRead_ImageReturnsImage(t *testing.T) {
 	}
 	if !sess.HasRead(path) {
 		t.Error("file not marked as read")
-	}
-}
-
-func TestRead_ImageIgnoresOffsetLimit(t *testing.T) {
-	path := writeTestPNG(t, 3136, 1000)
-	ctx, _ := imageCtx(t)
-	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path, "offset": 5, "limit": 1})
-	want := "Image: " + path + " (1568x500, resized from 3136x1000)"
-	if res.IsError || res.Content != want || len(res.Images) != 1 {
-		t.Fatalf("got %+v", res)
 	}
 }
 
@@ -261,15 +237,6 @@ func TestRead_ImageNoSession(t *testing.T) {
 	path := writeTestPNG(t, 10, 10)
 	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path})
 	if !res.IsError || res.Content != "read: cannot return image without a session" {
-		t.Fatalf("got %+v", res)
-	}
-}
-
-func TestRead_TextUnchanged(t *testing.T) {
-	path := mustTempFile(t, 2)
-	ctx, _ := imageCtx(t)
-	res := runTool(t, ctx, &ReadTool{}, map[string]any{"path": path})
-	if res.IsError || !strings.HasPrefix(res.Content, "1\tline 1\n2\tline 2") || len(res.Images) != 0 {
 		t.Fatalf("got %+v", res)
 	}
 }

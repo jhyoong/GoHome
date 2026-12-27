@@ -34,29 +34,6 @@ func TestSaveNamesByHash(t *testing.T) {
 	}
 }
 
-func TestSaveReusesFile(t *testing.T) {
-	dir := t.TempDir()
-	data := imagetest.PNG(t, 2, 2)
-	first, err := Save(dir, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	second, err := Save(dir, data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if first != second {
-		t.Fatalf("paths differ: %q and %q", first, second)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(entries) != 1 {
-		t.Fatalf("folder holds %d files, want 1", len(entries))
-	}
-}
-
 func TestSaveCreatesDir(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "clipboard")
 	if _, err := Save(dir, imagetest.PNG(t, 2, 2)); err != nil {
@@ -126,8 +103,11 @@ func TestSaveReuseRefreshesModTime(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Save(dir, data); err != nil {
-		t.Fatal(err)
+	if again, err := Save(dir, data); err != nil || again != path {
+		t.Fatalf("second Save = %q, %v, want %q", again, err, path)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Errorf("folder holds %d files, want 1", len(entries))
 	}
 	info, err := os.Stat(path)
 	if err != nil {

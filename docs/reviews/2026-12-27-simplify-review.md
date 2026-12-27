@@ -162,7 +162,7 @@ Change production code first, against the old tests, and clean up the tests afte
 4. **Three tests stay:**
    - `TestCompact_SplitStepsBackOverAllToolMessages`: no other test covers it.
    - `TestApprovalEvent_NoPasswordField`: it guards the sudo password by name.
-   - The 3-second limit in `TestWire_IdleTimeoutFromConfig`: without it, a broken setting hangs the test.
+   - The 3-second limit in `TestWire_IdleTimeoutFromConfig`: without it, a broken setting hangs the test. (Done as a 10-second limit in the shared `collect` helper, so all wire tests have one.)
 5. **`validateHistory`** (session report, B2): kept.
 6. **IN10** (shared build workflow): not now, because the release path can only be tested with a tag.
 7. **LT-B1 and LT-B2** (`web_fetch` and `read` stop early without a note): added to `docs/FOLLOWUP_TASKS.md`.

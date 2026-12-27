@@ -1,16 +1,14 @@
 package anthropic
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"iter"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 )
 
 func ev(event, data string) common.SSEFrame {
@@ -19,51 +17,6 @@ func ev(event, data string) common.SSEFrame {
 
 func translate(frames ...common.SSEFrame) []common.StreamEvent {
 	return slices.Collect(translateEvents(slices.Values(frames)))
-}
-
-func turnDone(t *testing.T, events []common.StreamEvent) common.StreamEvent {
-	t.Helper()
-	var done *common.StreamEvent
-	for _, e := range events {
-		switch e.Kind {
-		case common.EventError:
-			t.Fatalf("unexpected error event: %v", e.Err)
-		case common.EventTurnDone:
-			done = &e
-		}
-	}
-	if done == nil {
-		t.Fatal("no EventTurnDone received")
-	}
-	return *done
-}
-
-func chanFrames(ctx context.Context, ch <-chan common.SSEFrame) iter.Seq[common.SSEFrame] {
-	return func(yield func(common.SSEFrame) bool) {
-		for {
-			select {
-			case f := <-ch:
-				if !yield(f) {
-					return
-				}
-			case <-ctx.Done():
-				return
-			}
-		}
-	}
-}
-
-func collectOpen(t *testing.T, seq iter.Seq[common.StreamEvent]) []common.StreamEvent {
-	t.Helper()
-	done := make(chan []common.StreamEvent, 1)
-	go func() { done <- slices.Collect(seq) }()
-	select {
-	case events := <-done:
-		return events
-	case <-time.After(2 * time.Second):
-		t.Fatal("events still open after the reply ended")
-		return nil
-	}
 }
 
 func TestTranslateEvents_TextDeltas(t *testing.T) {
@@ -104,47 +57,17 @@ func TestTranslateEvents_ToolUseAccumulation(t *testing.T) {
 		ev("message_stop", `{"type":"message_stop"}`),
 	)
 
-	var textDeltas, toolDones, turnDones int
-	for _, e := range events {
-		switch e.Kind {
-		case common.EventTextDelta:
-			textDeltas++
-		case common.EventToolCallDone:
-			toolDones++
-			if e.ToolCallID != "toolu_01" {
-				t.Errorf("ToolCallID: got %q, want %q", e.ToolCallID, "toolu_01")
-			}
-			if e.ToolName != "read_file" {
-				t.Errorf("ToolName: got %q, want %q", e.ToolName, "read_file")
-			}
-			wantInput := `{"path":{"sub":"foo"}}`
-			if e.InputJSON != wantInput {
-				t.Errorf("InputJSON: got %q, want %q", e.InputJSON, wantInput)
-			}
-		case common.EventTurnDone:
-			turnDones++
-		}
+	want := common.StreamEvent{Kind: common.EventToolCallDone, ToolCallID: "toolu_01", ToolName: "read_file", InputJSON: `{"path":{"sub":"foo"}}`}
+	if len(events) != 2 || events[0] != want {
+		t.Errorf("events = %+v, want %+v and turn_done", events, want)
 	}
-
-	if textDeltas != 0 {
-		t.Errorf("expected 0 EventTextDelta, got %d", textDeltas)
-	}
-	if toolDones != 1 {
-		t.Errorf("expected 1 EventToolCallDone, got %d", toolDones)
-	}
-	if turnDones != 1 {
-		t.Errorf("expected 1 EventTurnDone, got %d", turnDones)
-	}
+	llmtest.TurnDone(t, events)
 }
 
 func TestTranslateEvents_ReturnsAtMessageStop(t *testing.T) {
-	framesCh := make(chan common.SSEFrame, 8)
-	framesCh <- ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`)
-	framesCh <- ev("message_stop", `{"type":"message_stop"}`)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	events := collectOpen(t, translateEvents(chanFrames(ctx, framesCh)))
+	events := llmtest.CollectOpen(t, translateEvents,
+		ev("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"A"}}`),
+		ev("message_stop", `{"type":"message_stop"}`))
 	if len(events) != 2 || events[1].Kind != common.EventTurnDone {
 		t.Errorf("events = %+v, want a text delta and EventTurnDone", events)
 	}
@@ -159,8 +82,8 @@ func TestTranslateEvents_UnknownEventIgnored(t *testing.T) {
 	if len(events) != 1 {
 		t.Fatalf("expected 1 event (EventTurnDone), got %d: %v", len(events), events)
 	}
-	if events[0].Kind != common.EventTurnDone {
-		t.Errorf("event kind: got %q, want EventTurnDone", events[0].Kind)
+	if events[0].Kind != common.EventTurnDone || events[0].Usage == nil {
+		t.Errorf("event = %+v, want EventTurnDone with a usage", events[0])
 	}
 }
 
@@ -177,58 +100,16 @@ func TestTranslateEvents_ThinkingBlock(t *testing.T) {
 		ev("message_stop", `{"type":"message_stop"}`),
 	)
 
-	var thinkingDeltas, textDeltas, thinkingDones, turnDones int
-	var thinkingText, textText string
-	for _, e := range events {
-		switch e.Kind {
-		case common.EventThinkingDelta:
-			thinkingDeltas++
-			thinkingText += e.ThinkingDelta
-		case common.EventThinkingDone:
-			thinkingDones++
-		case common.EventTextDelta:
-			textDeltas++
-			textText += e.TextDelta
-		case common.EventTurnDone:
-			turnDones++
-		}
+	want := []common.StreamEvent{
+		{Kind: common.EventThinkingDelta, ThinkingDelta: "Let me reason about this"},
+		{Kind: common.EventThinkingDelta, ThinkingDelta: " step by step."},
+		{Kind: common.EventThinkingDone},
+		{Kind: common.EventTextDelta, TextDelta: "The answer is 42."},
 	}
-
-	if thinkingDeltas != 2 {
-		t.Errorf("expected 2 thinking deltas, got %d", thinkingDeltas)
+	if len(events) != 5 || !slices.Equal(events[:4], want) {
+		t.Errorf("events = %+v, want %+v and turn_done", events, want)
 	}
-	if thinkingText != "Let me reason about this step by step." {
-		t.Errorf("thinking text: got %q", thinkingText)
-	}
-	if thinkingDones != 1 {
-		t.Errorf("expected 1 thinking done, got %d", thinkingDones)
-	}
-	if textDeltas != 1 {
-		t.Errorf("expected 1 text delta, got %d", textDeltas)
-	}
-	if textText != "The answer is 42." {
-		t.Errorf("text: got %q", textText)
-	}
-	if turnDones != 1 {
-		t.Errorf("expected 1 turn done, got %d", turnDones)
-	}
-}
-
-func TestTranslateEvents_MessageStopWithoutMessageDelta(t *testing.T) {
-	events := translate(
-		ev("message_stop", `{"type":"message_stop"}`),
-	)
-
-	if len(events) != 1 {
-		t.Fatalf("expected 1 event, got %d: %v", len(events), events)
-	}
-	e := events[0]
-	if e.Kind != common.EventTurnDone {
-		t.Errorf("event kind: got %q, want EventTurnDone", e.Kind)
-	}
-	if e.Usage == nil {
-		t.Fatal("Usage must be non-nil even without a preceding message_delta")
-	}
+	llmtest.TurnDone(t, events)
 }
 
 func TestTranslateEvents_EOFWithoutMessageStop(t *testing.T) {
@@ -279,30 +160,6 @@ func TestTranslateEvents_RedactedThinking(t *testing.T) {
 	}
 }
 
-func TestTranslateEvents_OverloadedError(t *testing.T) {
-	events := translate(
-		ev("error", `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`),
-	)
-	if len(events) != 1 || events[0].Kind != common.EventError {
-		t.Fatalf("expected one error event, got %v", events)
-	}
-	if !errors.Is(events[0].Err, common.ErrOverloaded) {
-		t.Errorf("error %v does not wrap ErrOverloaded", events[0].Err)
-	}
-}
-
-func TestTranslateEvents_OtherErrorNotOverloaded(t *testing.T) {
-	events := translate(
-		ev("error", `{"type":"error","error":{"type":"api_error","message":"boom"}}`),
-	)
-	if len(events) != 1 || events[0].Kind != common.EventError {
-		t.Fatalf("expected one error event, got %v", events)
-	}
-	if errors.Is(events[0].Err, common.ErrOverloaded) {
-		t.Errorf("api_error must not wrap ErrOverloaded")
-	}
-}
-
 func TestTranslateEvents_Usage(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -338,7 +195,7 @@ func TestTranslateEvents_Usage(t *testing.T) {
 			if len(events) != 1 {
 				t.Fatalf("expected 1 event, got %d: %+v", len(events), events)
 			}
-			done := turnDone(t, events)
+			done := llmtest.TurnDone(t, events)
 			if done.StopReason != "end_turn" {
 				t.Errorf("StopReason: got %q, want end_turn", done.StopReason)
 			}
@@ -365,6 +222,9 @@ func TestTranslateEvents_TransientErrors(t *testing.T) {
 		}
 		if got := common.RetryableStreamError(events[0].Err); got != want {
 			t.Errorf("%s: retryable = %v, want %v", typ, got, want)
+		}
+		if got := errors.Is(events[0].Err, common.ErrOverloaded); got != (typ == "overloaded_error") {
+			t.Errorf("%s: wraps ErrOverloaded = %v", typ, got)
 		}
 		if !strings.Contains(events[0].Err.Error(), data) {
 			t.Errorf("%s: error %q does not keep the server text", typ, events[0].Err)
@@ -399,7 +259,7 @@ func TestTranslateEvents_ToolCallWithoutBlockStop(t *testing.T) {
 				}
 				return
 			}
-			if got := turnDone(t, events).StopReason; got != tc.reason {
+			if got := llmtest.TurnDone(t, events).StopReason; got != tc.reason {
 				t.Errorf("stop reason = %q, want %q", got, tc.reason)
 			}
 			if len(events) != 2 || events[0].Kind != common.EventToolCallDone || events[0].ToolCallID != "toolu_01" || events[0].InputJSON != tc.want {
@@ -429,7 +289,7 @@ func TestTranslateEvents_OpenToolCallsKeepTheirOrder(t *testing.T) {
 }
 
 func TestTranslateEvents_SecondMessageDelta(t *testing.T) {
-	done := turnDone(t, translate(
+	done := llmtest.TurnDone(t, translate(
 		ev("message_delta", `{"delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":20}}`),
 		ev("message_delta", `{"delta":{},"usage":{"input_tokens":7}}`),
 		ev("message_stop", `{}`),

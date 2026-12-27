@@ -52,19 +52,6 @@ func TestSkillTool_BadInput(t *testing.T) {
 	}
 }
 
-func TestSkillTool_Schema(t *testing.T) {
-	tool := SkillTool{}
-	if tool.Name() != "skill" {
-		t.Errorf("Name() = %q", tool.Name())
-	}
-	var schema struct {
-		Required []string `json:"required"`
-	}
-	if err := json.Unmarshal(tool.InputSchema(), &schema); err != nil || len(schema.Required) != 1 || schema.Required[0] != "name" {
-		t.Errorf("schema %s: %v", tool.InputSchema(), err)
-	}
-}
-
 func TestSkillTool_TextAlreadyShown(t *testing.T) {
 	set := skillSet(t)
 	full, err := set.Load("x")
