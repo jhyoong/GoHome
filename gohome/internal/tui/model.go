@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -25,6 +24,7 @@ const (
 	KindAssistant = "assistant"
 	KindThinking  = "thinking"
 	KindTool      = "tool"
+	KindReturned  = "returned"
 	KindNotice    = "notice"
 	KindStats     = "stats"
 )
@@ -59,46 +59,59 @@ type TimelineEntry struct {
 
 	md *mdStream
 
-	cachedLines      []string
-	cachedWidth      int
-	cachedExpanded   bool
-	cachedText       string
-	cachedResult     string
-	cachedDiffStatus string
-	cachedSubagent   subagentInfo
-	cachedTheme      int
+	cachedLines []string
+	cachedKey   cacheKey
+}
+
+type cacheKey struct {
+	width       int
+	theme       int
+	kind        string
+	text        string
+	images      string
+	toolName    string
+	toolResult  string
+	expanded    bool
+	status      string
+	diffPreview string
+	duration    time.Duration
+	turnStats   *TurnStatsData
+	subagent    subagentInfo
+}
+
+func (e *TimelineEntry) canExpand() bool {
+	return e.Kind == KindTool || e.Kind == KindReturned || e.Kind == KindThinking
+}
+
+func (e *TimelineEntry) cacheKey(width int) cacheKey {
+	k := cacheKey{
+		width:       width,
+		theme:       themeVersion,
+		kind:        e.Kind,
+		text:        e.Text,
+		images:      strings.Join(e.Images, "\n"),
+		toolName:    e.ToolName,
+		toolResult:  e.ToolResult,
+		expanded:    e.Expanded,
+		status:      e.Status,
+		diffPreview: e.DiffPreview,
+		duration:    e.Duration,
+		turnStats:   e.TurnStats,
+	}
+	if e.Subagent != nil {
+		k.subagent = *e.Subagent
+	}
+	return k
 }
 
 func (e *TimelineEntry) cacheValid(width int) bool {
-	return e.cachedLines != nil &&
-		e.cachedWidth == width &&
-		e.cachedExpanded == e.Expanded &&
-		e.cachedText == e.Text &&
-		e.cachedResult == e.ToolResult &&
-		e.cachedDiffStatus == e.Status &&
-		e.cachedSubagent == e.subagentOrZero() &&
-		e.cachedTheme == themeVersion
+	return e.cachedLines != nil && e.cachedKey == e.cacheKey(width)
 }
 
 func (e *TimelineEntry) keepCache(old *TimelineEntry) {
-	if old.cachedText != e.Text || old.cachedResult != e.ToolResult ||
-		old.ToolName != e.ToolName || !slices.Equal(old.Images, e.Images) {
-		return
+	if k := e.cacheKey(old.cachedKey.width); k == old.cachedKey {
+		e.cachedLines, e.cachedKey = old.cachedLines, k
 	}
-	e.cachedLines = old.cachedLines
-	e.cachedWidth = old.cachedWidth
-	e.cachedExpanded = old.cachedExpanded
-	e.cachedText, e.cachedResult = e.Text, e.ToolResult
-	e.cachedDiffStatus = old.cachedDiffStatus
-	e.cachedSubagent = old.cachedSubagent
-	e.cachedTheme = old.cachedTheme
-}
-
-func (e *TimelineEntry) subagentOrZero() subagentInfo {
-	if e.Subagent == nil {
-		return subagentInfo{}
-	}
-	return *e.Subagent
 }
 
 type SessionView struct {

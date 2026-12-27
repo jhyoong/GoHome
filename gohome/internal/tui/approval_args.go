@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 const (
@@ -14,24 +16,6 @@ const (
 	argIndent    = "  "
 	minShortText = 12
 )
-
-var callKeys = map[string][]string{
-	"shell":      {"command", "timeout_ms"},
-	"read":       {"path", "offset", "limit"},
-	"write":      {"path", "content"},
-	"edit":       {"path", "old_string", "new_string", "replace_all"},
-	"subagent":   {"task", "system_prompt", "resume_id"},
-	"web_search": {"query", "max_results"},
-	"web_fetch":  {"url"},
-	"skill":      {"name"},
-}
-
-func mainArgKey(tool string) string {
-	if keys := callKeys[tool]; len(keys) > 0 {
-		return keys[0]
-	}
-	return ""
-}
 
 type callArg struct {
 	name, value string
@@ -43,7 +27,7 @@ func splitCall(tool string, input json.RawMessage) (main string, hasMain bool, a
 	if start, err := dec.Token(); err != nil || start != json.Delim('{') || !json.Valid(input) {
 		return whole, true, nil
 	}
-	mainKey, mainAt := mainArgKey(tool), -1
+	known, mainAt := tools.CallArgs(tool), -1
 	for dec.More() {
 		key, err := dec.Token()
 		var raw json.RawMessage
@@ -51,7 +35,7 @@ func splitCall(tool string, input json.RawMessage) (main string, hasMain bool, a
 			return whole, true, nil
 		}
 		value, isText := argValue(raw)
-		if mainKey != "" && key == mainKey && isText {
+		if len(known) > 0 && key == known[0] && isText {
 			mainAt = len(args)
 		}
 		args = append(args, callArg{key.(string), value})
@@ -63,7 +47,6 @@ func splitCall(tool string, input json.RawMessage) (main string, hasMain bool, a
 		main = args[mainAt].value
 		args = slices.Delete(args, mainAt, mainAt+1)
 	}
-	known := callKeys[tool]
 	rank := func(a callArg) int {
 		if i := slices.Index(known, a.name); i >= 0 {
 			return i

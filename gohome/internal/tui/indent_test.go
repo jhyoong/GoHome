@@ -90,7 +90,7 @@ func TestUserEntryWithTabsFitsTheWindow(t *testing.T) {
 	entries := []TimelineEntry{{Kind: KindUser, Text: "all:\n\t\t\tgo build ./one ./two ./three"}}
 	out := StripAnsi(strings.Join(NewChat(&entries, 20).Render(40), "\n"))
 	requireMaxWidth(t, out, 40)
-	requireRowEnds(t, out, "  > all:", "                go build ./one ./two", "    ./three")
+	requireRowEnds(t, out, "  > all:", "                go build ./one ./two", "                ./three")
 }
 
 func TestWizardSummaryKeepsIndentation(t *testing.T) {

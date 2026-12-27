@@ -258,7 +258,7 @@ func (e *EditorComponent) Render(width int) []string {
 	rows := e.buildVisualLayout(width)
 	totalRows := len(rows)
 
-	e.clampScrollVisual(rows, maxH)
+	cursorRow := e.clampScrollVisual(rows, maxH)
 
 	end := min(e.scrollTop+maxH, totalRows)
 	visible := rows[e.scrollTop:end]
@@ -274,13 +274,12 @@ func (e *EditorComponent) Render(width int) []string {
 	}
 
 	out := []string{borderLine(topIndicator)}
-	for _, vr := range visible {
+	for i, vr := range visible {
 		runes := []rune(e.lines[vr.logicalLine])
 		endCol := min(vr.startCol+vr.runeLen, len(runes))
 		text := string(runes[vr.startCol:endCol])
 
-		if vr.logicalLine == e.cursorLine &&
-			e.cursorCol >= vr.startCol && e.cursorCol <= vr.startCol+vr.runeLen {
+		if e.scrollTop+i == cursorRow {
 			localCol := e.cursorCol - vr.startCol
 			out = append(out, renderCursorInRow(text, localCol))
 		} else {
@@ -317,7 +316,7 @@ func (e *EditorComponent) clampScroll() {
 	e.clampScrollVisual(rows, e.maxHeight())
 }
 
-func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
+func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) (cursorRow int) {
 	vrIdx := findVisualRow(rows, e.cursorLine, e.cursorCol)
 	if vrIdx < e.scrollTop {
 		e.scrollTop = vrIdx
@@ -326,6 +325,7 @@ func (e *EditorComponent) clampScrollVisual(rows []visualRow, maxH int) {
 		e.scrollTop = vrIdx - maxH + 1
 	}
 	e.scrollTop = max(min(e.scrollTop, len(rows)-maxH), 0)
+	return vrIdx
 }
 
 func (e *EditorComponent) moveToRow(rows []visualRow, from, to int) {

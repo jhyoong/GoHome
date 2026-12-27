@@ -669,7 +669,7 @@ func TestViewer_PanelTextIsSafe(t *testing.T) {
 			t.Errorf("the panel holds %q", bad)
 		}
 	}
-	requireView(t, m, "Waiting for you: shell: rm [1] Allow xxx", "xx…  ")
+	requireView(t, m, `Waiting for you: shell: rm\n[1] Allow\x1b[2J\x1b]52;c;eA==\x07\txxx`)
 
 	st = runningStatus(nil)
 	st.Policy = "park\n\x1b[2Jevil"
@@ -799,7 +799,7 @@ func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
 	st := runningStatus(append(slices.Clone(first), resultMsg("t2", "built")))
 	st.Changed = true
 	poll(t, m, run, st)
-	if got := m.mainSession().Timeline[1]; len(lines) == 0 || !got.cacheValid(got.cachedWidth) || &got.cachedLines[0] != &lines[0] {
+	if got := m.mainSession().Timeline[1]; len(lines) == 0 || !got.cacheValid(got.cachedKey.width) || &got.cachedLines[0] != &lines[0] {
 		t.Error("the unchanged tool entry was rendered again")
 	}
 }

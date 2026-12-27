@@ -71,7 +71,6 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 		for i := len(sv.Timeline) - 1; i >= 0; i-- {
 			if sv.Timeline[i].Kind == KindUser {
 				sv.Timeline[i].Images = imageLabels(ev.Images)
-				sv.Timeline[i].cachedLines = nil
 				break
 			}
 		}
@@ -136,7 +135,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	isErr := false
 	toolUseID := ""
 	if ev.Result != nil {
-		content = capToolOutput(sanitizeText(ev.Result.Content))
+		content = displayOutput(ev.Result.Content)
 		isErr = ev.Result.IsError
 		toolUseID = ev.Result.ToolUseID
 	}
@@ -396,7 +395,7 @@ func subagentCallTask(e *TimelineEntry) string {
 }
 
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, hasResult: true, Status: toolStatus(isErr)}
+	return TimelineEntry{Kind: KindReturned, Text: content, Status: toolStatus(isErr)}
 }
 
 func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *TimelineEntry {

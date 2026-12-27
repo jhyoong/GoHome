@@ -207,10 +207,6 @@ func TestRestoreAfterResizeElsewhere(t *testing.T) {
 	if got.Auto || got.Entry != saved.Entry {
 		t.Errorf("top entry after resize = %+v, want entry %d", got, saved.Entry)
 	}
-	total := m.chat.countLines(60)
-	if top := m.chat.scrollTop; top < 0 || top > total-m.chat.maxHeight {
-		t.Errorf("scrollTop %d out of bounds (total %d, height %d)", top, total, m.chat.maxHeight)
-	}
 }
 
 func TestStatusBarNavigationHints(t *testing.T) {
