@@ -120,8 +120,13 @@ func isAssignment(w string) bool {
 	return assignmentWord.MatchString(w)
 }
 
-func isWrapperArg(w string) bool {
-	return strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrVariable.MatchString(w)
+func isWrapperArg(words []string, i, j int, cmd string) bool {
+	w := words[j]
+	if strings.HasPrefix(w, "-") || strings.Contains(w, "=") || numberOrVariable.MatchString(w) {
+		return true
+	}
+	isNotFlag := func(w string) bool { return !strings.HasPrefix(w, "-") }
+	return cmd == "taskset" && hexMaskWord.MatchString(w) && !slices.ContainsFunc(words[i+1:j], isNotFlag)
 }
 
 var envBoolFlags = wordSet("-i -0 --ignore-environment --null")
@@ -247,8 +252,7 @@ func (lw literalWords) check(i int, pat string) (string, error) {
 			return refuse(cmd)
 		}
 		for j := i + 1; j < len(lw.words); j++ {
-			w := lw.words[j]
-			if isWrapperArg(w) {
+			if isWrapperArg(lw.words, i, j, cmd) {
 				continue
 			}
 			if isFlagValue(lw.words, i, j, cmd) {
@@ -336,7 +340,7 @@ func commandStarts(words []string) []int {
 			return
 		}
 		for j := i + 1; j < len(words); j++ {
-			if isWrapperArg(words[j]) {
+			if isWrapperArg(words, i, j, cmd) {
 				continue
 			}
 			walk(j)
