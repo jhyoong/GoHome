@@ -604,7 +604,7 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 - Each new setting needs one row in the table.
 - Files are not watched. The editor reads them when it opens, after `$EDITOR`, and when a save finds a change. A change in the very short time between that check and the write is lost.
 - Key order in a saved file can change.
-- The setup wizard stays for the first start and for repair (ADR-020).
+- The setup wizard stays for the first start and for repair (ADR-020). `/config` offers it only when the global file can be read, because a repair needs a backup and belongs to the start.
 
 ## ADR-029: A cancel before any tool runs removes the request
 

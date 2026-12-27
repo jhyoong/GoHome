@@ -183,9 +183,9 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "down":
 		e.move(1)
 	case "pgup":
-		e.move(-max(e.viewH-1, 1))
+		e.page(-1)
 	case "pgdown":
-		e.move(max(e.viewH-1, 1))
+		e.page(1)
 	case "tab", "shift+tab":
 		e.switchTab()
 	case "enter":
@@ -231,6 +231,22 @@ func (e *SettingsEditor) move(n int) {
 			n--
 		}
 	}
+}
+
+func (e *SettingsEditor) page(step int) {
+	rows := e.rows()
+	if len(rows) == 0 {
+		return
+	}
+	to := min(max(e.cursor+step*max(e.viewH-1, 1), 0), len(rows)-1)
+	for to != e.cursor && rows[to].kind == rowHeading {
+		to -= step
+	}
+	if to == e.cursor {
+		e.move(step)
+		return
+	}
+	e.cursor = to
 }
 
 func (e *SettingsEditor) switchTab() {
@@ -286,6 +302,9 @@ func (e *SettingsEditor) rows() []settingsRow {
 			rows = append(rows, settingsRow{kind: rowHeading, text: f.Group, restart: restart})
 		}
 		rows = append(rows, settingsRow{kind: rowField, field: f, restart: f.Restart})
+	}
+	if e.errs[tabGlobal] != nil {
+		return rows
 	}
 	return append(rows, settingsRow{kind: rowWizard, text: "Run setup wizard"})
 }

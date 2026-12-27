@@ -404,13 +404,13 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 ## Setup wizard
 
-The wizard runs at first start (no model configured) and from the "Run setup wizard" row in `/config`. It asks for:
+The wizard runs at first start (no model configured) and from the "Run setup wizard" row in `/config`. The row is not there when the global file cannot be read: fix the file with Ctrl+E on the Global tab, or restart `gohome` to repair it. The wizard asks for:
 
 - **Model:**
   - wire, base URL, API key source and value, model name, context window, max output tokens
   - OpenAI wire: reasoning effort and `maxTokensField`
   - Anthropic wire: thinking (and a budget in budget mode), reasoning effort and prompt caching
-  - the config name
+  - the config name (without a `.`, as in the settings editor)
 - **Sudo password cache.**
 - **Web search:** off, or SearXNG with a base URL.
 - **System prompt:** extra instructions, saved as `systemPrompt.append`.
