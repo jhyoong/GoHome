@@ -113,7 +113,7 @@ Scripts and other agents call gohome headless. They expect the work done and a f
 - **A refusal does not end the run.** The model gets an error that tells it to try another way, so the caller still gets a reply.
 - **Exit code 3 means that the run finished, but calls were refused by policy.** It is not a failure. In `ask`, the caller's own denials do not count, because the caller knows about them.
 - **An agent error does not end JSONL mode.** gohome reports it, reads the next message, and exits with 1 at the end.
-- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it.
+- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it. A password that sudo rejects is forgotten: `ask` and `--control` then ask the caller, and the other policies refuse later sudo calls.
 
 ### Consequences
 
