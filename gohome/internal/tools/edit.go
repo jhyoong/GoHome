@@ -82,7 +82,7 @@ func (et EditTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 
 	updated := strings.ReplaceAll(content, oldStr, newStr)
 
-	if err := writeFileAtomic(inp.Path, []byte(updated)); err != nil {
+	if err := WriteFileAtomic(inp.Path, []byte(updated), newFileMode); err != nil {
 		return Result{IsError: true, Content: fmt.Sprintf("edit: cannot write %q: %v", inp.Path, err)}, nil
 	}
 	if s := SessionFrom(ctx); s != nil {

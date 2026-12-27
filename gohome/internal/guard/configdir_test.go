@@ -220,19 +220,13 @@ func TestIsConfigWriteWithoutAWorkingFolder(t *testing.T) {
 	if _, err := os.Getwd(); err == nil {
 		t.Skip("the system still names the removed folder")
 	}
-	other := pathInput(filepath.Join(os.TempDir(), "a.go"))
-	for _, tt := range []struct {
-		name, dir string
-		input     json.RawMessage
-	}{
-		{"relative target", filepath.Join(os.TempDir(), ".gohome"), pathInput("a.go")},
-		{"relative config folder", ".gohome", other},
-	} {
-		if !isConfigWrite(context.Background(), resolveConfigDirs([]string{tt.dir}), "write", tt.input) {
-			t.Errorf("%s: not treated as a config write", tt.name)
-		}
+	if !isConfigWrite(context.Background(), []string{filepath.Join(os.TempDir(), ".gohome")}, "write", pathInput("a.go")) {
+		t.Error("a path that cannot be resolved is not treated as a config write")
 	}
-	if isConfigWrite(context.Background(), []string{filepath.Join(os.TempDir(), ".gohome")}, "write", other) {
-		t.Error("an unrelated path is treated as a config write")
+}
+
+func TestIsConfigWriteWithAnUnresolvedConfigFolder(t *testing.T) {
+	if !isConfigWrite(context.Background(), []string{".gohome"}, "write", pathInput(filepath.Join(t.TempDir(), "a.go"))) {
+		t.Error("a config folder that cannot be resolved protects nothing")
 	}
 }

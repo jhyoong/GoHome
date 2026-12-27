@@ -15,10 +15,10 @@ const (
 	keptModeBits = os.ModePerm | os.ModeSetuid | os.ModeSetgid | os.ModeSticky
 )
 
-func writeFileAtomic(path string, data []byte) error {
+func WriteFileAtomic(path string, data []byte, newMode os.FileMode) error {
 	path = resolveLink(path)
 
-	mode := os.FileMode(newFileMode)
+	mode := newMode
 	info, err := os.Stat(path)
 	existing := err == nil
 	if existing {

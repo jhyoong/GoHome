@@ -62,7 +62,7 @@ Questions need no approval, and `/yolo` and auto mode do not answer them. For a 
 
 ## Whitelist file format
 
-`whitelist.json` has three lists. The global and project files are merged.
+`whitelist.json` has three lists. The global and project files are merged. **Allow always** replaces the project file in one step, so another `gohome` never reads half a file. The empty `whitelist.json.lock` next to it only keeps two saves apart.
 
 ```json
 {

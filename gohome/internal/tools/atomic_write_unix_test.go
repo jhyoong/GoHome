@@ -18,8 +18,8 @@ func TestWriteFileAtomic_KeepsHardLinks(t *testing.T) {
 	if err := os.Link(a, b); err != nil {
 		t.Skipf("hard links not supported here: %v", err)
 	}
-	if err := writeFileAtomic(a, []byte("new")); err != nil {
-		t.Fatalf("writeFileAtomic: %v", err)
+	if err := WriteFileAtomic(a, []byte("new"), newFileMode); err != nil {
+		t.Fatalf("WriteFileAtomic: %v", err)
 	}
 	got, err := os.ReadFile(b)
 	if err != nil || string(got) != "new" {
@@ -46,13 +46,13 @@ func TestWriteFileAtomic_FolderNotWritable(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 
-	if err := writeFileAtomic(path, []byte("new")); err != nil {
-		t.Fatalf("writeFileAtomic: %v", err)
+	if err := WriteFileAtomic(path, []byte("new"), newFileMode); err != nil {
+		t.Fatalf("WriteFileAtomic: %v", err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != "new" {
 		t.Errorf("file = %q, want \"new\"", got)
 	}
-	if err := writeFileAtomic(filepath.Join(dir, "g.txt"), []byte("x")); err == nil {
+	if err := WriteFileAtomic(filepath.Join(dir, "g.txt"), []byte("x"), newFileMode); err == nil {
 		t.Error("new file in a read-only folder: got nil error")
 	}
 }
@@ -76,8 +76,8 @@ func TestWriteFileAtomic_KeepsGroup(t *testing.T) {
 	if other < 0 {
 		t.Skip("no second group to give the file")
 	}
-	if err := writeFileAtomic(path, []byte("new")); err != nil {
-		t.Fatalf("writeFileAtomic: %v", err)
+	if err := WriteFileAtomic(path, []byte("new"), newFileMode); err != nil {
+		t.Fatalf("WriteFileAtomic: %v", err)
 	}
 	info, _ = os.Stat(path)
 	if got := int(info.Sys().(*syscall.Stat_t).Gid); got != other {
@@ -106,7 +106,7 @@ func TestWriteFileAtomic_KeepsSpecialModeBits(t *testing.T) {
 		if info, _ := os.Stat(path); info.Mode() != want {
 			t.Skipf("the system dropped bits: %v", info.Mode())
 		}
-		if err := writeFileAtomic(path, []byte("new")); err != nil {
+		if err := WriteFileAtomic(path, []byte("new"), newFileMode); err != nil {
 			t.Fatal(err)
 		}
 		if info, _ := os.Stat(path); info.Mode() != want {
