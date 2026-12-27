@@ -232,3 +232,27 @@ func TestRun_ReplyWithoutInputCountsKeepsMark(t *testing.T) {
 		})
 	}
 }
+
+func TestRetryEventSaysWhatIsRetried(t *testing.T) {
+	reply := []common.StreamEvent{
+		{Kind: common.EventTextDelta, TextDelta: "text"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{reply, reply}}
+	fe := &fakeRecorder{}
+	a, sess, _ := newTestAgent(t, client, fe)
+	sess.History = longRunHistory()
+	if err := a.CompactNow(context.Background(), sess); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Turn(context.Background(), sess); err != nil {
+		t.Fatal(err)
+	}
+	for i, compacting := range []bool{true, false} {
+		fe.events = nil
+		client.Requests()[i].OnRetry(common.RetryInfo{Retry: 1})
+		if ev, ok := fe.first(EventRetrying); !ok || ev.RetryCompact != compacting {
+			t.Errorf("request %d: event %+v, want RetryCompact %v", i, ev, compacting)
+		}
+	}
+}

@@ -13,6 +13,6 @@ func (m *Model) startParkedRun() tea.Cmd {
 	}
 	m.parkPending = false
 	m.guardNextPrompt = true
-	m.mainSession().activity.start("Processing", m.now())
+	m.mainSession().activity.start(stepNamed, "Processing", m.now())
 	return m.startRun(agent.UserInput{ResumeParked: true})
 }

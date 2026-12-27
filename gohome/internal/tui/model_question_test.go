@@ -96,7 +96,7 @@ func TestQuestion_EditorKept(t *testing.T) {
 	typeRunes(m, "half a mess")
 	*now = now.Add(time.Second)
 	ch := sendQuestion(m, "main", qTable)
-	if got := m.sessions["main"].activity.Label; got != "Waiting for your answer" {
+	if got := m.sessions["main"].activity.Name; got != "Waiting for your answer" {
 		t.Errorf("activity = %q", got)
 	}
 	typeRunes(m, "users")
@@ -105,7 +105,7 @@ func TestQuestion_EditorKept(t *testing.T) {
 	if r := questionReply(t, ch); !reflect.DeepEqual(r.Answers, []tools.Answer{typed("users_table")}) {
 		t.Errorf("answers = %+v", r)
 	}
-	if got := m.sessions["main"].activity.Label; got != "Processing" {
+	if got := m.sessions["main"].activity.Name; got != "Processing" {
 		t.Errorf("activity = %q", got)
 	}
 	if got := m.editor.Value(); got != "half a mess" {

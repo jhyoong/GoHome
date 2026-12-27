@@ -89,6 +89,7 @@ type Event struct {
 	RetryAttempt    int               `json:"retryAttempt,omitempty"`
 	RetryMax        int               `json:"retryMax,omitempty"`
 	RetryDelay      time.Duration     `json:"retryDelay,omitempty"`
+	RetryCompact    bool              `json:"retryCompact,omitempty"`
 	Images          []common.ImageRef `json:"images,omitempty"`
 }
 

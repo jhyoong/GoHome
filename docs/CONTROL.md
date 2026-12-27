@@ -247,7 +247,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
 | `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server as it is, or `cancelled` from gohome (then without `turnStats`) |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
-| `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage`. A `notice` with the same content always comes with it: show one of them |
+| `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage`, `retryCompact` (true when the request that failed was for a compaction). A `notice` with the same content always comes with it: show one of them |
 | `error` | `errMessage` |
 | `notice` | `notice` |
 | `compacted` | `compactBefore`, `compactAfter`: estimated tokens of the replaced part, before and after. Compaction can also start by itself during a run |

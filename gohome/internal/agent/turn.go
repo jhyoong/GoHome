@@ -107,7 +107,7 @@ func (a *Agent) openStream(ctx context.Context, sess *session.Session) (<-chan c
 		Thinking:        ms.Thinking,
 		ThinkingBudget:  ms.ThinkingBudget,
 		ReasoningEffort: ms.ReasoningEffort,
-		OnRetry:         a.retryNotice(sess.ID),
+		OnRetry:         a.retryNotice(sess.ID, false),
 	}
 	events, err := client.Stream(ctx, req)
 	if err != nil && ctx.Err() == nil && !imagesOff && common.MayRejectImages(err) && common.HasImages(req.Messages) {
