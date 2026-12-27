@@ -181,7 +181,7 @@ func TestArgsInALowWindow(t *testing.T) {
 				typeRunes(m, "v")
 				m.View()
 				seen := viewText(m)
-				for range 60 {
+				for i := 0; i < 60 && !strings.Contains(seen, rest); i++ {
 					pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
 					seen += viewText(m)
 				}

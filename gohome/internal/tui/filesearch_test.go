@@ -261,6 +261,7 @@ internal/tui/chat_layout.go
 internal/agent/Tui.go
 docs/my notes.md
 LIST`)
+	searchWithFd(context.Background(), "") // macOS starts new scripts slowly
 	for _, tt := range []struct {
 		query string
 		want  []string
