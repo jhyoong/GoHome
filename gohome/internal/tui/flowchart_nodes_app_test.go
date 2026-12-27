@@ -114,7 +114,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			}}},
 		{ID: "ui_clip_key", Area: "user_input", Label: "Ctrl+V or Alt+V, or an empty paste, in the editor: read the clipboard (ignored while a read runs)", Anchor: "internal/tui.(*Model).startClipboardPaste"},
 		{ID: "ui_clip_files", Area: "user_input", Label: "Copied files: type their paths", Anchor: "internal/tui.formatPastePaths"},
-		{ID: "ui_clip_image", Area: "user_input", Label: "Image: save to ~/.gohome/clipboard/ and type the path", Anchor: "internal/clipboard.Save",
+		{ID: "ui_clip_image", Area: "user_input", Label: "Image: save to ~/.gohome/clipboard/ and type the path; one over 20 MB is refused", Anchor: "internal/clipboard.Save",
 			Screen: &fcScreen{Marker: "b26679c9006f519b.png", Build: func(m *tui.Model) *tui.Model {
 				m.SetHomeDir("/Users/dev")
 				m.SetClipboardReader(func(context.Context) (clip.Content, error) {
