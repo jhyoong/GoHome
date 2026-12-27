@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
 type CompactConfig struct {
@@ -40,9 +41,12 @@ const (
 	compactKeepFirst   = 2
 	compactKeepLast    = 4
 	minCompactMessages = 4
+	maxRequestBytes    = 16000
 )
 
 var errNothingToCompact = errors.New("the conversation is too short to compact")
+
+const latestRequestMarker = "[The latest message of the user, word for word]\n"
 
 func (a *Agent) compactIfLarge(ctx context.Context, sess *session.Session) {
 	est := a.estimateTokens(sess)
@@ -97,6 +101,10 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		return ErrNoClient
 	}
 	old, kept := sess.History[from:to], sess.History[to:]
+	request := latestRequest(old, kept)
+	if len(old) == 1 && request != "" && messageBytes(old) <= maxRequestBytes {
+		return errNothingToCompact
+	}
 	wait := compactWait{sessionID: sess.ID, model: ms, minLen: len(sess.History) + len(kept)}
 
 	a.emit(sess.ID, Event{Kind: EventCompacting})
@@ -107,7 +115,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 		}
 		return err
 	}
-	if reject := rejectSummary(summary, stopReason, old); reject != "" {
+	if reject := rejectSummary(summary, stopReason, old, request); reject != "" {
 		slog.Warn("compact: summary rejected, keeping full history", "reason", reject)
 		a.compactWait = wait
 		a.notice(sess.ID, "Compaction skipped: "+reject+". Keeping the full history.")
@@ -115,7 +123,7 @@ func (a *Agent) compact(ctx context.Context, sess *session.Session, force bool) 
 	}
 
 	a.compactWait = compactWait{}
-	a.applySummary(sess, summary, from, to)
+	a.applySummary(sess, summary, request, from, to)
 	if notice := common.StopNotice(stopReason); notice != "" {
 		a.notice(sess.ID, "Compaction: "+notice)
 	}
@@ -151,24 +159,27 @@ func (a *Agent) requestSummary(ctx context.Context, sessionID string, client com
 	return common.CollectText(ctx, events)
 }
 
-func rejectSummary(summary, stopReason string, old []common.Message) (reason string) {
+func rejectSummary(summary, stopReason string, old []common.Message, request string) (reason string) {
 	why, cutOff := common.CutOff(stopReason)
 	switch {
 	case cutOff:
 		return "the summary was cut off: " + why
 	case common.IsBlank(summary):
 		return "the summary was empty"
-	case len(summary) >= messageBytes(old)+bytesPerToken*imageTokens(old):
+	case len(summary)+len(request) >= messageBytes(old)+bytesPerToken*imageTokens(old):
 		return "the summary was not shorter than the messages it replaces"
 	}
 	return ""
 }
 
-func (a *Agent) applySummary(sess *session.Session, summary string, from, to int) {
+func (a *Agent) applySummary(sess *session.Session, summary, request string, from, to int) {
 	first, old, kept := sess.History[:from], sess.History[from:to], sess.History[to:]
 	msg := common.Message{
 		Role:    common.RoleUser,
 		Content: []common.Block{{Kind: common.BlockText, Text: session.CompactSummaryPrefix + summary}},
+	}
+	if request != "" {
+		msg.Content = append(msg.Content, common.Block{Kind: common.BlockText, Text: latestRequestMarker + request})
 	}
 	if a.CompactCfg.ReattachSkills {
 		msg.Content = append(msg.Content, reattachBlocks(old, slices.Concat(first, kept))...)
@@ -190,6 +201,35 @@ func (a *Agent) applySummary(sess *session.Session, summary string, from, to int
 		CompactBefore: before,
 		CompactAfter:  after,
 	})
+}
+
+func latestRequest(old, kept []common.Message) string {
+	isUser := func(m common.Message) bool { return m.Role == common.RoleUser }
+	if slices.ContainsFunc(kept, isUser) {
+		return ""
+	}
+	for _, msg := range slices.Backward(old) {
+		if isUser(msg) {
+			return cutResult(requestText(msg), maxRequestBytes, true, func(shown int) string {
+				return fmt.Sprintf("[Cut: %d bytes of the message shown.]", shown)
+			})
+		}
+	}
+	return ""
+}
+
+func requestText(msg common.Message) string {
+	var parts []string
+	for _, b := range msg.Content {
+		if request, ok := strings.CutPrefix(b.Text, latestRequestMarker); ok {
+			return request
+		}
+		_, _, isSkill := skills.ParseBlock(b.Text)
+		if !common.IsBlank(b.Text) && !isSkill && !strings.HasPrefix(b.Text, session.CompactSummaryPrefix) {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 // Real turns confused local models.
@@ -247,4 +287,4 @@ Produce a concise summary that preserves:
 Be factual and specific. Do not add commentary or analysis.
 Write the summary as a narrative, not a bulleted list.`
 
-const compactRequestText = "Summarize the conversation above, following the instructions in the system prompt. Reply with the summary only. Do not call tools or continue the conversation. Do not mention this request in the summary."
+const compactRequestText = "Summarize the conversation above, following the instructions in the system prompt. There are newer messages that you do not see, so say what was done up to here, and do not say that a step is still open or not started. Reply with the summary only. Do not call tools or continue the conversation. Do not mention this request in the summary."
