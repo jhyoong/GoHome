@@ -34,7 +34,7 @@ func runSessionCommand(name, id, home, cwd string, stdout, stderr io.Writer) int
 	case "list-sessions":
 		err = listSessions(home, stdout)
 	case "show-session":
-		err = showSession(home, cwd, id, stdout)
+		err = showSession(home, cwd, id, stdout, stderr)
 	case "stop-session":
 		err = stopSession(home, cwd, id, stderr)
 	case "delete-session":
@@ -85,6 +85,7 @@ type shownSession struct {
 	Usage     common.Usage     `json:"usage"`
 	Messages  []common.Message `json:"messages"`
 	Subagents []shownSubagent  `json:"subagents"`
+	Warnings  []string         `json:"warnings,omitempty"`
 }
 
 type shownSubagent struct {
@@ -95,7 +96,7 @@ type shownSubagent struct {
 
 const stateOpen = "open"
 
-func showSession(home, cwd, id string, stdout io.Writer) error {
+func showSession(home, cwd, id string, stdout, stderr io.Writer) error {
 	path, err := findSession(home, cwd, id)
 	if err != nil {
 		return err
@@ -103,6 +104,10 @@ func showSession(home, cwd, id string, stdout io.Writer) error {
 	info, live, err := session.ReadLock(path)
 	if err != nil {
 		return fmt.Errorf("session lock: %w", err)
+	}
+	subagents, err := session.SubagentIDs(path)
+	if err != nil {
+		return err
 	}
 	w := newRunWatch(home, cwd, path)
 	st, err := w.load(info, live)
@@ -132,6 +137,14 @@ func showSession(home, cwd, id string, stdout io.Writer) error {
 			ParentToolUseIDs: append([]string{}, child.ParentToolUseIDs...),
 			Messages:         shownMessages(child.History),
 		})
+	}
+	for _, id := range subagents {
+		if slices.ContainsFunc(st.Children, func(c *session.Session) bool { return c.ID == id }) {
+			continue
+		}
+		warning := fmt.Sprintf("subagent %s is left out: its session file cannot be read", id)
+		out.Warnings = append(out.Warnings, warning)
+		_, _ = fmt.Fprintf(stderr, "gohome: %s\n", warning)
 	}
 	return json.NewEncoder(stdout).Encode(out)
 }

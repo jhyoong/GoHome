@@ -335,6 +335,7 @@ One object on one line:
 | `usage` | Token use of the last request |
 | `messages` | The history. After a compaction it holds the summary, not the replaced messages |
 | `subagents` | Array of {`id`, `parentToolUseIDs`, `messages`} |
+| `warnings` | Array of texts, only when there are any: one for each subagent that is left out because its session file cannot be read. The same texts go to stderr, and the exit code is still 0 |
 
 A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `stopReason` is the value of the model server, or `cancelled` or `error` from gohome. A block of `content` has a `kind`:
 
