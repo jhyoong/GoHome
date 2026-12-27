@@ -10,8 +10,6 @@ Closed as a decision, and not written down elsewhere: read state is not restored
 
 ## Safety and guard
 
-3. **Shell commands that write into `.gohome` or a skill folder are not guarded.** The guard's config folder check covers only `write` and `edit`, for `.gohome` and for `.agents/skills` (ADR-026) (`isConfigWrite`, `guard/configdir.go`). A shell command such as `echo ... > .gohome/whitelist.json` can change the whitelist or settings. Redirects never match a whitelist rule, so the gap shows in auto and yolo mode, and with rules such as `^cp `. Known gap, listed as a non-goal in the approval/guard design.
-4. **`cd X && cmd` does not match whitelist rules.** Set aside in ADR-011. A model that writes `cd sub && go test ./...` gets an approval prompt even when `^go test` is whitelisted. Low impact: ADR-012 notes that models rarely add a `cd` now. Parsing the command would solve this.
 96. **git subcommands that run a program are not refused.** The check covers flags only. A matching `^git` rule still allows `git bisect run <cmd>`, `git submodule foreach <cmd>`, `git difftool -x <cmd>` and the like (`unsafeAt` and `gitUnsafeArg`, `guard/interp.go`).
 57. **PowerShell quoting differs from the guard's quote scanner.** The scanner (`stripQuotes` and `unquotedAny` in `guard/interp.go`; `maskQuotes` in `guard/sudo.go`) treats `\` as an escape, but PowerShell does not. Example: `find "a\" -del* "b\"` is allowed on Windows. Low risk, because PowerShell does not expand globs for native programs. It affects every quote-aware check.
 
@@ -69,10 +67,6 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 144. **A dead network mount can still hang the preview read of an `edit` call.** The preview reads the file in `Update`, so a mount that does not answer freezes the screen. The size and file type checks do not help here. Fits with 97. Review: [E4](reviews/2026-12-25-comment-cleanup-review.md).
 145. **The `read` tool opens named pipes.** A call on a pipe with no writer blocks the run, but not the screen. Fix: refuse files that are not regular, as the preview does. Review: [E4](reviews/2026-12-25-comment-cleanup-review.md).
 
-32. **Multi-line paste on Windows submits only the first line.** Bubble Tea v1's Windows console input never set `Paste`, so each pasted Enter submitted. gohome is now on Bubble Tea v2 (#86), which reads a bracketed paste on Windows as one paste event. Still needs a check on Windows Terminal: `docs/MANUAL_TESTING.md` check W1.
-34. **The windows/amd64 binary is close to the size guard.** The guard in `.github/scripts/size-guard.sh` is 22528 KB. At 529511ff the unstripped windows/amd64 build is 22,017,024 B (21,501 KB), 1,027 KB below the guard. It grew by 470 KB since aeba34f (v1.0.0-dev6). darwin/amd64 is 21,971,040 B and darwin/arm64 20,662,210 B. Any new dependency needs a decision first. Ways to save that are not used (`docs/reviews/2026-12-15-simplify-binary-size-review.md`): `-trimpath` (about 83 KB), and the copied chroma formatter and style with the goldmark parser change (about 550 KB). Charset decoding in `web_fetch` (about 0.9 MB) stays, by decision.
-37. **A skin-tone emoji can vanish when the terminal does not report grapheme width (mode 2027).** In tmux (60 columns wide, resized to 14), the editor line `abcd`+family+`ef `+thumbs-up with skin tone+` `+flag showed no thumbs-up, though `Editor.Render` returns it. Likely cause: Bubble Tea v2 measures width with wcwidth unless the terminal answers the mode 2027 query. wcwidth counts the thumbs-up with skin tone as 4 columns and the family as 6, but the editor (`uniseg`) counts 2 each, so the renderer sees a row wider than the screen and drops the cluster. Drawing the frame at 14 columns into an ultraviolet buffer loses the cluster with wcwidth and keeps it with grapheme width. Options: lay out editor rows with the renderer's width method, or accept it in terminals without mode 2027. Check in iTerm2.
-41. **Show a pasted image path in the editor as `[image N]`.** Clipboard paste (ADR-023) types the full path of the saved image (`InsertToken(formatPastePaths(...))`, `tui/clipboard_paste.go`). The editor should store the path and show a tag that the cursor, backspace and line wrapping treat as one unit. A setting may choose between the tag and the path.
 77. **Small `question` tool follow-ups.** From the branch review (`docs/reviews/2026-12-22-feat-question-tool-review.md`).
     - Keycap emoji (`1️⃣`) and some Indic text shift a description by a column, because `VisualWidth` (`tui/ansi.go`) and Lip Gloss measure them differently. This affects every view.
     - After a resize to a narrower window, a long typed answer shows its start, without the cursor, until the next key (`tui/question_render.go`, `renderRows`).
@@ -122,11 +116,6 @@ From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image
 
 Added with ADR-031 on branch feat/background-runs (#106, 2026-12-23).
 
-78. **Windows background runs.** Ctrl+Z and `/background` show a notice, and a closed console ends gohome as before (`backgroundSupported`, `cmd/gohome/background.go`; `signals_windows.go`, `stdio_windows.go`). The session lock already works there (`session/lock_windows.go`). To do:
-    - Try `FreeConsole` for a planned detach, so the process lets go of its console and the run goes on.
-    - Test whether the Windows OpenSSH server kills the process tree when the connection drops. If it does, a lost connection cannot park the run.
-    - Handle the console close event as a clean stop (Windows gives about 5 seconds before it kills the process), so the session file is complete.
-
 79. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
     - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go`), and the child steer channel is not read. In the TUI the message goes back to the editor.
     - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go`) takes only the queued messages.
@@ -145,27 +134,10 @@ ADR-032, `docs/CONTROL.md`. Items 89 to 92 were found in the reviews of branch f
 
 92. **A cancel at the very end of a run can give `rewound` and then `run_end` with `done`.** When the cancel comes after the last check of the context (the `ctx.Err()` check after a turn without tool calls, in `run`, `agent/run.go`) and before the deferred `endCancelled` call, the message is removed but the run returns no error. The window is very small, and the TUI has it too.
 
-## Structure and CI
-
-43. **Windows Defender: steps not yet taken.** `docs/TROUBLESHOOTING.md` covers the exclusion workaround, and the README the no-strip rule. Not done: Authenticode code signing, and submitting the binary to Microsoft as a false positive. Switching the Windows shell to `cmd.exe` was also listed, but conflicts with ADR-016.
-67. **Check whether Windows Defender still flags gohome.** The application manifest (`gohome.manifest`) was meant to be one of the Defender mitigations in #39, but it was never embedded: `versioninfo.json` used the key `ManifestFilename`, while goversioninfo reads `ManifestPath`. It was removed on 2026-12-15 (E-P1 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`), so the exe is unchanged. To do:
-    - Scan a current release build with Defender, and note whether it is flagged and under which name.
-    - If it is flagged, one option to test is embedding a manifest: `asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key, a fixed assembly version, and a `go generate` run. A bad manifest stops the exe from starting, so run it on Windows before a release.
-    - Update `docs/old/windows-defender.md` with the result.
-
-    Related: 43.
-
 ## Testing gaps
 
 98. **The web search E2E test depends on a public page.** `TestE2EWebSearchSearXNG` fetches the first hit. When that page answers bots with HTTP 403, the test fails although the search worked (seen once on 2026-12-24, then it passed on the branch and on `main`). Fix: try the next hits, and fail only when none can be fetched.
 
-94. **sudo with a password in control mode was not tested live on macOS.** It needs the user's own password. On Linux it was tested with sudo-rs and sudo 1.9.17p2 (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`). To do: in a `--control` run on macOS ask for `sudo id -un`, answer with a wrong and then with the right `sudo_password`, and search stdout, the log and the session file for the password.
-
-## Shelved
-
-51. **Auto mode adds about 2 seconds to each tool call that is not whitelisted.** Measured 1.8 to 2.5 seconds per classifier call on the local endpoint. On 2026-12-06 the user found the speed fine. Options if it comes back: run the classifier only for `shell`, `write` and `edit` with a cheap pre-check, or cache verdicts for identical calls within a session.
-52. **No usage from the server means no token bar or context warning.** If an OpenAI-wire server ignores `stream_options.include_usage`, the token bar does not move and the context warnings never fire. Auto-compaction still runs on both wires: a reply with no usage, or with input, cache read and cache write counts that are all zero, sets no size mark. The pre-turn check (`estimateTokens`, `agent/compact.go`) then uses the last real count plus the bytes added since / 4, or, when there is none, the system prompt and whole history as bytes / 4. Decision (2026-12-06): no estimate for the display. gohome always asks for usage, and the user's LiteLLM proxy returns it on every request. Build this only when a server without usage is in use. Also: an OpenAI-wire reply ends without waiting for `[DONE]` only once usage is in (`openai/translate.go`), so a server that sends no usage and also keeps the body open after `finish_reason` still waits for the idle timeout.
-54. **chroma syntax highlighting.** Highlighting is built in (the `FencedCodeBlock` case of `renderNode`, `tui/markdown.go`). Revisit later whether to keep it. Decision (2026-12-15): keep every language. The lexer files are now stored gzip-compressed in `internal/lexers`, a copy of chroma's `lexers` package (A-S5 in `docs/reviews/2026-12-15-simplify-binary-size-review.md`; saves about 1.5 MB, startup about 6 ms slower). Not done: a block still streaming is highlighted again, uncached, on every render (`renderNode` calls `highlightUncached` while `fenceClosed` is false; only the cache waits for the closing fence); the cache is capped at 256 entries, not by bytes (`highlightCacheMax`); no build tag turns highlighting off.
 
 ## Ideas
 
@@ -178,3 +150,5 @@ Not planned. Kept from `docs/old/FUTURE.md`.
 - Show images in the terminal (sixel or kitty protocol). Relates to GOAL.md item 9. Image input is done (ADR-022); this is only about showing them.
 - Fuzz tests and benchmarks for the SSE parsers.
 - Click to focus with the mouse.
+- Show a pasted image path in the editor as `[image N]`. The cursor, backspace and line wrapping would treat the tag as one unit, and the path is still what gets sent (ADR-023).
+- Background runs on Windows (ADR-031). It needs a Windows machine: try `FreeConsole` for a planned detach, test whether the Windows OpenSSH server kills the process tree when the connection drops, and handle the console close event as a clean stop. The code is `backgroundSupported` in `cmd/gohome/background.go`.

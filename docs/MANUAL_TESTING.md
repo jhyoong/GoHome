@@ -70,8 +70,7 @@ Run each test in a throwaway project folder.
 
 ## Known issues (expected results, do not report as new)
 
-- **37:** a skin-tone emoji can disappear from the screen in tmux at a narrow width (about 14 columns).
-- **34:** the windows/amd64 binary is about 1.5 MB below the 22 MB size guard. This is not a manual check, but keep it in mind before adding a dependency.
+- A skin-tone emoji can disappear from the editor in tmux at a narrow width (about 14 columns). Likely cause: Bubble Tea measures width with wcwidth when the terminal does not report grapheme width (mode 2027), and the editor counts graphemes. The renderer then sees a row wider than the screen and drops the emoji. G5 checks whether iTerm2 has the problem. If it does, the fix is to lay out the editor rows with the width method of the renderer.
 - **73:** after `/<skill-name>`, `local-openai` sometimes calls the `skill` tool again for the same skill.
 
 ## Test strings
@@ -115,7 +114,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. Closes 32. | |
+| W1 | Copy three lines from an editor (or use the CRLF command above) and paste into the gohome input. | One editor value with three lines. No submit. (Bubble Tea v1 submitted only the first line.) | |
 | W2 | Type a word, press Shift+Enter, type another word. | A new line in the editor. No submit. | |
 | W3 | Type with AltGr, for example AltGr+Q for `@` on a German layout. | The character appears in the editor. | |
 | W4 | Paste the ESC text from the PowerShell command. | The editor shows the ESC as text: `echo a\x1bb tail`. No raw escape reaches the terminal and the screen is not corrupted. | |
@@ -124,6 +123,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 | W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms, then writes the file in place. | |
 | W8 | Set `$env:EDITOR` to a program path with spaces, for example `C:\Program Files\Notepad++\notepad++.exe`. Press Ctrl+G, then run `/config`. | The editor opens in both cases. | |
 | W9 | In PowerShell run `gohome --cwd <dir>`, then `gohome --session <id>` and `gohome --session <file name without .jsonl>`. | gohome starts in `<dir>`. Both session forms resume the session. | |
+| W10 | Scan the `gohome.exe` of a current release build with Windows Defender. | Defender does not flag it. If it does, note the name it gives, and update `docs/old/windows-defender.md`. One option to test then is an application manifest (`asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key in `versioninfo.json`, a fixed assembly version, then `go generate`). A bad manifest stops the exe from starting. | |
 
 ## 2. Selection hint and mouse (iTerm2, Windows Terminal, VS Code)
 
@@ -153,7 +153,7 @@ Paste the four test strings into an empty editor.
 | G2 | Press Home or Ctrl+A, then Right one key at a time to the end. | Each press moves over one character or one whole cluster. The cursor never stops inside the family, thumbs or flag cluster, or between `e` and the accent. The cursor covers the whole cluster. | | |
 | G3 | From the end, press Backspace one key at a time. | Each press deletes one whole cluster. No half emoji, lone skin tone or single regional indicator letter is left behind. | | |
 | G4 | Paste again. Press Ctrl+A, then Delete one key at a time. | Same as G3, from the front. | | |
-| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (37). | | |
+| G5 | Make the window narrow (about 20 columns) and type `abcd` before the strings so a cluster lands at the wrap point. | No cluster is split across two rows. No row goes past the border. Note whether the thumbs emoji disappears (see known issues). | | |
 | G6 | Type enough text to fill three rows. Move with Up and Down across rows with emoji. | The cursor lands on a cluster boundary on each row. | | |
 | G7 | Submit the strings as a prompt. | The user entry in the timeline shows the same text. | | |
 
@@ -363,6 +363,14 @@ Session commands, with the `session_id` of the `ready` line:
 | CT12 | Repeat CT11 up to the Ctrl+D. In the second terminal run `"$GOHOME_BIN" --cwd /tmp/gohome-control --stop-session <session_id>` during the sleep. | The first process cancels the run and exits within a moment. `echo $?` there prints `130`. No `four.txt`. |
 | CT13 | `"$GOHOME_BIN" --cwd /tmp/gohome-control --delete-session <session_id>`, then `"$GOHOME_BIN" --list-sessions` | The session is gone from the list. |
 
+### sudo with a password (macOS)
+
+Tested on Linux only (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`). It needs your own password.
+
+| # | Type | Expected |
+|---|---|---|
+| CT14 | In a `--control` run send `{"type":"user_message","content":"Run the command sudo id -un"}`. Answer the request with `"decision":"allow"` and a wrong `sudo_password`. Ask again, and answer with the right one. Then search stdout, `~/.gohome/logs` and the session file for the password. | The first call fails with a sudo error, the second prints `root`. The password is in none of the three places. |
+
 ## 12. Prompts and tabs (iTerm2, Windows Terminal and tmux)
 
 | # | Step | Expected | Pass | Notes |
@@ -376,4 +384,4 @@ Session commands, with the `session_id` of the `ready` line:
 
 ## Results
 
-Record failures as new items in `docs/FOLLOWUP_TASKS.md`, or as notes on 32 and 37. When W1 passes, close 32. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.
+Record failures as new items in `docs/FOLLOWUP_TASKS.md`. When the tables in sections 2 and 3 are filled in, remove the pending lines for them from `docs/TODO`. For section 7, also write the C1 result in the Consequences of ADR-023.

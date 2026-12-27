@@ -200,7 +200,7 @@ Local model servers often have one slot, or a few, and queue the rest. A large p
 - A model that writes `cd X && cmd` gets what it expects, and later calls need no `cd`.
 - A command that replaces the shell (`exec`) or sets its own `EXIT` trap leaves the folder unchanged. A timeout or kill also leaves it unchanged.
 - A new subagent starts in the project folder. A resumed session or subagent starts in the folder its last tool call ended in, so that the folder matches the history and a parked call runs where it was asked. If that folder is outside the project and `shellAllowCdOutsideProject` is off, the run starts in the project folder and a notice says so.
-- `cd X && cmd` still does not match whitelist rules. That is left for later.
+- `cd X && cmd` still does not match whitelist rules, by decision (2026-12-27). A match would need a shell parser in the guard, and models rarely add a `cd` now (ADR-012).
 
 ## ADR-012: The system prompt names the working directory, with a note not to cd to it
 
@@ -240,7 +240,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 - **A bad summary is refused,** and the full history stays: when it is blank, cut off, or not shorter than the messages it replaces. A stop reason that gohome does not know is accepted with a notice. Otherwise a server with its own word for a normal end could never compact.
 - **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010).
 - **`/compact` ignores the threshold and the wait.** The TUI and control mode have it, and only when no run is active. It has its own input field (`agent.UserInput.Compact`), so no message text can start a compaction.
-- **Not done:** an estimate for the token bar and the context warnings when the server sends no usage (follow-up 52), and a compaction after the server refused a request as too long.
+- **Not done, by decision:** an estimate for the token bar and the context warnings. When a server sends no usage, the bar does not move and the warnings do not show, but compaction still works from the estimate. Also not done: a compaction after the server refused a request as too long.
 
 ### Consequences
 
@@ -310,7 +310,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 
 ### Consequences
 
-- Antivirus tools may flag a binary that starts `powershell.exe` (follow-up 43). Going back to `cmd.exe` would bring back the problem above.
+- Antivirus tools may flag a binary that starts `powershell.exe` (`docs/TROUBLESHOOTING.md`). Going back to `cmd.exe` would bring back the problem above.
 
 ## ADR-017: Session swaps wait for the run to end, and the swap function gets the old session as arguments
 
@@ -455,7 +455,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 
 ### Decision
 
-- **A path, not a tag.** The editor gets the path as text, and nothing changes in how images are sent. Showing `[image N]` in its place is follow-up 41.
+- **A path, not a tag.** The editor gets the path as text, and nothing changes in how images are sent. Showing `[image N]` in its place is only an idea for now.
 - **Copied files first, then image data.** A file copied in Finder or Explorer then pastes its path and not its icon.
 - **`Ctrl+V` and `Alt+V` on every system,** because Windows Terminal uses `Ctrl+V` itself. An empty paste from the terminal starts the same read, because some terminals send one when the clipboard holds no text.
 - **The read never blocks the TUI.** It runs in a `tea.Cmd` with a limit of 5 seconds, and another press is ignored until it returns.
@@ -789,6 +789,8 @@ Yolo and auto both let calls run without a prompt, but for different reasons. No
 ### Consequences
 
 - Yolo is not a sandbox and not a complete bypass. The denylist catches common mistakes only.
+- The config folder check covers `write` and `edit`, not `shell`. A command such as `cp x .gohome/whitelist.json` can change the rules when yolo, auto or a whitelist rule allows it. This is a known gap (decided 2026-12-27): a check of the command text is easy to get around, and would only look safe.
+- Auto mode adds the time of one classifier request, about 2 seconds on a local model, to each call that no rule allows. That is accepted. A cache of verdicts, or a cheap check before the classifier, was not built.
 
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
@@ -840,7 +842,7 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 
 ### Consequences
 
-- A command that never matches is treated as one with no rule, so the mode decides. In the normal mode, this is why `cd X && cmd` still prompts (follow-up 4).
+- A command that never matches is treated as one with no rule, so the mode decides. In the normal mode, this is why `cd X && cmd` still prompts (ADR-011).
 - A rule can be accepted and still never allow anything, such as `^cd x && go test`: every command it describes has `&&`. In a rule, `*` is a regex repeat and not a glob: `^go test *` allows `go test ./...`, but not a command with an unquoted `*`.
 - The checks read quotes with a scanner, not a shell parser. Follow-up 57 lists where it differs from PowerShell.
 - A change to what counts as open or unsafe changes what users approve without seeing. Update `docs/APPROVALS.md` with it.

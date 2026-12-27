@@ -44,4 +44,4 @@ When the run parks or ends, the viewer becomes a normal session in the same term
 
 **Control mode.** A `--control` run whose caller goes away also goes on in the background and parks at the first call that needs approval, also with yolo mode on, where only writes to config or skill folders, `sudo` without a password and questions need the user. You can watch it and stop it as above. See [CONTROL.md](CONTROL.md).
 
-**Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-031 in [ADR.md](ADR.md) and [FOLLOWUP_TASKS.md](FOLLOWUP_TASKS.md).
+**Windows.** Background runs are not supported yet. With no run active, `Ctrl+Z` and `/background` show `Nothing is running`. During a run the menu opens, and after you pick a policy gohome shows `/background: background runs are not supported on Windows yet` and the session stays in the TUI. See ADR-031 in [ADR.md](ADR.md) and "Ideas" in [FOLLOWUP_TASKS.md](FOLLOWUP_TASKS.md).

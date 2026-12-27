@@ -10,6 +10,8 @@ To work around it, add an exclusion for the binary. In **Windows Security**, go 
 Add-MpPreference -ExclusionPath "C:\path\to\gohome.exe"
 ```
 
+The binary is not signed, and it is not submitted to Microsoft as a false positive. Both could help, but neither is planned.
+
 ## A Message Is Missing From a Resumed Session
 
 A full disk or a power loss can cut off a line in the session file. A resumed session does not show the event of that line. The lines before and after it are kept, and the next message starts on a new line.
