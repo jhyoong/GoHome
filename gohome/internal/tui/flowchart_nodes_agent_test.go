@@ -114,7 +114,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})}},
 		{ID: "r_done", Area: "agent_loop", Label: "Run done: session idle; queued messages are sent as one message. With an unread steer message they all go back to the editor instead, in the order they were written", Anchor: "internal/agent.(*Agent).run", Covers: []string{"agent-event:run_done"}},
 
-		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_each", Area: "tool_dispatch", Label: "For each tool call, in order", Anchor: "internal/agent.(*Agent).runCalls"},
 		{ID: "d_cancelled", Area: "tool_dispatch", Label: "Run cancelled: result 'skipped: cancelled'; a steer is left for the next run", Anchor: "internal/agent.cancelSkipMsg"},
 		{ID: "d_deny_skipped", Area: "tool_dispatch", Label: "An earlier call of this message got a plain deny: skipped without an approval prompt", Anchor: "internal/agent.denySkipMsg"},
 		{ID: "d_steered", Area: "tool_dispatch", Label: "Steer arrived before this call: skipped, model told to call again if needed", Anchor: "internal/agent.steerSkipMsg"},
@@ -151,7 +151,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 				agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "edit", InputJSON: `{"path":"parser/parser.go","old_string":"x","new_string":"y"}`},
 				result("edit: old_string not found in parser/parser.go", true),
 			)}},
-		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).run"},
+		{ID: "d_after", Area: "tool_dispatch", Label: "All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user", Anchor: "internal/agent.(*Agent).runCalls"},
 	}
 	edges := []fcEdge{
 		{"r_attach", "r_start", ""},

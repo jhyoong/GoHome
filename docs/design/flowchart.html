@@ -757,7 +757,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  d_each[&quot;For each tool call, in order&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runCalls&lt;/small&gt;&quot;]
   d_cancelled[&quot;Run cancelled: result 'skipped: cancelled'; a steer is left for the next run&lt;br/&gt;&lt;small&gt;internal/agent.cancelSkipMsg&lt;/small&gt;&quot;]
   d_deny_skipped[&quot;An earlier call of this message got a plain deny: skipped without an approval prompt&lt;br/&gt;&lt;small&gt;internal/agent.denySkipMsg&lt;/small&gt;&quot;]
   d_steered[&quot;Steer arrived before this call: skipped, model told to call again if needed&lt;br/&gt;&lt;small&gt;internal/agent.steerSkipMsg&lt;/small&gt;&quot;]
@@ -788,7 +788,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   d_result_err[&quot;Tool returned an error result&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.recordToolResult&lt;/small&gt;&quot;]
   click d_result_err &quot;#screen-d_result_err&quot;
   class d_result_err hasScreen
-  d_after[&quot;All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.run&lt;/small&gt;&quot;]
+  d_after[&quot;All results sent as one message; final steer check, but not after a plain deny: an unread message goes back to the user&lt;br/&gt;&lt;small&gt;internal/agent.#40;*Agent#41;.runCalls&lt;/small&gt;&quot;]
   r_resume__from[&quot;Agent loop: Resume a parked session: take up the last reply at its parked call, with the results saved before it. Nothing is sent to the model first; a cancel is recorded, never cut from the history -#gt;&quot;]
   click r_resume__from &quot;#area-agent_loop&quot;
   class r_resume__from ext
