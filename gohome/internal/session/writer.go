@@ -74,7 +74,12 @@ func endsMidLine(w *os.File) bool {
 }
 
 func (w *Writer) Emit(ev any) {
-	if !w.send(ev) {
+	line, err := encodeLine(ev)
+	if err != nil {
+		w.setErr(err)
+		return
+	}
+	if !w.send(lineReq{line: line, sync: isCritical(ev)}) {
 		slog.Warn("session: dropping event emitted after close", "type", fmt.Sprintf("%T", ev))
 	}
 }
@@ -105,14 +110,28 @@ type lenReq struct{ reply chan int64 }
 
 type truncateReq struct{ n int64 }
 
-type syncedReq struct {
-	ev    any
-	reply chan error
+type lineReq struct {
+	line   []byte
+	sync   bool
+	synced chan error
+}
+
+func encodeLine(ev any) ([]byte, error) {
+	line, err := EncodeEvent(ev)
+	if err != nil {
+		return nil, err
+	}
+	return append(line, '\n'), nil
 }
 
 func (w *Writer) EmitSynced(ev any) error {
+	line, err := encodeLine(ev)
+	if err != nil {
+		w.setErr(err)
+		return err
+	}
 	reply := make(chan error, 1)
-	if !w.send(syncedReq{ev, reply}) {
+	if !w.send(lineReq{line: line, sync: true, synced: reply}) {
 		return errors.New("the session file is closed")
 	}
 	return <-reply
@@ -180,15 +199,15 @@ func isCritical(ev any) bool {
 func (w *Writer) run() {
 	defer close(w.done)
 	for batch := w.take(); len(batch) > 0; batch = w.take() {
-		for i, ev := range batch {
+		for i, req := range batch {
 			batch[i] = nil
-			w.handle(ev)
+			w.handle(req)
 		}
 	}
 }
 
-func (w *Writer) handle(ev any) {
-	switch req := ev.(type) {
+func (w *Writer) handle(req any) {
+	switch req := req.(type) {
 	case lenReq:
 		size, err := w.size()
 		if err != nil {
@@ -202,12 +221,12 @@ func (w *Writer) handle(ev any) {
 		if err := w.cutTo(req.n); err != nil {
 			w.setErr(fmt.Errorf("the cancelled message is still in the file and comes back when the session is resumed: %w", err))
 		}
-	case syncedReq:
-		err := w.write(req.ev, true)
+	case lineReq:
+		err := w.write(req)
 		w.setErr(err)
-		req.reply <- err
-	default:
-		w.setErr(w.write(ev, false))
+		if req.synced != nil {
+			req.synced <- err
+		}
 	}
 }
 
@@ -229,12 +248,8 @@ func (w *Writer) cutTo(n int64) error {
 	return nil
 }
 
-func (w *Writer) write(ev any, mustSync bool) error {
-	line, err := EncodeEvent(ev)
-	if err != nil {
-		return err
-	}
-	line = append(line, '\n')
+func (w *Writer) write(req lineReq) error {
+	line := req.line
 	if w.midLine {
 		line = append([]byte{'\n'}, line...)
 	}
@@ -244,9 +259,9 @@ func (w *Writer) write(ev any, mustSync bool) error {
 		w.midLine = line[n-1] != '\n'
 	}
 	failed := err != nil
-	if !failed && (mustSync || isCritical(ev)) {
+	if !failed && req.sync {
 		err = w.sync()
-		failed = err != nil && mustSync
+		failed = err != nil && req.synced != nil
 	}
 	if failed && n > 0 {
 		if cutErr := w.cutTo(w.known - int64(n)); cutErr != nil {

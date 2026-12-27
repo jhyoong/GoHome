@@ -382,7 +382,7 @@ func userBlocks(text string, refs []common.ImageRef) []common.Block {
 
 func (a *Agent) appendUserMessage(sess *session.Session, blocks []common.Block) {
 	sess.History = append(sess.History, common.Message{Role: common.RoleUser, Content: blocks})
-	a.save(session.UserMessage{Content: slices.Clone(blocks)})
+	a.save(session.UserMessage{Content: blocks})
 }
 
 func joinUserMessages(msgs []common.Message) []common.Message {
@@ -538,7 +538,7 @@ func (a *Agent) recordToolResult(sess *session.Session, toolUseID string, res to
 		Content:   res.Content,
 		IsError:   res.IsError,
 		Dir:       shellDir(sess),
-		Images:    slices.Clone(res.Images),
+		Images:    res.Images,
 		Skip:      res.Skip,
 	})
 
