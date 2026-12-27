@@ -250,7 +250,7 @@ func (e *SettingsEditor) modelCells(name string, view config.Settings) (value, s
 			parts = append(parts, p)
 		}
 	}
-	if incomplete(mc) {
+	if len(mc.Missing()) > 0 {
 		parts = append(parts, "incomplete")
 	}
 	value = strings.Join(parts, " · ")

@@ -42,3 +42,22 @@ func TestSaveByHashNeedsDir(t *testing.T) {
 		t.Errorf("working folder holds %d entries, want 0", len(entries))
 	}
 }
+
+func TestSaveByHash_WrongSizeIsWrittenAgain(t *testing.T) {
+	dir := t.TempDir()
+	data := []byte("image bytes")
+	path, _, err := SaveByHash(dir, data, ".png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, existed, err := SaveByHash(dir, data, ".png")
+	if err != nil || again != path || existed {
+		t.Fatalf("save over an empty file = %q, %v, %v; want %q, false, nil", again, existed, err, path)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, data) {
+		t.Errorf("file = %q, want %q", got, data)
+	}
+}

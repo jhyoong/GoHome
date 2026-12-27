@@ -34,7 +34,13 @@ func (m *Model) openSettingsEditor(tab int) error {
 }
 
 func (m *Model) openConfigWizard(files ConfigFiles) {
-	current, _ := config.ReadObject(files.GlobalPath)
+	current, err := config.ReadObject(files.GlobalPath)
+	if err != nil {
+		if err := m.openSettingsEditor(tabGlobal); err != nil {
+			m.statusMsg = "/config: " + err.Error()
+		}
+		return
+	}
 	m.activeModal = NewConfigWizard(WizardOptions{
 		Path:        files.GlobalPath,
 		ProjectPath: files.ProjectPath,

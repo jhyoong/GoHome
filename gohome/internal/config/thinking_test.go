@@ -97,11 +97,11 @@ func TestValidateMaxTokensField(t *testing.T) {
 }
 
 func TestResolveModel(t *testing.T) {
-	r, err := ResolveModel("m", ModelConfig{Wire: WireAnthropic, ContextWindow: 1000})
+	r, err := ResolveModel("m", ModelConfig{Wire: WireAnthropic, BaseURL: "http://x", ModelName: "m", ContextWindow: 1000})
 	if err != nil || r.MaxTokens != DefaultMaxTokens || r.Thinking != common.ThinkingModeAdaptive || r.ThinkingBudget != 0 {
 		t.Errorf("defaults: %+v, %v", r, err)
 	}
-	r, err = ResolveModel("m", ModelConfig{Wire: WireAnthropic, ContextWindow: 1000, MaxTokens: 4000, ThinkingBudget: 2000})
+	r, err = ResolveModel("m", ModelConfig{Wire: WireAnthropic, BaseURL: "http://x", ModelName: "m", ContextWindow: 1000, MaxTokens: 4000, ThinkingBudget: 2000})
 	if err != nil || r.MaxTokens != 4000 || r.Thinking != common.ThinkingModeBudget || r.ThinkingBudget != 2000 {
 		t.Errorf("set values: %+v, %v", r, err)
 	}

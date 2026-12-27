@@ -373,7 +373,13 @@ func (w *ConfigWizard) buildStep() {
 		}, func(v string) error { w.promptCache = v == "on"; return nil }, "", nil)
 
 	case wizardStepConfigName:
-		w.textOnly("Enter config name (key in modelConfig map, e.g. claude):", func(v string) error { w.configName = v; return nil })
+		w.textOnly("Enter config name (key in modelConfig map, e.g. claude):", func(v string) error {
+			if err := checkModelConfigName(v); err != nil {
+				return err
+			}
+			w.configName = v
+			return nil
+		})
 
 	case wizardStepSudoCache:
 		w.selectStep("Cache sudo password in memory for the session?", []SelectItem{

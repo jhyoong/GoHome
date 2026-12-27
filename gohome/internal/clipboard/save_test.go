@@ -71,6 +71,17 @@ func TestSaveCreatesDir(t *testing.T) {
 	}
 }
 
+func TestSaveRefusesWhatCannotBeSent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "clipboard")
+	_, err := Save(dir, make([]byte, 21<<20))
+	if err == nil || err.Error() != "file is 21.0 MB, the limit is 20 MB" {
+		t.Errorf("err = %v, want the size limit", err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("folder: %v, want nothing written", err)
+	}
+}
+
 func TestCleanRemovesOld(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()

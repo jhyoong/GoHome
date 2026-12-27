@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -257,6 +258,7 @@ func TestLoad_Merge(t *testing.T) {
 			}
 			want := Settings{AutoCompact: true, ModelConfig: map[string]ModelConfig{}}
 			c.want(&want)
+			got.sources = nil
 			if !reflect.DeepEqual(got, want) {
 				t.Errorf("settings differ:\n got %+v\nwant %+v", got, want)
 			}
@@ -502,8 +504,8 @@ func TestLoad_ChecksEveryField(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			g, p := writeLayers(t, c.global, c.project)
 			_, err := Load(g, p)
-			if err == nil || !strings.HasPrefix(err.Error(), c.wantErr) {
-				t.Errorf("err = %v, want it to start with %q", err, c.wantErr)
+			if err == nil || !strings.Contains(err.Error(), ".json: "+c.wantErr) {
+				t.Errorf("err = %v, want a file name and then %q", err, c.wantErr)
 			}
 		})
 	}
@@ -529,20 +531,37 @@ func TestLoad_KeepsValidValues(t *testing.T) {
 	}
 }
 
-func TestLoad_DocsExample(t *testing.T) {
-	doc, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "CONFIGURATION.md"))
+func TestLoad_DocsExamples(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "CONFIGURATION.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, rest, _ := strings.Cut(strings.ReplaceAll(string(doc), "\r\n", "\n"), "## Example\n")
-	_, rest, _ = strings.Cut(rest, "```json\n")
-	body, _, ok := strings.Cut(rest, "```")
-	if !ok {
-		t.Fatal("no example in docs/CONFIGURATION.md")
-	}
-	s, err := Load(writeRaw(t, t.TempDir(), "g.json", body), "")
-	if err != nil || len(s.ModelConfig) != 2 {
-		t.Errorf("settings %+v, err %v", s, err)
+	doc := strings.ReplaceAll(string(data), "\r\n", "\n")
+	for _, c := range []struct {
+		heading string
+		models  []int
+	}{
+		{"## Example", []int{2}},
+		{"## Slow servers and overnight runs", []int{1, 1}},
+	} {
+		_, section, _ := strings.Cut(doc, "\n"+c.heading+"\n")
+		section, _, _ = strings.Cut(section, "\n## ")
+		blocks := strings.Split(section, "```json\n")[1:]
+		if len(blocks) != len(c.models) {
+			t.Fatalf("%s: %d examples, want %d", c.heading, len(blocks), len(c.models))
+		}
+		for i, b := range blocks {
+			body, _, _ := strings.Cut(b, "```")
+			s, _, err := DiagnoseStartup(writeRaw(t, t.TempDir(), "g.json", body), "", "")
+			if err != nil || len(s.ModelConfig) != c.models[i] {
+				t.Errorf("%s, example %d: %d models, err %v", c.heading, i+1, len(s.ModelConfig), err)
+			}
+			dec := json.NewDecoder(strings.NewReader(body))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&Settings{}); err != nil {
+				t.Errorf("%s, example %d: %v", c.heading, i+1, err)
+			}
+		}
 	}
 }
 

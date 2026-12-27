@@ -26,9 +26,9 @@ import (
 func TestNewClientErrors(t *testing.T) {
 	t.Setenv("GOHOME_TEST_UNSET_KEY", "")
 	s := config.Settings{ModelConfig: map[string]config.ModelConfig{
-		"nokey": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", APIKeyEnv: "GOHOME_TEST_UNSET_KEY"},
+		"nokey": {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 8000, APIKeyEnv: "GOHOME_TEST_UNSET_KEY"},
 		"wire":  {Wire: "bogus", BaseURL: "http://127.0.0.1:1", ModelName: "m"},
-		"ok":    {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small"},
+		"ok":    {Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "small", ContextWindow: 8000},
 	}}
 
 	if _, _, err := newClient(s, "missing"); err == nil || err.Error() != `model config "missing" not found` {
@@ -37,7 +37,7 @@ func TestNewClientErrors(t *testing.T) {
 	if _, _, err := newClient(s, "nokey"); !errors.Is(err, config.ErrAPIKeyEnvNotSet) || !strings.HasPrefix(err.Error(), `model config "nokey": `) {
 		t.Errorf("nokey: err = %v", err)
 	}
-	if _, _, err := newClient(s, "wire"); err == nil || !strings.Contains(err.Error(), `model config "wire": cannot create LLM client: unknown wire`) {
+	if _, _, err := newClient(s, "wire"); err == nil || !strings.Contains(err.Error(), `model config "wire": unknown wire "bogus"`) {
 		t.Errorf("wire: err = %v", err)
 	}
 	client, mc, err := newClient(s, "ok")
@@ -109,7 +109,7 @@ func TestRunHeadlessJSONLRemovesBlankSession(t *testing.T) {
 
 		a := &app{
 			home: dir, cwd: dir, cfgName: "m",
-			mc:     config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			mc:     config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
 			client: &llmtest.Client{Err: errors.New("boom")},
 			wl:     wl, dl: dl, registry: tools.NewRegistry(),
 			sess: sess, writer: writer, created: created,
@@ -209,7 +209,7 @@ func TestHeadlessQuestionTool(t *testing.T) {
 		dl := guard.LoadDenylist("", "")
 		a := &app{
 			home: dir, cwd: dir, cfgName: "m",
-			mc:       config.ModelConfig{ModelName: "m", ContextWindow: 32000},
+			mc:       config.ModelConfig{Wire: config.WireOpenAI, BaseURL: "http://127.0.0.1:1", ModelName: "m", ContextWindow: 32000},
 			settings: config.Settings{}.WithDefaults(),
 			client:   &llmtest.Client{},
 			wl:       wl, dl: dl, registry: tools.NewRegistry(),

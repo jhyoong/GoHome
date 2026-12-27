@@ -143,3 +143,24 @@ func TestStartupWizardPassesDropped(t *testing.T) {
 		t.Errorf("onSave(%q, %v)", gotPath, gotDropped)
 	}
 }
+
+func TestRepairDropsUnfinishedClassifierModel(t *testing.T) {
+	w := repairWizard(t, `{
+  "defaultModel": "local",
+  "modelConfig": {
+    "local": {"wire": "openai", "baseURL": "http://l", "modelName": "q", "contextWindow": 8000},
+    "small": {"contextWindow": 4000}
+  },
+  "autoMode": {"model": "small"}
+}`)
+	pressEnter(w, 15)
+	if w.step != wizardStepDenylistOffer {
+		t.Fatalf("step = %s errMsg = %q", w.step, w.errMsg)
+	}
+	if got := strings.Join(w.Dropped(), ","); got != "autoMode" {
+		t.Errorf("dropped = %q, want the setting that stops the next start", got)
+	}
+	if _, ok := readSaved(t, w)["modelConfig"].(map[string]any)["small"]; !ok {
+		t.Error("the unfinished config was lost")
+	}
+}

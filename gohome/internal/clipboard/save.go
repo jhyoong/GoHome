@@ -11,6 +11,9 @@ import (
 )
 
 func Save(dir string, png []byte) (string, error) {
+	if err := gimage.CheckSize(int64(len(png))); err != nil {
+		return "", err
+	}
 	path, existed, err := gimage.SaveByHash(dir, png, ".png")
 	if err != nil {
 		return "", err

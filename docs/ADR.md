@@ -65,7 +65,7 @@ The global and project settings were merged field by field in Go code. A project
 ### Consequences
 
 - One merge rule for all keys. New settings fields need no merge code.
-- A value of the wrong type is an error that names the file.
+- A value of the wrong type is an error that names the file. A check of the merged settings looks up which file set the key and names that file.
 
 ## ADR-005: Auto-compaction is on by default, and uses the context window of the active model
 
@@ -162,7 +162,7 @@ Local model servers often have one slot, or a few, and queue the rest. A large p
 - **Both timeouts are set per model.** A user with slow hardware raises them, and the error names the setting.
 - **Other failures are retried** when they mean that the server is not working on the prompt: no connection, 409, 429, other 5xx, a transient error in the stream, and a stream that ended early. In a stream, this stops at the first event that reaches the caller. All retries of a request share one count. Replies, compaction and the classifier use the same code (`common.StreamRequest`).
 - **A server that has done its work is not asked again.** These are errors that say what is wrong:
-  - *A 200 reply with text that is not an event stream,* such as a login page. The body decides, not the content type, because some local servers send a real stream with a wrong content type.
+  - *A 200 reply with text that is not an event stream,* such as a login page. The body decides, because some local servers send a real stream with a wrong content type. The one exception is `text/html`, which is never a stream: a web page can hold a line that looks like one.
   - *OpenAI wire:* `[DONE]` with no `finish_reason`, when a tool call is cut off or there is no text and no tool call. A text reply is accepted, because some servers leave out `finish_reason`.
   - *Anthropic wire:* `message_stop` with a tool call that has no `content_block_stop` and no complete JSON. When the stop reason says that the model was cut off, the call is passed on, and the agent refuses it as invalid input.
 - **The text of an error response is read for at most 10 seconds.** The status has arrived, so the server is done, and the status decides about a retry. The limit does not follow `idleTimeoutMs`, which can be hours.
@@ -376,8 +376,8 @@ Merged into ADR-024.
 ### Decision
 
 - **Merge, not replace.** The wizard sets the keys it asks about and keeps every other key, also keys it does not know. Two exceptions: it removes model fields that the chosen wire does not use, and all of `webSearch` when web search is off. The denylist step only adds missing built-in patterns.
-- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored.
-- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file.
+- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored. `wire`, `baseURL` and `modelName` are required only in the model configs that are used (the default model or `--model`, and `autoMode.model`), so an unfinished second config does not stop the start.
+- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file, also when it names an unfinished config: the wizard sets the default model, so it would not repair that one.
 - **A project file is never changed.** When it is at fault, an interactive start skips it for that run, so an old project file cannot lock the user out.
 - **A repair keeps what still works.** gohome makes a backup and writes the wizard's values. Then it adds the other old settings one at a time, and keeps each one only if the file still loads. Leaving without a save exits with the original error.
 - **The wizard never saves a file that would not load** together with the project file of the current folder.
@@ -603,7 +603,7 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 - Each new setting needs one row in the table.
 - Files are not watched. The editor reads them when it opens, after `$EDITOR`, and when a save finds a change. A change in the very short time between that check and the write is lost.
 - Key order in a saved file can change.
-- The setup wizard stays for the first start and for repair (ADR-020).
+- The setup wizard stays for the first start and for repair (ADR-020). `/config` offers it only when the global file can be read, because a repair needs a backup and belongs to the start.
 
 ## ADR-029: A cancel before any tool runs removes the request
 

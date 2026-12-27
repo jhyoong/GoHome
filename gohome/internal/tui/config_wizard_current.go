@@ -96,11 +96,11 @@ func (w *ConfigWizard) keepFor(s wizardStep) (display string, apply func(), ok b
 		if c.name == "" {
 			return "", nil, false
 		}
-		if _, ok := rawString(e, "apiKeyEnv"); ok {
-			return "Environment variable", func() { w.keySource = "env" }, true
-		}
 		if _, ok := rawString(e, "apiKey"); ok {
 			return "Literal value", func() { w.keySource = "literal" }, true
+		}
+		if _, ok := rawString(e, "apiKeyEnv"); ok {
+			return "Environment variable", func() { w.keySource = "env" }, true
 		}
 		return "No key", func() { w.keySource = "none" }, true
 	case wizardStepKeyValue:

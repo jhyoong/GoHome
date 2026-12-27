@@ -109,3 +109,18 @@ func TestSSEFrames_UnexpectedEOFIsEndedEarly(t *testing.T) {
 		t.Errorf("RetryableStreamError(%v) = false, want true", got[1].Err)
 	}
 }
+
+func TestSSEFrames_LongLines(t *testing.T) {
+	long := strings.Repeat("x", 3<<20)
+	got := collect("data: " + long + "\n\n")
+	if len(got) != 1 || got[0].Err != nil || got[0].Data != long {
+		t.Fatalf("got %d frames, want the long one", len(got))
+	}
+	got = collect("data: " + strings.Repeat("x", maxSSELine) + "\n\n")
+	if len(got) != 1 || got[0].Err == nil || !strings.Contains(got[0].Err.Error(), "a line of the reply is longer than 16 MB") {
+		t.Fatalf("got %d frames, want one error that names the limit", len(got))
+	}
+	if RetryableStreamError(got[0].Err) {
+		t.Error("a line that is too long would be asked for again")
+	}
+}

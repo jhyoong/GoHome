@@ -9,6 +9,7 @@ gohome reads `~/.gohome/settings.json` (global) and `./.gohome/settings.json` (p
 - [Top-level fields](#top-level-fields)
 - [System prompt](#system-prompt-systemprompt)
 - [Retry settings](#retry-settings-retry) and [timeouts](#timeouts)
+- [Slow servers and overnight runs](#slow-servers-and-overnight-runs)
 - [Web search](#web-search-settings-websearch)
 - [Auto mode](#auto-mode-settings-automode)
 - [Theme](#theme-settings-theme)
@@ -42,7 +43,11 @@ Project-level settings live in `./.gohome/settings.json` and are merged on top o
 
 **Check the `.gohome` folder of a repository you do not trust before you start `gohome` in it.** Its settings can send an environment variable to another server as the API key, and its whitelist can allow tool calls without a prompt.
 
-A value outside its range, such as `"autoCompactPct": 80`, stops `gohome` at startup with an error that names the key and the range. Every value that is set is checked, also in a model config that is not in use. `contextWarnPct` must be below `contextCritPct`. A `0` or `""` that means the default is valid. The merged settings are checked, so a wrong global value is not seen in a project that overrides it. When the global file is at fault, an interactive start opens the [setup wizard](#setup-wizard) to repair it.
+A value outside its range, such as `"autoCompactPct": 80`, stops `gohome` at startup with an error that names the key and the range. Every value that is set is checked, also in a model config that is not in use. `contextWarnPct` must be below `contextCritPct`. A `0` or `""` that means the default is valid. The merged settings are checked, so a wrong global value is not seen in a project that overrides it. An empty file counts as a file with no settings.
+
+The error starts with the name of the file that sets the key. When a required key is missing, it names the files that hold the rest of that model config.
+
+A model config that is used must have `wire`, `baseURL` and `modelName`. This is checked for the default model (or the one from `--model`) and for `autoMode.model`, so you can leave another model config unfinished, except for `contextWindow`. When the global file is at fault, an interactive start opens the [setup wizard](#setup-wizard) to repair it.
 
 ## Example
 
@@ -126,11 +131,11 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 
 | Field | Default | Description |
 |---|---|---|
-| `wire` | — | Wire protocol: `"anthropic"` or `"openai"` |
-| `baseURL` | — | Base URL of the LLM endpoint (`http` or `https`, with a host). On the OpenAI wire gohome adds `/chat/completions`, so most servers need a URL that ends in `/v1`. On the Anthropic wire it adds `/v1/messages`, and a URL that already ends in `/v1` works too. A slash at the end is ignored. When the server answers 404, the error names the full URL |
+| `wire` | (required) | Wire protocol: `"anthropic"` or `"openai"` |
+| `baseURL` | (required) | Base URL of the LLM endpoint (`http` or `https`, with a host). On the OpenAI wire gohome adds `/chat/completions`, so most servers need a URL that ends in `/v1`. On the Anthropic wire it adds `/v1/messages`, and a URL that already ends in `/v1` works too. A slash at the end is ignored. When the server answers 404, the error names the full URL |
 | `apiKey` | — | Literal API key (use `apiKeyEnv` instead to avoid storing secrets). Takes precedence over `apiKeyEnv` |
 | `apiKeyEnv` | — | Environment variable name whose value is used as the API key. If the variable is unset or empty, `gohome` stops at startup (and `/model` refuses the config), since that is most likely a typo or a missing `export`. With neither `apiKey` nor `apiKeyEnv` set, no key is used and no auth header (`X-API-Key` or `Authorization`) is sent |
-| `modelName` | — | Model name sent to the LLM provider |
+| `modelName` | (required) | Model name sent to the LLM provider |
 | `contextWindow` | (required) | Context window size in tokens. Used for the usage display and to decide when auto-compaction runs. A model config without it stops `gohome` at startup. gohome is designed and tested for 128k tokens or more (ADR-025); a smaller window is accepted, but compaction runs often and some features may not fit |
 | `maxTokens` | `16384` | Max output tokens per LLM turn |
 | `maxTokensField` | `"max_tokens"` | OpenAI wire only: the request field that carries the output limit, `"max_tokens"` or `"max_completion_tokens"` (needed by newer OpenAI models). Any other value is a config error. Ignored on the Anthropic wire |
@@ -227,6 +232,65 @@ None of these timeouts is retried: the server may still be working on the prompt
 }
 ```
 
+## Slow servers and overnight runs
+
+The defaults suit a server that answers within a few minutes. All values below are in milliseconds, except `maxRetries`.
+
+**A slow server with a long queue.** The request can wait for an hour before the first token, so both timeouts are raised to one hour. A timeout is never retried, so a value that is too low ends the turn. The classifier of auto mode uses the same server here, so its limit of 30 seconds is raised too.
+
+```json
+{
+  "modelConfig": {
+    "slow-server": {
+      "wire": "openai",
+      "baseURL": "http://192.168.1.20:8080/v1",
+      "modelName": "qwen",
+      "contextWindow": 131072,
+      "headerTimeoutMs": 3600000,
+      "idleTimeoutMs": 3600000
+    }
+  },
+  "defaultModel": "slow-server",
+  "autoMode": {
+    "timeoutMs": 3600000
+  }
+}
+```
+
+**A run that may take all night.** Nobody is there to send the message again, so a failed request is retried until it works, with at most 5 minutes between two tries. This also covers a server that restarts. Shell commands may run for up to 4 hours when the model asks for it. `shellTimeoutMs` stays at 2 minutes for calls that ask for no time limit.
+
+```json
+{
+  "modelConfig": {
+    "night": {
+      "wire": "openai",
+      "baseURL": "http://192.168.1.20:8080/v1",
+      "modelName": "qwen",
+      "contextWindow": 131072,
+      "headerTimeoutMs": 14400000,
+      "idleTimeoutMs": 14400000
+    }
+  },
+  "defaultModel": "night",
+  "retry": {
+    "mode": "exponential",
+    "maxRetries": -1,
+    "baseMs": 1000,
+    "maxDelayMs": 300000
+  },
+  "autoMode": {
+    "timeoutMs": 3600000
+  },
+  "maxShellTimeoutMs": 14400000
+}
+```
+
+- `retry` does not apply to a timeout, so `maxRetries: -1` does not replace the two timeouts.
+- With these timeouts, a server that hangs is noticed only after 4 hours.
+- `autoMode.timeoutMs` covers one classifier call with its retries. The classifier retries `autoMode.maxClassifierRetries` times (default `1`), not `maxRetries`. When it fails, a headless run refuses the tool call, and the TUI asks you.
+- Changes to `autoMode` and `maxShellTimeoutMs` need a restart.
+- For a run without the TUI, see [Headless mode](HEADLESS.md). To leave a run from the TUI, see [Background runs](BACKGROUND.md).
+
 ## Web search settings (`webSearch`)
 
 The `web_search` and `web_fetch` tools are registered only when the `webSearch` block is set. Without it, neither tool exists. A bad block stops `gohome` at startup. Changes need a restart.
@@ -255,7 +319,7 @@ Optional. Used only by auto mode (`--auto` or `/auto`). A project block override
 
 | Field | Default | Description |
 |---|---|---|
-| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name, or an `apiKeyEnv` naming an unset variable, stops `gohome` at startup |
+| `model` | — | Name of a `modelConfig` entry for the auto mode classifier. When unset, the classifier uses the active main model and follows `/model` switches. An unknown name, a model config with no `wire`, `baseURL` or `modelName`, or an `apiKeyEnv` naming an unset variable, stops `gohome` at startup |
 | `maxClassifierRetries` | `1` | Retries for a classifier request: `0` or more. It replaces `maxRetries` of the classifier model's retry settings; the other retry fields still apply. `-1` is not accepted, because an endless retry would hold up every approval prompt. A failed classifier call sends the tool call to the approval prompt |
 | `maxTokens` | `512` | Output token limit of a classifier request. `0` or unset uses the default; a negative value stops `gohome` at startup. Raise it for a reasoning model that spends tokens thinking before it answers, or set `chatTemplateEnableThinking` on the classifier model config |
 | `timeoutMs` | `30000` (30 s) | Time limit in milliseconds for one classifier call, retries included. `0` or unset uses the default; a negative value stops `gohome` at startup. When it runs out, the tool call goes to the approval prompt |
@@ -340,13 +404,13 @@ Auto-compaction automatically summarizes your conversation history when the cont
 
 ## Setup wizard
 
-The wizard runs at first start (no model configured) and from the "Run setup wizard" row in `/config`. It asks for:
+The wizard runs at first start (no model configured) and from the "Run setup wizard" row in `/config`. The row is not there when the global file cannot be read: fix the file with Ctrl+E on the Global tab, or restart `gohome` to repair it. The wizard asks for:
 
 - **Model:**
   - wire, base URL, API key source and value, model name, context window, max output tokens
   - OpenAI wire: reasoning effort and `maxTokensField`
   - Anthropic wire: thinking (and a budget in budget mode), reasoning effort and prompt caching
-  - the config name
+  - the config name (without a `.`, as in the settings editor)
 - **Sudo password cache.**
 - **Web search:** off, or SearXNG with a base URL.
 - **System prompt:** extra instructions, saved as `systemPrompt.append`.
@@ -362,7 +426,7 @@ How it saves:
 - It does not save a file that would fail to load together with your project file.
 
 **A settings file that fails to load:**
-- *Interactive start:* if the global `~/.gohome/settings.json` fails to load on its own, or its own `defaultModel` fails the startup checks (an unknown `thinking` or `maxTokensField` value, or a missing entry), and the project file is fine on its own:
+- *Interactive start:* if the global `~/.gohome/settings.json` fails to load on its own, or its own `defaultModel` or `autoMode.model` fails the startup checks (an unknown `wire`, `thinking` or `maxTokensField` value, no `wire`, `baseURL` or `modelName`, or a missing entry), and the project file is fine on its own:
   1. gohome copies it to `settings.json.bak-YYYYMMDD-HHMMSS` and opens the wizard in repair mode.
   2. Keep current offers the values from the broken file that are still valid.
   3. On save, the wizard's values are written first. Then every other setting from the broken file that still loads is carried over, one at a time, and a notice lists the ones that were dropped. The model, system prompt and theme apply at once. Other carried-over settings (shell, web search, auto mode, compaction) apply after a restart.
