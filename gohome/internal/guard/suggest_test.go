@@ -187,6 +187,7 @@ func TestSuggest_Assignments(t *testing.T) {
 }
 
 func TestSuggest_UnsafeFormGivesNoSuggestion(t *testing.T) {
+	withGOOS(t, "linux")
 	for _, cmd := range []string{
 		"find . -delete", "find . -exec rm {} +", "find . -name x -fprint out", "sudo find . -delete",
 		"git diff --output=x", "git -c a.b=c log", "git format-patch -o out HEAD", "timeout 5 git -p log",

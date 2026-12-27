@@ -842,5 +842,5 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 
 - A command that never matches is treated as one with no rule, so the mode decides. In the normal mode, this is why `cd X && cmd` still prompts (follow-up 4).
 - A rule can be accepted and still never allow anything, such as `^cd x && go test`: every command it describes has `&&`. In a rule, `*` is a regex repeat and not a glob: `^go test *` allows `go test ./...`, but not a command with an unquoted `*`.
-- The checks read quotes with a scanner, not a shell parser. Follow-up 57 lists where it differs from PowerShell.
+- The checks read quotes with a scanner, not a shell parser. On Windows it uses the escape character of PowerShell, and a quote that PowerShell 5.1 passes on changed never matches a rule. The sudo check reads quotes as a POSIX shell only, because no password is asked for on Windows.
 - A change to what counts as open or unsafe changes what users approve without seeing. Update `docs/APPROVALS.md` with it.

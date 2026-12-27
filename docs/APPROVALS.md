@@ -98,7 +98,7 @@ Even with a matching rule, some commands are never auto-approved. They get no su
 - A `git config` call that changes a setting, because settings such as `alias.*` and `core.pager` name programs. Reading stays possible, for example `git config --get user.name`, `git config user.name` and `git config --list`.
 - A command that starts with a shell keyword (`!`, `if`, `then`, `elif`, `else`, `while`, `until`, `do`), also after a wrapper.
 - A command that contains `$'...'`, a `${`, an unbalanced quote, or a `{`, `[`, `*` or `?` outside quotes (and not escaped with a backslash), because bash expands braces, globs and subscripts in ways that can hide flags.
-- On Windows, a command that contains `(`.
+- On Windows, a command that contains `(`, `--%`, `""`, a backslash directly before a quote, a double quote inside single quotes, or a typographic quote or dash. PowerShell reads or passes on these in ways that can hide flags. There, a backslash is a normal character and does not escape a space or a quote.
 
 The checks for `find` and `git` also apply after leading `NAME=value` words or a wrapper, for example `nice -n 5 find` or `timeout 60 git`. Quotes and backslashes are ignored when checking.
 

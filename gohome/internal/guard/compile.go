@@ -113,8 +113,10 @@ func neverMatches(cmd string) bool {
 	return hasShellOperator(cmd) || hasUnsafeForm(cmd) || strings.Contains(cmd, "$'") || unquotedExpansion(cmd) >= 0
 }
 
+var powerShellRequotes = regexp.MustCompile("[\u2013-\u2015\u2018-\u201e]" + `|\\['"]|""|'[^']*"[^']*'|--%`)
+
 func hasShellOperator(cmd string) bool {
-	if hostGOOS == "windows" && strings.Contains(cmd, "(") {
+	if hostGOOS == "windows" && (strings.Contains(cmd, "(") || powerShellRequotes.MatchString(cmd)) {
 		return true
 	}
 	return strings.ContainsAny(cmd, ";&|\n\r`<>") || strings.Contains(cmd, "$(") ||

@@ -28,6 +28,9 @@ func stripQuotes(s string) string {
 }
 
 func normWord(w string) (name, unversioned string) {
+	if hostGOOS == "windows" {
+		w = strings.ReplaceAll(w, `\`, "/")
+	}
 	w = stripQuotes(w)
 	if i := strings.LastIndex(w, "/"); i >= 0 {
 		w = w[i+1:]
@@ -145,48 +148,56 @@ func isFlagValue(words []string, i, j int, cmd string) bool {
 	return true
 }
 
+func escapeChar() rune {
+	if hostGOOS == "windows" {
+		return '`'
+	}
+	return '\\'
+}
+
 func splitWords(s string) (words []string, open bool) {
+	words, _, open = scanWords(s)
+	return words, open
+}
+
+func scanWords(s string) (words, raw []string, open bool) {
 	var sb strings.Builder
-	inWord := false
+	start := -1
 	var quote rune
 	escaped := false
-	rs := []rune(s)
-	for i, r := range rs {
+	escape := escapeChar()
+	end := func(i int) {
+		if start >= 0 {
+			words, raw = append(words, sb.String()), append(raw, s[start:i])
+			sb.Reset()
+			start = -1
+		}
+	}
+	for i, r := range s {
+		if (r == ' ' || r == '\t') && quote == 0 && !escaped {
+			end(i)
+			continue
+		}
+		if start < 0 {
+			start = i
+		}
 		switch {
-		case r == '$' && quote == 0 && !escaped && i+1 < len(rs) && (rs[i+1] == '\'' || rs[i+1] == '"'):
-			inWord = true
 		case escaped:
 			sb.WriteRune(r)
 			escaped = false
-		case quote != 0:
-			if r == quote {
-				quote = 0
-			} else if r == '\\' && quote == '"' {
-				escaped = true
-			} else {
-				sb.WriteRune(r)
-			}
-		case r == '\'' || r == '"':
-			quote = r
-			inWord = true
-		case r == '\\':
+		case r == '$' && quote == 0 && (strings.HasPrefix(s[i+1:], "'") || strings.HasPrefix(s[i+1:], `"`)):
+		case quote != 0 && r == quote:
+			quote = 0
+		case r == escape && quote != '\'':
 			escaped = true
-			inWord = true
-		case r == ' ' || r == '\t':
-			if inWord {
-				words = append(words, sb.String())
-				sb.Reset()
-				inWord = false
-			}
+		case quote == 0 && (r == '\'' || r == '"'):
+			quote = r
 		default:
 			sb.WriteRune(r)
-			inWord = true
 		}
 	}
-	if inWord {
-		words = append(words, sb.String())
-	}
-	return words, quote != 0 || escaped
+	end(len(s))
+	return words, raw, quote != 0 || escaped
 }
 
 func (lw literalWords) check(i int, pat string) (string, error) {
@@ -526,29 +537,21 @@ func unquotedBracket(s string) int { return unquotedAny(s, "{[") }
 func unquotedExpansion(s string) int { return unquotedAny(s, "{[*?") }
 
 func unquotedAny(s, chars string) int {
-	var quote byte
+	var quote rune
 	escaped := false
-	for i := 0; i < len(s); i++ {
-		c := s[i]
+	escape := escapeChar()
+	for i, r := range s {
 		switch {
 		case escaped:
 			escaped = false
-		case quote == '\'':
-			if c == '\'' {
-				quote = 0
-			}
-		case quote == '"':
-			switch c {
-			case '\\':
-				escaped = true
-			case '"':
-				quote = 0
-			}
-		case c == '\\':
+		case quote != 0 && r == quote:
+			quote = 0
+		case r == escape && quote != '\'':
 			escaped = true
-		case c == '\'' || c == '"':
-			quote = c
-		case strings.IndexByte(chars, c) >= 0:
+		case quote != 0:
+		case r == '\'' || r == '"':
+			quote = r
+		case strings.ContainsRune(chars, r):
 			return i
 		}
 	}

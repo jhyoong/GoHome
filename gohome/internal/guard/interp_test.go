@@ -82,6 +82,7 @@ func TestAddProjectRefusesInterpreter(t *testing.T) {
 }
 
 func TestAllowsMatchTimeChecks(t *testing.T) {
+	withGOOS(t, "linux")
 	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^/usr/bin/find", `^\\git`}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -name x":             true,
@@ -318,6 +319,7 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 }
 
 func TestUnquotedBracesAndBrackets(t *testing.T) {
+	withGOOS(t, "linux")
 	wl := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"ls[0 ]=1 bash -c id":            false,
@@ -350,6 +352,7 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 }
 
 func TestUnquotedGlobsRefused(t *testing.T) {
+	withGOOS(t, "linux")
 	wl := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
 	for cmd, want := range map[string]bool{
 		"find . -delet?":                            false,
@@ -549,6 +552,47 @@ func TestAllowsGitSubcommandsThatRunAProgram(t *testing.T) {
 	} {
 		if got := wl.Allows("shell", shellInput(cmd)); got != want {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
+
+func TestAllowsPowerShellQuoting(t *testing.T) {
+	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^cat", `^C:\\Git\\bin\\git\.exe`}}, WhitelistFile{}, "")
+	withGOOS(t, "windows")
+	for cmd, want := range map[string]bool{
+		`find "a\" -del* "b\"`:                false,
+		`find "a\" -delete "b\"`:              false,
+		`find a\ -delete`:                     false,
+		`find "a b\" "x -delete y\" "c"`:      false,
+		`find 'a" -delete "b'`:                false,
+		`find "a"" -delete ""b"`:              false,
+		"find \u201c-delete\u201d":            false,
+		"find \u2018-delete\u2019":            false,
+		"find \u2013delete":                   false,
+		`find . --% \" -delete \"`:            false,
+		`find . -del\*`:                       false,
+		`C:\Git\bin\git.exe -c alias.x=!id x`: false,
+		`C:\Git\bin\git.exe log`:              true,
+		`cat C:\src\a.txt 'C:\my dir\b.txt'`:  true,
+		`git log --format="%H %s" -- src\a`:   true,
+		`git commit -m "it's done"`:           true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+	if _, err := ValidatePattern(`^C:\\msys\\bash\.exe -c`); err == nil {
+		t.Error("a Windows path hides the interpreter")
+	}
+	withGOOS(t, "linux")
+	for cmd, want := range map[string]bool{
+		`find a\ -delete`:          true,
+		`find . 'a"b' "c\"d"`:      true,
+		`cat "a""b" --%`:           true,
+		"cat \u201cx\u201d \u2013": true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("linux: Allows(%q) = %v, want %v", cmd, got, want)
 		}
 	}
 }
