@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 )
 
 type EditTool struct{}
@@ -101,17 +100,11 @@ var (
 )
 
 func ReadForEdit(path string) ([]byte, error) {
-	if err := checkEditFile(os.Stat(path)); err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := openChecked(path, checkEditFile)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	if err := checkEditFile(f.Stat()); err != nil {
-		return nil, err
-	}
 	data, err := io.ReadAll(io.LimitReader(f, maxEditFileBytes+1))
 	if err != nil {
 		return nil, err
