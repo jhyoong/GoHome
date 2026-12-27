@@ -67,9 +67,8 @@ func (sb *SessionBrowserComponent) SetOnDelete(fn func(listing session.Listing) 
 		if l, ok := sb.listing(item.Value); !ok || !fn(l) {
 			return
 		}
-		remaining := slices.DeleteFunc(slices.Clone(sb.listings), func(l session.Listing) bool { return l.ID == item.Value })
-		sb.listings = remaining
-		sb.SetItems(listingsToItems(remaining))
+		sb.listings = slices.DeleteFunc(slices.Clone(sb.listings), func(l session.Listing) bool { return l.ID == item.Value })
+		sb.SetItems(listingsToItems(sb.listings))
 	}
 }
 

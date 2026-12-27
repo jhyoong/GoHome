@@ -46,9 +46,7 @@ type questionTab struct {
 func newQuestionPrompt(req tools.QuestionRequest, reply chan QuestionReply) *questionPrompt {
 	q := &questionPrompt{req: req, reply: reply, follow: true}
 	for _, question := range req.Questions {
-		in := textinput.New()
-		in.SetStyles(inputStyles())
-		in.Prompt = ""
+		in := newField("", "")
 		if len(question.Options) > 0 {
 			in.Placeholder = ownAnswerLabel
 		}

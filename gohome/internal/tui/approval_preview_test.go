@@ -114,10 +114,15 @@ func TestPreviewEditThatWillFail(t *testing.T) {
 
 func TestPreviewEditNoMatch(t *testing.T) {
 	path := tempFile(t, "one\n")
-	m := sizedModel(80, 24)
-	sendFileReq(t, m, "main", "edit", map[string]any{"path": path, "old_string": "gone", "new_string": "y"})
-	if out := viewText(m); rowWith(out, "No diff: the old text is not in the file") == "" {
-		t.Errorf("no note about the missing text:\n%s", out)
+	for old, want := range map[string]string{
+		"gone": "No diff: the old text is not in the file",
+		"":     "No diff: old_string is empty, so the edit will fail",
+	} {
+		m := sizedModel(80, 24)
+		sendFileReq(t, m, "main", "edit", map[string]any{"path": path, "old_string": old, "new_string": "y"})
+		if out := viewText(m); rowWith(out, want) == "" {
+			t.Errorf("%q: no note %q:\n%s", old, want, out)
+		}
 	}
 }
 
@@ -234,15 +239,6 @@ func TestPreviewLargeWrite(t *testing.T) {
 		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("%s: 10 frames took %v", name, d)
 		}
-	}
-}
-
-func TestPreviewEditEmptyOldText(t *testing.T) {
-	path := tempFile(t, "one\n")
-	m := sizedModel(80, 24)
-	sendFileReq(t, m, "main", "edit", map[string]any{"path": path, "old_string": "", "new_string": "y"})
-	if out := viewText(m); rowWith(out, "No diff: old_string is empty, so the edit will fail") == "" {
-		t.Errorf("no note about the empty old text:\n%s", out)
 	}
 }
 

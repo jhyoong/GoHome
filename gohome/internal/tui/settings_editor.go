@@ -3,6 +3,7 @@ package tui
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -101,7 +102,6 @@ type SettingsEditor struct {
 	model      string
 	mainCursor int
 	naming     *nameEdit
-	confirm    bool
 	removed    [2][]string
 
 	saveButton int
@@ -109,7 +109,7 @@ type SettingsEditor struct {
 	stale      bool
 	saveScroll scrollState
 	wrote      [2]bool
-	askDiscard string
+	ask        *ask
 }
 
 func NewSettingsEditor(files ConfigFiles, opts SettingsEditorOptions) *SettingsEditor {
@@ -159,13 +159,10 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case e.screen == screenSave:
 		return e.handleSave(msg)
-	case e.askDiscard != "":
-		return e.handleAskDiscard(msg)
+	case e.ask != nil:
+		return e.handleAsk(msg)
 	case e.naming != nil:
 		e.handleName(msg)
-		return nil
-	case e.confirm:
-		e.handleConfirm(msg)
 		return nil
 	case e.edit != nil:
 		e.handleEdit(msg)
@@ -173,25 +170,19 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case msg.String() == "ctrl+e",
 		msg.String() == "enter" && e.current().kind == rowField && e.current().field.Kind == config.FieldExternal:
 		return e.external()
+	case e.moveKey(msg.String()):
+		return nil
 	case e.screen == screenModel:
 		e.handleModel(msg)
 		return nil
 	}
 	switch msg.String() {
-	case "up":
-		e.move(-1)
-	case "down":
-		e.move(1)
-	case "pgup":
-		e.page(-1)
-	case "pgdown":
-		e.page(1)
 	case "tab", "shift+tab":
 		e.switchTab()
 	case "enter":
 		switch r := e.current(); r.kind {
 		case rowWizard:
-			e.wizard()
+			return e.wizard()
 		case rowModel:
 			e.openModel(r.text)
 		case rowAddModel:
@@ -201,18 +192,30 @@ func (e *SettingsEditor) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case "delete":
 		e.unset()
-	case "ctrl+s":
-		if e.dirty(tabGlobal) || e.dirty(tabProject) {
+	case "ctrl+s", "esc":
+		if e.anyDirty() {
 			e.openSave()
-		}
-	case "esc":
-		if e.dirty(tabGlobal) || e.dirty(tabProject) {
-			e.openSave()
-		} else {
+		} else if msg.String() == "esc" {
 			e.close()
 		}
 	}
 	return nil
+}
+
+func (e *SettingsEditor) moveKey(key string) bool {
+	switch key {
+	case "up":
+		e.move(-1)
+	case "down":
+		e.move(1)
+	case "pgup":
+		e.page(-1)
+	case "pgdown":
+		e.page(1)
+	default:
+		return false
+	}
+	return true
 }
 
 func (e *SettingsEditor) move(n int) {
@@ -318,10 +321,7 @@ func (e *SettingsEditor) modelNames() []string {
 func modelNamesIn(objs ...map[string]json.RawMessage) []string {
 	var names []string
 	for _, obj := range objs {
-		v, _ := config.Lookup(obj, []string{"modelConfig"})
-		var m map[string]json.RawMessage
-		_ = json.Unmarshal(v, &m)
-		for name := range m {
+		for name := range rawObject(obj, "modelConfig") {
 			if !slices.Contains(names, name) {
 				names = append(names, name)
 			}
@@ -331,19 +331,18 @@ func modelNamesIn(objs ...map[string]json.RawMessage) []string {
 }
 
 func (e *SettingsEditor) view() config.Settings {
-	var project map[string]json.RawMessage
 	if e.tab == tabProject {
-		project = e.objs[tabProject]
+		return e.merged()
 	}
-	s, err := config.Decode(e.objs[tabGlobal], project)
-	if err != nil {
-		s, _ = config.Decode(nil, nil)
-	}
-	return s
+	return decodeOrDefault(e.objs[tabGlobal], nil)
 }
 
 func (e *SettingsEditor) merged() config.Settings {
-	s, err := config.Decode(e.objs[tabGlobal], e.objs[tabProject])
+	return decodeOrDefault(e.objs[tabGlobal], e.objs[tabProject])
+}
+
+func decodeOrDefault(global, project map[string]json.RawMessage) config.Settings {
+	s, err := config.Decode(global, project)
 	if err != nil {
 		s, _ = config.Decode(nil, nil)
 	}
@@ -357,18 +356,15 @@ func (e *SettingsEditor) changed(tab int, path []string) bool {
 }
 
 func (e *SettingsEditor) dirty(tab int) bool {
-	a, _ := json.Marshal(e.pending(tab))
-	b, _ := json.Marshal(e.orig[tab])
-	return !jsonEqual(a, b)
+	return !maps.EqualFunc(e.objs[tab], e.orig[tab], jsonEqual)
 }
 
+func (e *SettingsEditor) anyDirty() bool { return e.dirty(tabGlobal) || e.dirty(tabProject) }
+
 func jsonEqual(a, b json.RawMessage) bool {
-	if len(a) == 0 || len(b) == 0 {
-		return len(a) == len(b)
+	if bytes.Equal(a, b) {
+		return true
 	}
 	var x, y any
-	if json.Unmarshal(a, &x) != nil || json.Unmarshal(b, &y) != nil {
-		return bytes.Equal(a, b)
-	}
-	return reflect.DeepEqual(x, y)
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
 }

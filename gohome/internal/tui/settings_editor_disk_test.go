@@ -83,8 +83,7 @@ func TestSaveOverAFileChangedOnDisk(t *testing.T) {
 			global, project := readFile(f.globalPath), readFile(f.projectPath)
 
 			for range 2 {
-				f.e.HandleInput(ctrlS)
-				f.e.HandleInput(seKey(tea.KeyEnter))
+				f.save()
 				text := strings.Join(strings.Fields(strings.Join(editorLines(f.e, 200), " ")), " ")
 				for _, want := range []string{"Nothing was saved: " + c.says, "drops your changes", "→ 0.5", "→ 60000", "r reload"} {
 					if !strings.Contains(text, want) {
@@ -100,8 +99,7 @@ func TestSaveOverAFileChangedOnDisk(t *testing.T) {
 				t.Fatal("a file was written")
 			}
 
-			f.e.HandleInput(ctrlS)
-			f.e.HandleInput(seKey(tea.KeyEnter))
+			f.save()
 			f.e.HandleInput(seRune('r'))
 			if f.e.screen != screenMain || f.e.tab != tabProject || f.e.dirty(tabGlobal) || f.e.dirty(tabProject) {
 				t.Fatalf("after r: screen %d, tab %d, edits left", f.e.screen, f.e.tab)
@@ -116,8 +114,7 @@ func TestSaveOverAFileChangedOnDisk(t *testing.T) {
 			if !jsonEqual(rawJSON(want), rawJSON(testObject(t, strings.Replace(global, "{", `{"renderThrottleMs": 40, `, 1)))) {
 				t.Errorf("the editor does not hold the file on disk: %s", rawJSON(want))
 			}
-			f.e.HandleInput(ctrlS)
-			f.e.HandleInput(seKey(tea.KeyEnter))
+			f.save()
 			if f.saved != 1 || !jsonEqual([]byte(readFile(f.globalPath)), rawJSON(want)) || readFile(f.projectPath) != project {
 				t.Errorf("saved %d (%s)\nglobal %s\nproject %s", f.saved, f.e.saveErr, readFile(f.globalPath), readFile(f.projectPath))
 			}
@@ -129,8 +126,7 @@ func TestReloadOfABrokenFileShowsItsError(t *testing.T) {
 	f := newSaveFixture(t, modelA, `{}`)
 	setField(t, f.e, "contextWarnPct", "0.5")
 	overwrite(t, f.globalPath, `{bad`)
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	f.e.HandleInput(seRune('r'))
 	if text := strings.Join(editorLines(f.e, 200), "\n"); !strings.Contains(text, "could not be read") || !strings.Contains(text, "Ctrl+E") {
 		t.Errorf("after the reload:\n%s", text)
@@ -157,28 +153,23 @@ func TestSaveThroughASymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, target, "contextWarnPct"); f.saved != 1 || got != "0.5" {
 		t.Errorf("saved %d (%s), contextWarnPct = %q", f.saved, f.e.saveErr, got)
 	}
 	setField(t, f.e, "contextWarnPct", "0.6")
 	overwrite(t, target, outsideEdit)
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if f.saved != 1 || readFile(target) != outsideEdit {
 		t.Errorf("saved %d, a change of the target was overwritten", f.saved)
 	}
 }
 
 func TestReloadErrorFitsTheWindow(t *testing.T) {
-	eachDialogFrame(t, func(t *testing.T, m *Model) {
-		f := manyChanges(t, 30)
-		overwrite(t, f.globalPath, outsideEdit)
-		f.e.HandleInput(ctrlS)
-		f.e.HandleInput(seKey(tea.KeyEnter))
-		m.activeModal = f.e
-	}, "[ Save ]", "Nothing was saved", "drops your changes", "more ")
+	f := manyChanges(t, 30)
+	overwrite(t, f.globalPath, outsideEdit)
+	f.save()
+	eachDialogFrame(t, func(_ *testing.T, m *Model) { m.activeModal = f.e }, "[ Save ]", "Nothing was saved", "drops your changes", "more ")
 }
 
 func TestEditorErrorReadsTheFilesAgain(t *testing.T) {

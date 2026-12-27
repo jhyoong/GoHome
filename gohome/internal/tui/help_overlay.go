@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,27 +30,14 @@ func (o *HelpOverlay) Render(width int) []string {
 	if width > 0 {
 		lines = wrapKeepIndent(o.text, width)
 	}
-	total := len(lines)
-
 	viewH := max(o.maxH-1, 1)
-
-	maxScroll := max(total-viewH, 0)
-	o.scroll = min(o.scroll, maxScroll)
-
-	end := min(o.scroll+viewH, total)
-	visible := lines[o.scroll:end]
-
-	var sb strings.Builder
-	sb.WriteString(strings.Join(visible, "\n"))
-	sb.WriteString("\n")
-
-	if maxScroll == 0 || o.scroll >= maxScroll {
-		sb.WriteString("Esc to close · --END--")
-	} else {
-		sb.WriteString("Esc to close · Press down for more")
+	last := max(len(lines)-viewH, 0)
+	o.scroll = min(o.scroll, last)
+	hint := "Esc to close · Press down for more"
+	if o.scroll == last {
+		hint = "Esc to close · --END--"
 	}
-
-	return []string{sb.String()}
+	return append(slices.Clone(lines[o.scroll:min(o.scroll+viewH, len(lines))]), hint)
 }
 
 func (o *HelpOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
@@ -57,9 +45,7 @@ func (o *HelpOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {
 	case "esc":
 		o.onClose()
 	case "up", "left":
-		if o.scroll > 0 {
-			o.scroll--
-		}
+		o.scroll = max(o.scroll-1, 0)
 	case "down", "right":
 		o.scroll++
 	case "pgup":

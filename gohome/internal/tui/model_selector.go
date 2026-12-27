@@ -1,44 +1,22 @@
 package tui
 
 import (
-	"sort"
+	"maps"
+	"slices"
 
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
 
-type ModelSelectorComponent struct {
-	*SelectListComponent
-}
-
-func NewModelSelector(configs map[string]config.ModelConfig, current string) *ModelSelectorComponent {
-	names := make([]string, 0, len(configs))
-	for name := range configs {
-		if name != current {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	if _, ok := configs[current]; ok {
-		names = append([]string{current}, names...)
-	}
-
-	items := make([]SelectItem, len(names))
-	for i, name := range names {
-		ep := configs[name]
-		desc := showLine(ep.ModelName)
+func NewModelSelector(configs map[string]config.ModelConfig, current string, onSelect func(configName string)) *SelectListComponent {
+	var items []SelectItem
+	for _, name := range slices.Sorted(maps.Keys(configs)) {
+		item := SelectItem{Value: name, Label: showLine(name), Description: showLine(configs[name].ModelName)}
 		if name == current {
-			desc += " (current)"
-		}
-		items[i] = SelectItem{
-			Value:       name,
-			Label:       showLine(name),
-			Description: desc,
+			item.Description += " (current)"
+			items = slices.Insert(items, 0, item)
+		} else {
+			items = append(items, item)
 		}
 	}
-
-	return &ModelSelectorComponent{NewSelectList(items, nil)}
-}
-
-func (ms *ModelSelectorComponent) SetOnSelect(fn func(configName string)) {
-	ms.onSelect = func(item SelectItem) { fn(item.Value) }
+	return NewSelectList(items, func(it SelectItem) { onSelect(it.Value) })
 }

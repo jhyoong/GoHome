@@ -1,26 +1,26 @@
 package tui
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
 )
+
+func longCommand() string {
+	var b strings.Builder
+	for i := range 42 {
+		fmt.Fprintf(&b, "LINE_%02d\n", i)
+	}
+	return strings.TrimSpace(b.String())
+}
 
 func newLongCommandModel(t *testing.T) *Model {
 	t.Helper()
 	m := sizedModel(80, 20)
-	var lines []string
-	for i := 0; i < 42; i++ {
-		lines = append(lines, fmt.Sprintf("LINE_%02d", i))
-	}
-	input, _ := json.Marshal(map[string]string{"command": strings.Join(lines, "\n")})
-	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: input}, make(chan guard.ApprovalDecision, 1)))
-	m.Update(tuitest.Text("v"))
+	sendShellReq(m, longCommand(), "", false)
+	typeRunes(m, "v")
 	return m
 }
 
@@ -70,8 +70,9 @@ func TestApprovalPagesDoNotSkipLines(t *testing.T) {
 	m := newLongCommandModel(t)
 	seen := map[int]bool{}
 	mark := func() {
+		view := viewText(m)
 		for i := 0; i < 42; i++ {
-			if strings.Contains(StripAnsi(m.View().Content), fmt.Sprintf("LINE_%02d", i)) {
+			if strings.Contains(view, fmt.Sprintf("LINE_%02d", i)) {
 				seen[i] = true
 			}
 		}
@@ -98,11 +99,7 @@ func TestApprovalTinyTerminalStillCapsHeight(t *testing.T) {
 
 func TestSudoExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	m := sizedModel(80, 20)
-	var lines []string
-	for i := 0; i < 42; i++ {
-		lines = append(lines, fmt.Sprintf("LINE_%02d", i))
-	}
-	sendPasswordOnlyReq(m, "main", "sudo true\n"+strings.Join(lines, "\n"))
+	sendPasswordOnlyReq(m, "main", "sudo true\n"+longCommand())
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyTab})
 
 	view := StripAnsi(m.View().Content)

@@ -175,9 +175,8 @@ func TestStatusLineIsClean(t *testing.T) {
 
 func TestModelSelectorIsClean(t *testing.T) {
 	const name = "a\nb\x1b[8mc\u202ed"
-	ms := NewModelSelector(map[string]config.ModelConfig{name: {ModelName: "m" + name}}, name)
 	var got string
-	ms.SetOnSelect(func(n string) { got = n })
+	ms := NewModelSelector(map[string]config.ModelConfig{name: {ModelName: "m" + name}}, name, func(n string) { got = n })
 	for _, l := range ms.Render(100) {
 		if strings.ContainsAny(l, "\n\u202e") || strings.Contains(l, "\x1b[8m") {
 			t.Errorf("raw text in %q", l)

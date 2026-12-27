@@ -179,7 +179,6 @@ func TestArgsInALowWindow(t *testing.T) {
 					t.Errorf("%s %dx%d: a key is hidden without a note:\n%s", tool, w, h, out)
 				}
 				typeRunes(m, "v")
-				m.View()
 				seen := viewText(m)
 				for i := 0; i < 60 && !strings.Contains(seen, rest); i++ {
 					pressKey(m, tea.KeyPressMsg{Code: tea.KeyPgDown})

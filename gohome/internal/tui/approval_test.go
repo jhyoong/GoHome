@@ -54,8 +54,8 @@ func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
 }
 
 func TestApprovalKeys(t *testing.T) {
-	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-	esc := tea.KeyPressMsg{Code: tea.KeyEsc}
+	enter, esc := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEsc}
+	up, down := tea.KeyPressMsg{Code: tea.KeyUp}, tea.KeyPressMsg{Code: tea.KeyDown}
 	for _, c := range []struct {
 		name         string
 		keys         []any
@@ -65,6 +65,12 @@ func TestApprovalKeys(t *testing.T) {
 	}{
 		{"esc denies", []any{esc}, guard.Deny, "", ""},
 		{"key 3 denies", []any{"3"}, guard.Deny, "", ""},
+		{"key 5 denies and goes on", []any{"5"}, guard.DenyContinue, "", ""},
+		{"down, down, enter", []any{down, down, enter}, guard.Deny, "", ""},
+		{"down stops at the last option", []any{down, down, down, down, down, down, enter}, guard.DenyContinue, "", ""},
+		{"up stops at the first option", []any{up, down, enter}, guard.AllowAlways, "^ls", ""},
+		{"enter on the steer option", []any{down, down, down, enter, "try another approach", enter},
+			guard.DenySteer, "", "try another approach"},
 		{"enter allows once", []any{enter}, guard.AllowOnce, "", ""},
 		{"allow always keeps the default pattern", []any{"2"}, guard.AllowAlways, "^ls", ""},
 		{"edited pattern is saved", []any{"e", " -- extra", enter, "2"},
@@ -109,74 +115,6 @@ func TestApprovalArrowDownChangesSelection(t *testing.T) {
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
 	requireView(t, m, "› 2")
-}
-
-func TestApprovalArrowDownDownEnterDenies(t *testing.T) {
-	m, ch := sendReq(newSized(), lsReq)
-	requireView(t, m, "› 1")
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "› 3")
-
-	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	if dec := requireDecision(t, ch); dec.Outcome != guard.Deny {
-		t.Fatalf("expected Deny, got %q", dec.Outcome)
-	}
-}
-
-func TestApprovalArrowUpClampsAtZero(t *testing.T) {
-	m, _ := sendReq(newSized(), lsReq)
-	requireView(t, m, "› 1")
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
-	requireView(t, m, "› 1")
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "› 2")
-}
-
-func TestApprovalArrowDownEnterAllowAlways(t *testing.T) {
-	m, ch := sendReq(newSized(), lsReq)
-	requireView(t, m, "› 1")
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	requireView(t, m, "› 2")
-
-	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	dec := requireDecision(t, ch)
-	if dec.Outcome != guard.AllowAlways {
-		t.Fatalf("expected AllowAlways, got %q", dec.Outcome)
-	}
-	if dec.SavedPattern != "^ls" {
-		t.Fatalf("expected SavedPattern %q, got %q", "^ls", dec.SavedPattern)
-	}
-}
-
-func TestApprovalArrowToSteerEntersSteerMode(t *testing.T) {
-	m, ch := sendReq(newSized(), lsReq)
-	requireView(t, m, "› 1")
-
-	for range 3 {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-	requireView(t, m, "› 4")
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	requireView(t, m, "Tell it what to do instead")
-
-	m = typeKeys(m, "try another approach")
-	apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	dec := requireDecision(t, ch)
-	if dec.Outcome != guard.DenySteer {
-		t.Fatalf("expected DenySteer, got %q", dec.Outcome)
-	}
-	if dec.SteerMessage != "try another approach" {
-		t.Fatalf("expected SteerMessage %q, got %q", "try another approach", dec.SteerMessage)
-	}
 }
 
 func TestApprovalSteerEmptyMessageKeepsPrompt(t *testing.T) {

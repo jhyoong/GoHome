@@ -74,6 +74,11 @@ func setField(t *testing.T, e *SettingsEditor, label, value string) {
 	}
 }
 
+func (f *saveFixture) save() {
+	f.e.HandleInput(ctrlS)
+	f.e.HandleInput(seKey(tea.KeyEnter))
+}
+
 func fileValue(t *testing.T, path string, key ...string) string {
 	t.Helper()
 	obj, err := config.ReadObject(path)
@@ -146,8 +151,7 @@ func TestSaveRefusesInvalid(t *testing.T) {
 func TestSaveKeepsUnknownKeys(t *testing.T) {
 	f := newSaveFixture(t, `{"futureKey":{"a":1},"shellTimeoutMs":60000,"modelConfig":{"a":{"wire":"openai","baseURL":"http://h","modelName":"m","contextWindow":200000}},"defaultModel":"a"}`, "")
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.globalPath, "futureKey"); !jsonEqual([]byte(got), []byte(`{"a":1}`)) {
 		t.Errorf("futureKey = %s", got)
 	}
@@ -166,8 +170,7 @@ func TestSaveCreatesProjectFile(t *testing.T) {
 	}
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.projectPath, "shellTimeoutMs"); got != "60000" {
 		t.Errorf("project shellTimeoutMs = %q", got)
 	}
@@ -179,8 +182,7 @@ func TestSaveCreatesProjectFile(t *testing.T) {
 func TestSaveCreatesGlobalFile(t *testing.T) {
 	f := newSaveFixture(t, "", "")
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
 		t.Errorf("global contextWarnPct = %q", got)
 	}
@@ -363,8 +365,7 @@ func TestSaveProjectFailsAfterGlobal(t *testing.T) {
 	setField(t, f.e, "contextWarnPct", "0.5")
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if got := fileValue(t, f.globalPath, "contextWarnPct"); got != "0.5" {
 		t.Errorf("global contextWarnPct = %q", got)
 	}
@@ -409,8 +410,7 @@ func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	f := newSaveFixture(t, modelA, `{"defaultModel": "missing"}`)
 	f.e.skipped = errors.New("project skipped")
 	setField(t, f.e, "contextWarnPct", "0.5")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if f.e.saveErr != "" || f.saved != 1 {
 		t.Fatalf("saveErr %q, saved %d", f.e.saveErr, f.saved)
 	}
@@ -419,8 +419,7 @@ func TestSaveGlobalWithSkippedProject(t *testing.T) {
 	}
 	f.e.HandleInput(seKey(tea.KeyTab))
 	setField(t, f.e, "shellTimeoutMs", "60000")
-	f.e.HandleInput(ctrlS)
-	f.e.HandleInput(seKey(tea.KeyEnter))
+	f.save()
 	if !strings.HasPrefix(f.e.saveErr, "the project settings: ") {
 		t.Errorf("saveErr = %q", f.e.saveErr)
 	}

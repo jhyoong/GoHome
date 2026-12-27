@@ -33,7 +33,7 @@ func repairWizard(t *testing.T, current string) *ConfigWizard {
 	}
 	var cur map[string]json.RawMessage
 	if strings.HasPrefix(current, "{\n") {
-		cur = currentObj(t, current)
+		cur = testObject(t, current)
 	}
 	return NewConfigWizard(WizardOptions{
 		Path:    out,
@@ -81,9 +81,7 @@ func TestRepairCarriesOverAndListsDropped(t *testing.T) {
 
 func TestRepairDefaultThemeNotBroughtBack(t *testing.T) {
 	w := repairWizard(t, brokenFile)
-	w.wire, w.baseURL, w.keySource, w.modelName, w.ctxWindow, w.configName = "openai", "http://l", "none", "q", 8000, "local"
-	w.step = wizardStepConfirm
-	w.buildStep()
+	toConfirm(w).configName = "local"
 	pressEnter(w, 1)
 	if _, ok := readSaved(t, w)["theme"]; ok {
 		t.Error("theme brought back although the default was chosen")
@@ -95,9 +93,7 @@ func TestRepairNonJSONFile(t *testing.T) {
 	if strings.Contains(rendered(w), "Keep current") {
 		t.Error("current values offered from a non-JSON file")
 	}
-	w.wire, w.baseURL, w.keySource, w.modelName, w.ctxWindow, w.configName = "anthropic", "http://x", "none", "m", 8000, "c"
-	w.step = wizardStepConfirm
-	w.buildStep()
+	toConfirm(w)
 	pressEnter(w, 1)
 	if w.step != wizardStepDenylistOffer {
 		t.Fatalf("save failed: %s", w.errMsg)
@@ -131,13 +127,11 @@ func TestStartupWizardPassesDropped(t *testing.T) {
 	gotPath := ""
 	m.ShowStartupWizard(WizardOptions{
 		Path:    out,
-		Current: currentObj(t, `{"autoCompactMode": "bogus"}`),
+		Current: testObject(t, `{"autoCompactMode": "bogus"}`),
 		Repair:  &WizardRepair{LoadErr: errors.New("x"), BackupPath: out + ".bak"},
 	}, func(p string, d []string) { gotPath, gotDropped = p, d }, nil)
 	w := m.activeModal.(*ConfigWizard)
-	w.wire, w.baseURL, w.keySource, w.modelName, w.ctxWindow, w.configName = "anthropic", "http://x", "none", "m", 8000, "c"
-	w.step = wizardStepConfirm
-	w.buildStep()
+	toConfirm(w)
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if gotPath != out || strings.Join(gotDropped, ",") != "autoCompactMode" {
 		t.Errorf("onSave(%q, %v)", gotPath, gotDropped)

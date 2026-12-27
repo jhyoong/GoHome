@@ -152,16 +152,6 @@ func TestRenameUpdatesRefs(t *testing.T) {
 	}
 }
 
-func TestRenameNotOfferedForUntouched(t *testing.T) {
-	e, _ := newTestSettingsEditor(t, modelA, `{}`)
-	e.HandleInput(seKey(tea.KeyTab))
-	openModel(t, e, "a")
-	e.HandleInput(seRune('n'))
-	if e.naming != nil {
-		t.Error("rename started for a model this file does not set")
-	}
-}
-
 func TestDeleteProjectOverride(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, modelA, `{"modelConfig":{"a":{"maxTokens":1}}}`)
 	e.HandleInput(seKey(tea.KeyTab))
@@ -197,15 +187,19 @@ func TestDeleteGlobalCancel(t *testing.T) {
 	}
 }
 
-func TestDeleteNotOfferedForUntouched(t *testing.T) {
+func TestDeleteAndRenameNotOfferedForUntouched(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, modelA, `{}`)
 	e.HandleInput(seKey(tea.KeyTab))
 	openModel(t, e, "a")
 	if foot := strings.Join(footerLines(editorLines(e, 100)), "\n"); strings.Contains(foot, "x delete config") || strings.Contains(foot, "n rename") {
 		t.Errorf("footer = %q", foot)
 	}
+	e.HandleInput(seRune('n'))
+	if e.naming != nil {
+		t.Error("n started a rename")
+	}
 	e.HandleInput(seRune('x'))
-	if e.confirm {
+	if e.ask != nil {
 		t.Error("x asked to delete")
 	}
 	if out := strings.Join(editorLines(e, 100), "\n"); strings.Contains(out, "Delete a") {

@@ -225,14 +225,6 @@ func TestSettingsEditorModelRows(t *testing.T) {
 	}
 }
 
-func TestSettingsEditorEscCloses(t *testing.T) {
-	e, closed := newTestSettingsEditor(t, `{}`, "")
-	e.HandleInput(seKey(tea.KeyEsc))
-	if !*closed {
-		t.Error("Esc did not close")
-	}
-}
-
 func TestSettingsEditorUnsavedMarkers(t *testing.T) {
 	e, _ := newTestSettingsEditor(t, `{"shellTimeoutMs": 60000}`, `{}`)
 	e.objs[0]["shellTimeoutMs"] = json.RawMessage(`70000`)

@@ -5,15 +5,19 @@ import (
 	"testing"
 )
 
-func TestHelpNamesAllApprovalOptions(t *testing.T) {
+func TestHelpNamesKeysAndCommands(t *testing.T) {
 	text := strings.Join(helpLines, "\n")
-	if !strings.Contains(text, "1-5           Pick an option") {
-		t.Error("help does not list keys 1-5 for the approval options")
+	for _, want := range []string{
+		"1-5           Pick an option",
+		"/<skill-name>",
+		"Ctrl+Y        Copy selected entry to clipboard",
+		"Ctrl+G        Open external editor",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("help does not list %q", want)
+		}
 	}
-}
-
-func TestHelpNamesSkillCommand(t *testing.T) {
-	if !strings.Contains(strings.Join(helpLines, "\n"), "/<skill-name>") {
-		t.Error("help does not list /<skill-name>")
+	if strings.Contains(text, "Ctrl+E        Open external editor") {
+		t.Error("help still lists Ctrl+E for the external editor")
 	}
 }

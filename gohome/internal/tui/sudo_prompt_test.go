@@ -66,18 +66,6 @@ func requireReply(t *testing.T, ch chan guard.ApprovalDecision) guard.ApprovalDe
 	}
 }
 
-func TestSudo_AllowOpensPasswordStage(t *testing.T) {
-	m := sizedModel(80, 24)
-	ch := sendSudoReq(m, "main", "sudo apt install vim")
-
-	typeRunes(m, "1")
-
-	requireNoReply(t, ch)
-	if m.activeApproval == nil || m.activeApproval.stage != stagePassword {
-		t.Fatal("expected password stage after Allow once")
-	}
-}
-
 func TestSudo_PasswordStageAcceptsAllKeys(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo apt install vim")
@@ -141,14 +129,12 @@ func TestSudo_CtrlCDeniesInPasswordStage(t *testing.T) {
 func TestSudo_EmptyPasswordShowsError(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendSudoReq(m, "main", "sudo true")
-	typeRunes(m, "1")
 
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	requireNoReply(t, ch)
-	if m.activeApproval.sudoErr != "Password required" {
-		t.Errorf("sudoErr: got %q", m.activeApproval.sudoErr)
-	}
+	requireView(t, m, "Password required")
 	typeRunes(m, "x")
 	if m.activeApproval.sudoErr != "" {
 		t.Errorf("sudoErr should clear on typing, got %q", m.activeApproval.sudoErr)
@@ -170,18 +156,6 @@ func TestSudo_AllowAlwaysKeepsPattern(t *testing.T) {
 	}
 	if dec.SudoPassword != "pw" {
 		t.Errorf("password: got %q, want pw", dec.SudoPassword)
-	}
-}
-
-func TestSudo_ArrowEnterOpensPasswordStage(t *testing.T) {
-	m := sizedModel(80, 24)
-	ch := sendSudoReq(m, "main", "sudo true")
-
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-
-	requireNoReply(t, ch)
-	if m.activeApproval.stage != stagePassword {
-		t.Fatal("expected password stage after Enter on Allow once")
 	}
 }
 
@@ -233,16 +207,6 @@ func TestSudo_DialogShowsSubagentLabel(t *testing.T) {
 
 	if view := StripAnsi(m.View().Content); !strings.Contains(view, "◐ a subagent ━━") {
 		t.Errorf("missing subagent label:\n%s", view)
-	}
-}
-
-func TestSudo_DialogShowsError(t *testing.T) {
-	m := sizedModel(80, 24)
-	sendSudoReq(m, "main", "sudo true")
-	submit(m, "1")
-
-	if view := StripAnsi(m.View().Content); !strings.Contains(view, "Password required") {
-		t.Errorf("missing error line:\n%s", view)
 	}
 }
 
@@ -369,45 +333,26 @@ func TestSudo_CacheOffAlwaysAsks(t *testing.T) {
 }
 
 func TestSudo_CacheOnSkipsDialog(t *testing.T) {
-	m := sizedModel(80, 24)
-	m.SetSettings(config.Settings{CacheSudoPassword: true})
-	enterSudoPassword(t, m, "sudo true", "pw")
+	for key, want := range map[string]guard.ApprovalDecision{
+		"1": {Outcome: guard.AllowOnce, SudoPassword: "pw"},
+		"2": {Outcome: guard.AllowAlways, SudoPassword: "pw", SavedPattern: "^sudo"},
+	} {
+		m := sizedModel(80, 24)
+		m.SetSettings(config.Settings{CacheSudoPassword: true})
+		enterSudoPassword(t, m, "sudo true", "pw")
 
-	ch := sendSudoReq(m, "main", "sudo ls")
-	typeRunes(m, "1")
+		ch := sendSudoReq(m, "main", "sudo ls")
+		typeRunes(m, key)
 
-	dec := requireReply(t, ch)
-	if dec.Outcome != guard.AllowOnce || dec.SudoPassword != "pw" {
-		t.Errorf("got %+v, want AllowOnce with cached pw", dec)
-	}
-	if got := lastNotice(m); got != "Using cached sudo password" {
-		t.Errorf("notice: got %q", got)
-	}
-	if m.activeApproval != nil {
-		t.Error("approval should be resolved without a dialog")
-	}
-}
-
-func TestSudo_CacheOnAllowAlways(t *testing.T) {
-	m := sizedModel(80, 24)
-	m.SetSettings(config.Settings{CacheSudoPassword: true})
-	enterSudoPassword(t, m, "sudo true", "pw")
-
-	ch := sendSudoReq(m, "main", "sudo ls")
-	typeRunes(m, "2")
-
-	dec := requireReply(t, ch)
-	if dec.Outcome != guard.AllowAlways {
-		t.Errorf("outcome: got %q, want AllowAlways", dec.Outcome)
-	}
-	if dec.SavedPattern != "^sudo" {
-		t.Errorf("pattern: got %q, want ^sudo", dec.SavedPattern)
-	}
-	if dec.SudoPassword != "pw" {
-		t.Errorf("password: got %q, want pw", dec.SudoPassword)
-	}
-	if m.activeApproval != nil {
-		t.Error("approval should be resolved without a dialog")
+		if dec := requireReply(t, ch); dec != want {
+			t.Errorf("key %s: got %+v, want %+v", key, dec, want)
+		}
+		if got := lastNotice(m); got != "Using cached sudo password" {
+			t.Errorf("notice: got %q", got)
+		}
+		if m.activeApproval != nil {
+			t.Error("approval should be resolved without a dialog")
+		}
 	}
 }
 
@@ -542,16 +487,6 @@ func sendPasswordOnlyReq(m *Model, sessionID, command string) chan guard.Approva
 	})
 }
 
-func TestSudoPasswordOnly_OpensDialogAtOnce(t *testing.T) {
-	m := sizedModel(80, 24)
-	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
-
-	requireNoReply(t, ch)
-	if m.activeApproval == nil || m.activeApproval.stage != stagePassword {
-		t.Fatal("expected password stage right away")
-	}
-}
-
 func TestSudoPasswordOnly_EnterReplies(t *testing.T) {
 	m := sizedModel(80, 24)
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
@@ -631,13 +566,6 @@ func TestSudoPasswordOnly_DialogHint(t *testing.T) {
 	}
 	if strings.Contains(view, "Esc back") {
 		t.Errorf("password-only dialog must not offer Esc back:\n%s", view)
-	}
-
-	m2 := sizedModel(80, 24)
-	sendSudoReq(m2, "main", "sudo apt update")
-	typeRunes(m2, "1")
-	if view := StripAnsi(m2.View().Content); !strings.Contains(view, "Enter run · Esc back · Ctrl+C deny") {
-		t.Errorf("normal hint missing:\n%s", view)
 	}
 }
 

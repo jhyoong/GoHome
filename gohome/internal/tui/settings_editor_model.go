@@ -74,38 +74,21 @@ func (e *SettingsEditor) modelRows() []settingsRow {
 }
 
 func (e *SettingsEditor) handleModel(msg tea.KeyPressMsg) {
-	switch msg.String() {
-	case "up":
-		e.move(-1)
-	case "down":
-		e.move(1)
-	case "pgup":
-		e.page(-1)
-	case "pgdown":
-		e.page(1)
-	case "enter":
+	switch key := msg.String(); {
+	case key == "enter":
 		e.startEdit()
-	case "delete":
+	case key == "delete":
 		e.unset()
-	case "n":
-		if e.ownsModel() {
-			e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: showLine(e.model)}}
-		}
-	case "x":
-		e.confirm = e.ownsModel()
-	case "esc":
+	case key == "n" && e.ownsModel():
+		e.naming = &nameEdit{old: e.model, lineInput: lineInput{buf: showLine(e.model)}}
+	case key == "x" && e.ownsModel():
+		e.ask = &ask{"Delete " + e.model + " from this file", "delete", func() tea.Cmd {
+			config.DeleteValue(e.objs[e.tab], e.modelPath())
+			e.closeModel()
+			return nil
+		}}
+	case key == "esc":
 		e.closeModel()
-	}
-}
-
-func (e *SettingsEditor) handleConfirm(msg tea.KeyPressMsg) {
-	switch msg.String() {
-	case "y":
-		config.DeleteValue(e.objs[e.tab], e.modelPath())
-		e.confirm = false
-		e.closeModel()
-	case "n", "esc":
-		e.confirm = false
 	}
 }
 
@@ -222,12 +205,8 @@ func (e *SettingsEditor) promptLines(width int) []string {
 			lines = append(lines, editorErrText.Render(truncLine(" ✗ "+e.naming.err, width)))
 		}
 		return lines
-	case e.confirm:
-		return []string{truncLine(" Delete "+e.model+" from this file? y/n", width)}
-	case e.askDiscard == askExternal:
-		return []string{truncLine(" Discard unsaved changes and open $EDITOR? y/n", width)}
-	case e.askDiscard == askWizard:
-		return []string{truncLine(" Discard unsaved changes and run the setup wizard? y/n", width)}
+	case e.ask != nil:
+		return []string{truncLine(" "+e.ask.question+"? y/n", width)}
 	}
 	return nil
 }

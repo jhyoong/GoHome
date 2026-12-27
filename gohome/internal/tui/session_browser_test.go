@@ -38,24 +38,11 @@ func sampleListings() []session.Listing {
 }
 
 func TestSessionBrowserRender(t *testing.T) {
-	sb := NewSessionBrowser(sampleListings())
-	lines := sb.Render(80)
-	if len(lines) < 4 {
-		t.Fatalf("expected at least 4 lines (search + 3 items), got %d", len(lines))
-	}
-	joined := strings.Join(lines, "\n")
-	plainJoined := StripAnsi(joined)
-	if !strings.Contains(plainJoined, "fix the login bug") {
-		t.Error("should show session title")
-	}
-}
-
-func TestSessionBrowserUsesIDWhenNoTitle(t *testing.T) {
-	sb := NewSessionBrowser(sampleListings())
-	lines := sb.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "def456") {
-		t.Error("should fall back to session ID when title is empty")
+	out := StripAnsi(strings.Join(NewSessionBrowser(sampleListings()).Render(80), "\n"))
+	for _, row := range [][]string{{"fix the login bug", "1h ago"}, {"def456", "1d ago"}, {"refactor the TUI renderer", "3d ago"}} {
+		if rowWith(out, row...) == "" {
+			t.Errorf("no row with %q:\n%s", row, out)
+		}
 	}
 }
 
@@ -78,15 +65,6 @@ func TestSessionBrowserCancel(t *testing.T) {
 	sb.HandleInput(tea.KeyPressMsg{Code: tea.KeyEsc})
 	if !cancelled {
 		t.Error("Escape should call onCancel")
-	}
-}
-
-func TestSessionBrowserRelativeTime(t *testing.T) {
-	sb := NewSessionBrowser(sampleListings())
-	lines := sb.Render(80)
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "ago") {
-		t.Errorf("should show relative time: %s", joined)
 	}
 }
 

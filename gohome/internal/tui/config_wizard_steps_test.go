@@ -147,16 +147,6 @@ func TestWizardHeaderCountsPath(t *testing.T) {
 	}
 }
 
-func wizardFilled(t *testing.T, outPath, wire string) *ConfigWizard {
-	t.Helper()
-	w := NewConfigWizard(WizardOptions{Path: outPath}, func() {}, func(string) {})
-	w.wire, w.baseURL, w.keySource, w.keyValue = wire, "http://new", "env", "K"
-	w.modelName, w.ctxWindow, w.configName = "m", 32000, "c"
-	w.step = wizardStepConfirm
-	w.buildStep()
-	return w
-}
-
 func writeSettings(t *testing.T, s string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "settings.json")
@@ -166,107 +156,48 @@ func writeSettings(t *testing.T, s string) string {
 	return p
 }
 
-func TestSaveKeepsUnaskedEntryFields(t *testing.T) {
-	p := writeSettings(t, `{"modelConfig": {"c": {"wire": "anthropic", "baseURL": "http://old", "modelName": "m", "contextWindow": 1000,
-		"headers": {"X": "1"}, "idleTimeoutMs": 5, "apiKey": "lit", "maxTokens": 9000}}}`)
-	w := wizardFilled(t, p, "anthropic")
-	pressEnter(w, 1)
-	e := entry(readSaved(t, w), "c")
-	if e["baseURL"] != "http://new" || e["headers"] == nil || e["idleTimeoutMs"] != float64(5) {
-		t.Errorf("entry = %v", e)
-	}
-	if _, ok := e["apiKey"]; ok {
-		t.Error("apiKey kept although the key source is env")
-	}
-	if _, ok := e["maxTokens"]; ok {
-		t.Error("maxTokens kept although the default was chosen")
-	}
-}
-
-func TestSaveDropsOtherWireFields(t *testing.T) {
-	p := writeSettings(t, `{"modelConfig": {"c": {"wire": "openai", "baseURL": "http://old", "modelName": "m", "contextWindow": 1000,
-		"chatTemplateEnableThinking": true, "thinking": "off", "maxTokensField": "max_completion_tokens"}}}`)
-	w := wizardFilled(t, p, "anthropic")
-	pressEnter(w, 1)
-	if w.step != wizardStepDenylistOffer {
-		t.Fatalf("save failed: %s", w.errMsg)
-	}
-	e := entry(readSaved(t, w), "c")
-	for _, k := range []string{"chatTemplateEnableThinking", "maxTokensField", "thinking"} {
-		if _, ok := e[k]; ok {
-			t.Errorf("%s kept on the anthropic wire: %v", k, e)
-		}
-	}
-}
-
-func TestSaveOpenAIKeepsThinking(t *testing.T) {
-	p := writeSettings(t, `{"modelConfig": {"c": {"wire": "openai", "baseURL": "http://old", "modelName": "m", "contextWindow": 1000,
-		"chatTemplateEnableThinking": true, "thinking": "off", "promptCache": true, "thinkingBudget": 2000}}}`)
-	w := wizardFilled(t, p, "openai")
-	pressEnter(w, 1)
-	e := entry(readSaved(t, w), "c")
-	if e["thinking"] != "off" || e["chatTemplateEnableThinking"] != true {
-		t.Errorf("openai thinking fields not kept: %v", e)
-	}
-	if _, ok := e["promptCache"]; ok {
-		t.Error("promptCache kept on the openai wire")
-	}
-	if _, ok := e["thinkingBudget"]; ok {
-		t.Error("thinkingBudget kept on the openai wire")
-	}
-}
-
-func TestSaveWebSearchOffRemovesBlock(t *testing.T) {
-	p := writeSettings(t, `{"webSearch": {"backend": "searxng", "baseURL": "http://s", "maxResults": 3}}`)
-	w := wizardFilled(t, p, "anthropic")
-	pressEnter(w, 1)
-	if _, ok := readSaved(t, w)["webSearch"]; ok {
-		t.Error("webSearch kept although web search is off")
-	}
-}
-
-func TestSaveWebSearchOnKeepsOtherFields(t *testing.T) {
-	p := writeSettings(t, `{"webSearch": {"backend": "searxng", "baseURL": "http://s", "maxResults": 3}}`)
-	w := wizardFilled(t, p, "anthropic")
-	w.webSearch, w.webSearchURL = true, "http://new-s"
-	w.buildStep()
-	pressEnter(w, 1)
-	ws := readSaved(t, w)["webSearch"].(map[string]any)
-	if ws["baseURL"] != "http://new-s" || ws["maxResults"] != float64(3) {
-		t.Errorf("webSearch = %v", ws)
-	}
-}
-
-func TestSaveAppendKeepsOtherSections(t *testing.T) {
-	p := writeSettings(t, `{"systemPrompt": {"style": "", "append": "old"}}`)
-	w := wizardFilled(t, p, "anthropic")
-	w.appendText = "new rule"
-	w.buildStep()
-	pressEnter(w, 1)
-	sp := readSaved(t, w)["systemPrompt"].(map[string]any)
-	if sp["append"] != "new rule" || sp["style"] != "" {
-		t.Errorf("systemPrompt = %v", sp)
-	}
-}
-
-func TestSaveNoExtraRemovesAppendOnly(t *testing.T) {
-	p := writeSettings(t, `{"systemPrompt": {"append": "old"}}`)
-	w := wizardFilled(t, p, "anthropic")
-	pressEnter(w, 1)
-	if _, ok := readSaved(t, w)["systemPrompt"]; ok {
-		t.Error("empty systemPrompt block kept")
-	}
-}
-
-func TestSaveThemeDefaultRemovesKey(t *testing.T) {
-	p := writeSettings(t, `{"theme": {"selection": "teal", "inlineCodeHighlights": "#123456"}}`)
-	w := wizardFilled(t, p, "anthropic")
-	w.themeInlineCode = "plum"
-	w.buildStep()
-	pressEnter(w, 1)
-	th := readSaved(t, w)["theme"].(map[string]any)
-	if _, ok := th["selection"]; ok || th["inlineCodeHighlights"] != "plum" {
-		t.Errorf("theme = %v", th)
+func TestWizardSaveMerges(t *testing.T) {
+	const (
+		entry  = `{"modelConfig": {"c": {"baseURL": "http://old", "modelName": "m", "contextWindow": 1000, `
+		search = `{"webSearch": {"backend": "searxng", "baseURL": "http://s", "maxResults": 3}}`
+	)
+	for _, c := range []struct {
+		name, file string
+		set        func(w *ConfigWizard)
+		want       map[string]string
+	}{
+		{"fields that are not asked stay", entry + `"wire": "anthropic", "headers": {"X": "1"}, "idleTimeoutMs": 5, "apiKey": "lit", "maxTokens": 9000}}}`,
+			func(*ConfigWizard) {},
+			map[string]string{"modelConfig.c.baseURL": `"http://new"`, "modelConfig.c.headers": `{"X":"1"}`, "modelConfig.c.idleTimeoutMs": "5",
+				"modelConfig.c.apiKey": "", "modelConfig.c.maxTokens": ""}},
+		{"to anthropic", entry + `"wire": "openai", "chatTemplateEnableThinking": true, "thinking": "off", "maxTokensField": "max_completion_tokens"}}}`,
+			func(*ConfigWizard) {},
+			map[string]string{"modelConfig.c.wire": `"anthropic"`, "modelConfig.c.chatTemplateEnableThinking": "", "modelConfig.c.maxTokensField": "", "modelConfig.c.thinking": ""}},
+		{"openai keeps thinking", entry + `"wire": "openai", "chatTemplateEnableThinking": true, "thinking": "off", "promptCache": true, "thinkingBudget": 2000}}}`,
+			func(w *ConfigWizard) { w.wire = "openai" },
+			map[string]string{"modelConfig.c.thinking": `"off"`, "modelConfig.c.chatTemplateEnableThinking": "true", "modelConfig.c.promptCache": "", "modelConfig.c.thinkingBudget": ""}},
+		{"web search off", search, func(*ConfigWizard) {}, map[string]string{"webSearch": ""}},
+		{"web search on", search, func(w *ConfigWizard) { w.webSearch, w.webSearchURL = true, "http://new-s" },
+			map[string]string{"webSearch.baseURL": `"http://new-s"`, "webSearch.maxResults": "3"}},
+		{"new instructions", `{"systemPrompt": {"style": "", "append": "old"}}`, func(w *ConfigWizard) { w.appendText = "new rule" },
+			map[string]string{"systemPrompt": `{"style":"","append":"new rule"}`}},
+		{"no instructions", `{"systemPrompt": {"append": "old"}}`, func(*ConfigWizard) {}, map[string]string{"systemPrompt": ""}},
+		{"theme", `{"theme": {"selection": "teal", "inlineCodeHighlights": "#123456"}}`, func(w *ConfigWizard) { w.themeInlineCode = "plum" },
+			map[string]string{"theme": `{"inlineCodeHighlights":"plum"}`}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			w := wizardAtConfirm(writeSettings(t, c.file))
+			c.set(w)
+			pressEnter(w, 1)
+			if w.step != wizardStepDenylistOffer {
+				t.Fatalf("save failed: %s", w.errMsg)
+			}
+			for path, want := range c.want {
+				if got := fileValue(t, w.opts.Path, strings.Split(path, ".")...); !jsonEqual([]byte(got), []byte(want)) {
+					t.Errorf("%s = %s, want %s", path, got, want)
+				}
+			}
+		})
 	}
 }
 
@@ -278,10 +209,7 @@ func TestSaveRefusesUnloadableFile(t *testing.T) {
 	}
 	out := filepath.Join(dir, "settings.json")
 	saved := false
-	w := NewConfigWizard(WizardOptions{Path: out, ProjectPath: proj}, func() {}, func(string) { saved = true })
-	w.wire, w.baseURL, w.keySource, w.modelName, w.ctxWindow, w.configName = "anthropic", "http://x", "none", "m", 1000, "c"
-	w.step = wizardStepConfirm
-	w.buildStep()
+	w := toConfirm(NewConfigWizard(WizardOptions{Path: out, ProjectPath: proj}, func() {}, func(string) { saved = true }))
 	pressEnter(w, 1)
 	if w.step != wizardStepConfirm || !strings.Contains(w.errMsg, "Save failed") || saved {
 		t.Fatalf("step = %s errMsg = %q saved = %v", w.step, w.errMsg, saved)
@@ -292,7 +220,7 @@ func TestSaveRefusesUnloadableFile(t *testing.T) {
 }
 
 func TestSummaryMasksLiteralKey(t *testing.T) {
-	w := wizardFilled(t, filepath.Join(t.TempDir(), "s.json"), "anthropic")
+	w := wizardAtConfirm(filepath.Join(t.TempDir(), "s.json"))
 	w.keySource, w.keyValue = "literal", "sk-abcdef1234"
 	if s := w.summaryText(); strings.Contains(s, "sk-abcdef1234") || !strings.Contains(s, "****1234") {
 		t.Errorf("summary:\n%s", s)

@@ -1,24 +1,14 @@
 package tui
 
 import (
-	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func currentObj(t *testing.T, s string) map[string]json.RawMessage {
-	t.Helper()
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(s), &m); err != nil {
-		t.Fatal(err)
-	}
-	return m
-}
-
 func wizardWith(t *testing.T, current string) *ConfigWizard {
 	t.Helper()
-	return NewConfigWizard(WizardOptions{Path: filepath.Join(t.TempDir(), "settings.json"), Current: currentObj(t, current)}, func() {}, func(string) {})
+	return NewConfigWizard(WizardOptions{Path: filepath.Join(t.TempDir(), "settings.json"), Current: testObject(t, current)}, func() {}, func(string) {})
 }
 
 func rendered(w *ConfigWizard) string { return StripAnsi(strings.Join(w.Render(120), "\n")) }

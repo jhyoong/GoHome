@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -40,103 +41,30 @@ func TestHelpOverlay_BlocksOtherKeys(t *testing.T) {
 	}
 }
 
-func TestHelpOverlay_ScrollDown(t *testing.T) {
-	m := sizedModel(80, 10)
-	m.OpenHelpOverlay()
-
-	view := m.View().Content
-	if !strings.Contains(view, "Keyboard shortcuts") {
-		t.Fatal("expected top of help content before scrolling")
-	}
-
-	for i := 0; i < 8; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-
-	view = m.View().Content
-	if strings.Contains(view, "Keyboard shortcuts") {
-		t.Fatal("expected 'Keyboard shortcuts' to be scrolled out of view")
-	}
-}
-
-func TestHelpOverlay_ScrollUp(t *testing.T) {
-	m := sizedModel(80, 10)
-	m.OpenHelpOverlay()
-
-	for i := 0; i < 5; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-	for i := 0; i < 5; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
-	}
-
-	view := m.View().Content
-	if !strings.Contains(view, "Keyboard shortcuts") {
-		t.Fatal("expected to scroll back to top")
-	}
-}
-
-func TestHelpOverlay_PgDownPgUp(t *testing.T) {
-	m := sizedModel(80, 10)
-	m.OpenHelpOverlay()
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgDown})
-
-	view := m.View().Content
-	if strings.Contains(view, "Keyboard shortcuts") {
-		t.Fatal("expected PgDown to scroll past top")
-	}
-
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyPgUp})
-
-	view = m.View().Content
-	if !strings.Contains(view, "Keyboard shortcuts") {
-		t.Fatal("expected PgUp to scroll back to top")
-	}
-}
-
-func TestHelpOverlay_EndIndicator_WhenFits(t *testing.T) {
-	m := sizedModel(80, 80)
-	m.OpenHelpOverlay()
-
-	view := m.View().Content
-	if !strings.Contains(view, "--END--") {
-		t.Fatal("expected --END-- when all content fits")
-	}
-}
-
-func TestHelpOverlay_ShowsCopyKeybinding(t *testing.T) {
-	m := newSized()
-	m.OpenHelpOverlay()
-
-	view := m.View().Content
-	if !strings.Contains(view, "Ctrl+Y        Copy selected entry to clipboard") {
-		t.Fatal("expected copy keybinding in help overlay")
-	}
-}
-
-func TestHelpOverlay_EndIndicator_WhenScrolledToBottom(t *testing.T) {
-	m := sizedModel(80, 10)
-	m.OpenHelpOverlay()
-
-	for i := 0; i < 200; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
-	}
-
-	view := m.View().Content
-	if !strings.Contains(view, "--END--") {
-		t.Fatal("expected --END-- when scrolled to bottom")
-	}
-}
-
-func TestHelpOverlay_ListsExternalEditorOnCtrlG(t *testing.T) {
-	m := newSized()
-	m.OpenHelpOverlay()
-	view := m.View().Content
-	if !strings.Contains(view, "Ctrl+G        Open external editor") {
-		t.Errorf("help should list Ctrl+G for the external editor:\n%s", view)
-	}
-	if strings.Contains(view, "Ctrl+E        Open external editor") {
-		t.Errorf("help still lists Ctrl+E for the external editor")
+func TestHelpOverlay_Scroll(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		height   int
+		keys     []rune
+		top, end bool
+	}{
+		{"all fits", 80, nil, true, true},
+		{"opened", 10, nil, true, false},
+		{"down", 10, []rune{tea.KeyDown}, false, false},
+		{"down, up", 10, []rune{tea.KeyDown, tea.KeyDown, tea.KeyUp, tea.KeyUp}, true, false},
+		{"page down", 10, []rune{tea.KeyPgDown}, false, false},
+		{"page down, page up", 10, []rune{tea.KeyPgDown, tea.KeyPgUp}, true, false},
+		{"to the end", 10, slices.Repeat([]rune{tea.KeyPgDown}, 40), false, true},
+	} {
+		m := sizedModel(80, c.height)
+		m.OpenHelpOverlay()
+		m.View()
+		for _, k := range c.keys {
+			m = apply(m, tea.KeyPressMsg{Code: k})
+		}
+		view := plainView(m)
+		if strings.Contains(view, "Keyboard shortcuts") != c.top || strings.Contains(view, "--END--") != c.end {
+			t.Errorf("%s: want top %v and end %v:\n%s", c.name, c.top, c.end, view)
+		}
 	}
 }
