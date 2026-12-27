@@ -1,17 +1,16 @@
 package tui_test
 
 import (
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"os"
+	"go/types"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestResolveAnchor(t *testing.T) {
+func TestAnchorExists(t *testing.T) {
 	tests := []struct {
 		anchor string
 		ok     bool
@@ -26,9 +25,8 @@ func TestResolveAnchor(t *testing.T) {
 		{"nodot", false},
 	}
 	for _, tt := range tests {
-		err := resolveAnchor("../..", tt.anchor)
-		if (err == nil) != tt.ok {
-			t.Errorf("resolveAnchor(%q) err = %v, want ok=%v", tt.anchor, err, tt.ok)
+		if got := anchorExists(t, tt.anchor); got != tt.ok {
+			t.Errorf("anchorExists(%q) = %v, want %v", tt.anchor, got, tt.ok)
 		}
 	}
 }
@@ -36,48 +34,33 @@ func TestResolveAnchor(t *testing.T) {
 func TestFlowchartAnchors(t *testing.T) {
 	nodes, _ := fcAll()
 	for _, n := range nodes {
-		if n.Anchor == "" {
-			continue
-		}
-		if err := resolveAnchor("../..", n.Anchor); err != nil {
-			t.Errorf("node %s: %v", n.ID, err)
+		if !anchorExists(t, n.Anchor) {
+			t.Errorf("node %s: anchor %q is not declared", n.ID, n.Anchor)
 		}
 	}
 }
 
-func fcPkgFiles(root, dir string) ([]*ast.File, error) {
-	full := filepath.Join(root, filepath.FromSlash(dir))
-	ents, err := os.ReadDir(full)
-	if err != nil {
-		return nil, err
+var fcParsed = map[string][]*ast.File{}
+
+func fcPkgFiles(t *testing.T, dir string) []*ast.File {
+	t.Helper()
+	if files, ok := fcParsed[dir]; ok {
+		return files
 	}
-	fset := token.NewFileSet()
+	names, _ := filepath.Glob(filepath.Join("../..", filepath.FromSlash(dir), "*.go"))
 	var files []*ast.File
-	for _, e := range ents {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		f, err := parser.ParseFile(fset, filepath.Join(full, name), nil, 0)
+		f, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
 		if err != nil {
-			return nil, err
+			t.Fatal(err)
 		}
 		files = append(files, f)
 	}
-	return files, nil
-}
-
-func parseAnchor(a string) (dir, decl string, err error) {
-	slash := strings.LastIndex(a, "/")
-	dot := strings.Index(a[slash+1:], ".")
-	if dot < 0 {
-		return "", "", fmt.Errorf("anchor %q: want <dir>.<decl>", a)
-	}
-	dir, decl = a[:slash+1+dot], a[slash+2+dot:]
-	if dir == "" || decl == "" {
-		return "", "", fmt.Errorf("anchor %q: want <dir>.<decl>", a)
-	}
-	return dir, decl, nil
+	fcParsed[dir] = files
+	return files
 }
 
 func fcDecls(files []*ast.File) map[string]bool {
@@ -86,11 +69,11 @@ func fcDecls(files []*ast.File) map[string]bool {
 		for _, d := range f.Decls {
 			switch d := d.(type) {
 			case *ast.FuncDecl:
-				if d.Recv == nil || len(d.Recv.List) == 0 {
-					out[d.Name.Name] = true
-					continue
+				name := d.Name.Name
+				if d.Recv != nil {
+					name = "(" + types.ExprString(d.Recv.List[0].Type) + ")." + name
 				}
-				out[recvString(d.Recv.List[0].Type)+"."+d.Name.Name] = true
+				out[name] = true
 			case *ast.GenDecl:
 				for _, s := range d.Specs {
 					switch s := s.(type) {
@@ -108,34 +91,9 @@ func fcDecls(files []*ast.File) map[string]bool {
 	return out
 }
 
-func recvString(e ast.Expr) string {
-	star := ""
-	if s, ok := e.(*ast.StarExpr); ok {
-		star, e = "*", s.X
-	}
-	switch x := e.(type) {
-	case *ast.IndexExpr:
-		e = x.X
-	case *ast.IndexListExpr:
-		e = x.X
-	}
-	if id, ok := e.(*ast.Ident); ok {
-		return "(" + star + id.Name + ")"
-	}
-	return "(?)"
-}
-
-func resolveAnchor(root, anchor string) error {
-	dir, decl, err := parseAnchor(anchor)
-	if err != nil {
-		return err
-	}
-	files, err := fcPkgFiles(root, dir)
-	if err != nil {
-		return fmt.Errorf("anchor %q: %w", anchor, err)
-	}
-	if !fcDecls(files)[decl] {
-		return fmt.Errorf("anchor %q: %s not declared in %s", anchor, decl, dir)
-	}
-	return nil
+func anchorExists(t *testing.T, anchor string) bool {
+	t.Helper()
+	slash := strings.LastIndex(anchor, "/")
+	pkg, decl, _ := strings.Cut(anchor[slash+1:], ".")
+	return fcDecls(fcPkgFiles(t, anchor[:slash+1]+pkg))[decl]
 }

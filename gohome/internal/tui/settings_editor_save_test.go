@@ -240,7 +240,7 @@ func TestSaveDialogRemovedKeys(t *testing.T) {
 	}
 	e.HandleInput(seKey(tea.KeyEsc))
 	openModel(t, e, "a")
-	e.HandleInput(seRune('n'))
+	e.HandleInput(runeKey('n'))
 	backspaces(e, 1)
 	seType(e, "b")
 	e.HandleInput(seKey(tea.KeyEnter))
@@ -297,12 +297,12 @@ func TestExternalAsksToDiscard(t *testing.T) {
 	if len(f.external) != 0 || !strings.Contains(text, "Discard unsaved changes and open $EDITOR? y/n") {
 		t.Fatalf("external %v:\n%s", f.external, text)
 	}
-	f.e.HandleInput(seRune('n'))
+	f.e.HandleInput(runeKey('n'))
 	if len(f.external) != 0 || !f.e.dirty(tabGlobal) {
 		t.Fatal("n did not cancel")
 	}
 	f.e.HandleInput(ctrlE)
-	f.e.HandleInput(seRune('y'))
+	f.e.HandleInput(runeKey('y'))
 	if len(f.external) != 1 || f.e.dirty(tabGlobal) {
 		t.Errorf("external %v, dirty %v", f.external, f.e.dirty(tabGlobal))
 	}
@@ -395,12 +395,12 @@ func TestWizardAsksToDiscard(t *testing.T) {
 	if wizards != 0 || !strings.Contains(text, "Discard unsaved changes and run the setup wizard? y/n") {
 		t.Fatalf("wizards %d:\n%s", wizards, text)
 	}
-	f.e.HandleInput(seRune('n'))
+	f.e.HandleInput(runeKey('n'))
 	if wizards != 0 || !f.e.dirty(tabGlobal) {
 		t.Fatal("n did not cancel")
 	}
 	f.e.HandleInput(seKey(tea.KeyEnter))
-	f.e.HandleInput(seRune('y'))
+	f.e.HandleInput(runeKey('y'))
 	if wizards != 1 || f.e.dirty(tabGlobal) {
 		t.Errorf("wizards %d, dirty %v", wizards, f.e.dirty(tabGlobal))
 	}
@@ -461,8 +461,8 @@ func TestSaveDialogLongerThanList(t *testing.T) {
 	e.SetMaxH(20)
 	for i := range 6 {
 		openModel(t, e, fmt.Sprintf("m%d", i))
-		e.HandleInput(seRune('x'))
-		e.HandleInput(seRune('y'))
+		e.HandleInput(runeKey('x'))
+		e.HandleInput(runeKey('y'))
 	}
 	e.HandleInput(ctrlS)
 	if e.screen != screenSave {
@@ -478,7 +478,7 @@ func TestDiscardFromTheLastRow(t *testing.T) {
 	for name, change := range map[string]func(*testing.T, *Model, *SettingsEditor){
 		"renamed model": func(t *testing.T, m *Model, e *SettingsEditor) {
 			openModel(t, e, "a")
-			m.Update(seRune('n'))
+			m.Update(runeKey('n'))
 			typeRunes(m, "b")
 			m.Update(seKey(tea.KeyEnter))
 		},
@@ -506,7 +506,7 @@ func TestDiscardFromTheLastRow(t *testing.T) {
 			}
 
 			m.Update(ctrlE)
-			m.Update(seRune('y'))
+			m.Update(runeKey('y'))
 
 			if e.screen == screenModel || e.cursor >= len(e.rows()) {
 				t.Fatalf("screen %v, cursor %d of %d rows; want a row of the main screen", e.screen, e.cursor, len(e.rows()))

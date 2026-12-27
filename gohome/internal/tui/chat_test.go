@@ -195,17 +195,13 @@ func TestRenderThrottle_ReusesFrameUntilFlush(t *testing.T) {
 	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Hello "})
 	v1 := m.View().Content
 	if !strings.Contains(v1, "Hello") {
 		t.Fatalf("first delta should render immediately, got:\n%s", v1)
 	}
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "world"})
 	if v2 := m.View().Content; v2 != v1 {
 		t.Fatal("throttled delta should reuse the previous frame")
 	}
@@ -221,13 +217,9 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 	m.settings.RenderThrottleMs = 100
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "Hello ",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "Hello "})
 	m.View()
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "world",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "world"})
 	if !m.renderPending {
 		t.Fatal("expected second delta to be throttled")
 	}
@@ -240,13 +232,8 @@ func TestRenderThrottle_NonDeltaMessageRendersImmediately(t *testing.T) {
 		t.Fatalf("expected fresh frame with all text, got:\n%s", v)
 	}
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "!",
-	}})
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolCallDone, SessionID: "main", ToolName: "shell",
-		ToolCallID: "t1", InputJSON: `{"command":"ls"}`,
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "!"})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "shell", ToolCallID: "t1", InputJSON: `{"command":"ls"}`})
 	if v := StripAnsi(m.View().Content); !strings.Contains(v, "Hello world!") || !strings.Contains(v, "shell ls") {
 		t.Fatalf("expected fresh frame after tool event, got:\n%s", v)
 	}

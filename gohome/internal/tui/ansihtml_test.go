@@ -3,165 +3,64 @@ package tui_test
 import (
 	"cmp"
 	"fmt"
-	"strconv"
+	"image/color"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
-func TestAnsiToHTML_Escapes(t *testing.T) {
-	if got := ansiToHTML("<a&b>"); got != "&lt;a&amp;b&gt;" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestAnsiToHTML_Basic16(t *testing.T) {
-	got := ansiToHTML("\x1b[31mx\x1b[0m")
-	if !strings.Contains(got, "color:#cd3131") || !strings.Contains(got, ">x</span>") {
-		t.Errorf("got %q", got)
-	}
-	if got := ansiToHTML("\x1b[92mx"); !strings.Contains(got, "color:#23d18b") {
-		t.Errorf("bright fg: got %q", got)
-	}
-	if got := ansiToHTML("\x1b[44mx"); !strings.Contains(got, "background:#2472c8") {
-		t.Errorf("bg: got %q", got)
-	}
-}
-
-func TestAnsiToHTML_256(t *testing.T) {
-	if got := ansiToHTML("\x1b[38;5;236mx"); !strings.Contains(got, "color:#303030") {
-		t.Errorf("fg 236: got %q", got)
-	}
-	if got := ansiToHTML("\x1b[48;5;196mx"); !strings.Contains(got, "background:#ff0000") {
-		t.Errorf("bg 196: got %q", got)
-	}
-	if got := ansiToHTML("\x1b[38;5;9mx"); !strings.Contains(got, "color:#f14c4c") {
-		t.Errorf("fg 9: got %q", got)
-	}
-}
-
-func TestAnsiToHTML_TrueColor(t *testing.T) {
-	if got := ansiToHTML("\x1b[38;2;1;2;3mx"); !strings.Contains(got, "color:#010203") {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestAnsiToHTML_Attrs(t *testing.T) {
-	cases := map[string]string{
-		"\x1b[1mx": "font-weight:bold",
-		"\x1b[2mx": "opacity:0.6",
-		"\x1b[3mx": "font-style:italic",
-		"\x1b[4mx": "text-decoration:underline",
-	}
-	for in, want := range cases {
-		if got := ansiToHTML(in); !strings.Contains(got, want) {
-			t.Errorf("%q: got %q, want %q", in, got, want)
+func TestAnsiToHTML(t *testing.T) {
+	for _, c := range []struct{ name, in, want string }{
+		{"escapes", "<a&b>", "&lt;a&amp;b&gt;"},
+		{"keeps unicode", "│└●你好\n", "│└●你好\n"},
+		{"16 colours", "\x1b[31mx\x1b[0m", `<span style="color:#cd3131">x</span>`},
+		{"bright", "\x1b[92mx", `<span style="color:#23d18b">x</span>`},
+		{"background", "\x1b[44mx", `<span style="background:#2472c8">x</span>`},
+		{"256 grey", "\x1b[38;5;236mx", `<span style="color:#303030">x</span>`},
+		{"256 cube", "\x1b[48;5;196mx", `<span style="background:#ff0000">x</span>`},
+		{"256 of the first 16", "\x1b[38;5;9mx", `<span style="color:#f14c4c">x</span>`},
+		{"true colour", "\x1b[38;2;1;2;3mx", `<span style="color:#010203">x</span>`},
+		{"attributes", "\x1b[1;2;3;4mx", `<span style="font-weight:bold;opacity:0.6;font-style:italic;text-decoration:underline">x</span>`},
+		{"22 clears bold and dim", "\x1b[1;2mx\x1b[22my", `<span style="font-weight:bold;opacity:0.6">x</span>y`},
+		{"reverse", "\x1b[7m \x1b[0m", `<span style="color:#1a1b1e;background:#d4d4d4"> </span>`},
+		{"reset", "\x1b[31mx\x1b[0my", `<span style="color:#cd3131">x</span>y`},
+		{"default colour", "\x1b[31mx\x1b[39my", `<span style="color:#cd3131">x</span>y`},
+		{"default background", "\x1b[41mx\x1b[49my", `<span style="background:#cd3131">x</span>y`},
+		{"drops other sequences", "\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\ \x1b[2Kend", "link end"},
+	} {
+		if got := ansiToHTML(c.in); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
-	}
-	got := ansiToHTML("\x1b[1;2mx\x1b[22my")
-	if !strings.HasSuffix(got, "</span>y") {
-		t.Errorf("22 should clear bold and dim: got %q", got)
-	}
-}
-
-func TestAnsiToHTML_Reverse(t *testing.T) {
-	got := ansiToHTML("\x1b[7m \x1b[0m")
-	if !strings.Contains(got, "background:#d4d4d4") || !strings.Contains(got, "color:#1a1b1e") {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestAnsiToHTML_ResetAndDefaults(t *testing.T) {
-	for _, in := range []string{"\x1b[31mx\x1b[0my", "\x1b[31mx\x1b[39my", "\x1b[41mx\x1b[49my"} {
-		got := ansiToHTML(in)
-		if !strings.HasSuffix(got, "</span>y") {
-			t.Errorf("%q: got %q", in, got)
-		}
-	}
-}
-
-func TestAnsiToHTML_DropsOtherSequences(t *testing.T) {
-	in := "\x1b]8;;http://x\x1b\\link\x1b]8;;\x1b\\ \x1b[2Kend"
-	if got := ansiToHTML(in); got != "link end" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestAnsiToHTML_KeepsUnicode(t *testing.T) {
-	if got := ansiToHTML("│└●你好"); got != "│└●你好" {
-		t.Errorf("got %q", got)
 	}
 }
 
 func ansiToHTML(s string) string {
 	var sb strings.Builder
 	var st htmlSGR
-	open := false
-	flush := func(text string) {
-		if text == "" {
-			return
-		}
-		sb.WriteString(htmlEscape(text))
-	}
-	setState := func(next htmlSGR) {
-		if next == st {
-			return
-		}
-		if open {
+	css, state := "", byte(0)
+	p := ansi.NewParser()
+	setCSS := func(next string) {
+		if next != css && css != "" {
 			sb.WriteString("</span>")
-			open = false
 		}
-		st = next
-		if css := st.css(); css != "" {
-			sb.WriteString(`<span style="` + css + `">`)
-			open = true
+		if next != css && next != "" {
+			sb.WriteString(`<span style="` + next + `">`)
+		}
+		css = next
+	}
+	for len(s) > 0 {
+		seq, _, n, next := ansi.DecodeSequence(s, state, p)
+		s, state = s[n:], next
+		switch {
+		case seq[0] != ansi.ESC:
+			sb.WriteString(htmlEscape(seq))
+		case strings.HasPrefix(seq, "\x1b[") && p.Command() == 'm':
+			st.apply(p.Params())
+			setCSS(st.css())
 		}
 	}
-
-	i := 0
-	start := 0
-	for i < len(s) {
-		if s[i] != 0x1b || i+1 >= len(s) {
-			i++
-			continue
-		}
-		flush(s[start:i])
-		switch s[i+1] {
-		case '[':
-			j := i + 2
-			for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
-				j++
-			}
-			if j < len(s) && s[j] == 'm' {
-				next := st
-				next.apply(s[i+2 : j])
-				setState(next)
-			}
-			i = j + 1
-		case ']':
-			j := i + 2
-			for j < len(s) {
-				if s[j] == 0x07 {
-					j++
-					break
-				}
-				if s[j] == 0x1b && j+1 < len(s) && s[j+1] == '\\' {
-					j += 2
-					break
-				}
-				j++
-			}
-			i = j
-		default:
-			i += 2
-		}
-		start = i
-	}
-	if start < len(s) {
-		flush(s[start:])
-	}
-	if open {
-		sb.WriteString("</span>")
-	}
+	setCSS("")
 	return sb.String()
 }
 
@@ -180,15 +79,12 @@ type htmlSGR struct {
 	bold, dim, italic, underline, reverse bool
 }
 
-func (s *htmlSGR) apply(params string) {
-	if params == "" {
+func (s *htmlSGR) apply(params ansi.Params) {
+	if len(params) == 0 {
 		*s = htmlSGR{}
-		return
 	}
-	ps := strings.Split(params, ";")
-	for k := 0; k < len(ps); k++ {
-		n := atoiOr(ps[k], -1)
-		switch {
+	for i := 0; i < len(params); i++ {
+		switch n := params[i].Param(0); {
 		case n == 0:
 			*s = htmlSGR{}
 		case n == 1:
@@ -222,48 +118,23 @@ func (s *htmlSGR) apply(params string) {
 		case n == 49:
 			s.bg = ""
 		case n == 38 || n == 48:
-			var c string
-			c, k = extendedColor(ps, k)
+			var c color.Color
+			i += max(ansi.ReadStyleColor(params[i:], &c), 1) - 1
 			if n == 38 {
-				s.fg = c
+				s.fg = hexColor(c)
 			} else {
-				s.bg = c
+				s.bg = hexColor(c)
 			}
 		}
 	}
 }
 
-func extendedColor(ps []string, k int) (string, int) {
-	if k+1 >= len(ps) {
-		return "", k
+func hexColor(c color.Color) string {
+	if i, ok := c.(ansi.IndexedColor); ok && i < 16 {
+		return ansi16[i]
 	}
-	switch ps[k+1] {
-	case "5":
-		if k+2 < len(ps) {
-			return xterm256(atoiOr(ps[k+2], 0)), k + 2
-		}
-	case "2":
-		if k+4 < len(ps) {
-			return fmt.Sprintf("#%02x%02x%02x", atoiOr(ps[k+2], 0)&0xff, atoiOr(ps[k+3], 0)&0xff, atoiOr(ps[k+4], 0)&0xff), k + 4
-		}
-	}
-	return "", len(ps)
-}
-
-func xterm256(n int) string {
-	switch {
-	case n < 0 || n > 255:
-		return ""
-	case n < 16:
-		return ansi16[n]
-	case n < 232:
-		levels := [6]int{0, 95, 135, 175, 215, 255}
-		n -= 16
-		return fmt.Sprintf("#%02x%02x%02x", levels[n/36], levels[(n/6)%6], levels[n%6])
-	default:
-		g := 8 + 10*(n-232)
-		return fmt.Sprintf("#%02x%02x%02x", g, g, g)
-	}
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 }
 
 func (s htmlSGR) css() string {
@@ -293,14 +164,6 @@ func (s htmlSGR) css() string {
 		parts = append(parts, "text-decoration:underline")
 	}
 	return strings.Join(parts, ";")
-}
-
-func atoiOr(s string, def int) int {
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return def
-	}
-	return n
 }
 
 func htmlEscape(s string) string {

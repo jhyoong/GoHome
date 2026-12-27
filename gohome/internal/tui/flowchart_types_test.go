@@ -4,10 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
-
-	tea "charm.land/bubbletea/v2"
-	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
 func TestFlowchartData(t *testing.T) {
@@ -34,7 +32,7 @@ func TestFlowchartDataRejects(t *testing.T) {
 type fcScreen struct {
 	Marker string
 	Height int
-	Build  func(m *tui.Model) *tui.Model
+	Build  scene
 }
 
 func (s *fcScreen) height() int {
@@ -67,7 +65,24 @@ func fcAll() ([]fcNode, []fcEdge) {
 		nodes = append(nodes, n...)
 		edges = append(edges, e...)
 	}
+	for _, f := range fcFans {
+		for _, n := range nodes {
+			for _, c := range n.Covers {
+				if v, ok := strings.CutPrefix(c, f.list+":"); ok {
+					if f.list == "slash" {
+						v = ""
+					}
+					edges = append(edges, fcEdge{f.from, n.ID, v})
+				}
+			}
+		}
+	}
 	return nodes, edges
+}
+
+var fcFans = []struct{ from, list string }{
+	{"ui_slash", "slash"}, {"t_events", "llm-event"}, {"d_exec", "tool"},
+	{"hl_approval", "policy"}, {"b_req", "background-policy"},
 }
 
 var fcIDPattern = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -102,8 +117,4 @@ func validateFlowchart(nodes []fcNode, edges []fcEdge) []string {
 		}
 	}
 	return probs
-}
-
-func fcModel(h int) *tui.Model {
-	return apply(newModel(nil), tea.WindowSizeMsg{Width: 80, Height: h})
 }

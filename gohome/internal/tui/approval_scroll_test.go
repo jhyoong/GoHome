@@ -42,21 +42,13 @@ func TestApprovalExpandedLongCommandIsCappedAndScrolls(t *testing.T) {
 	}
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
-	view = StripAnsi(m.View().Content)
-	if strings.Contains(view, "LINE_00") {
-		t.Fatalf("expected LINE_00 scrolled out after PgDn:\n%s", view)
-	}
+	requireNotInView(t, m, "LINE_00")
 
 	for i := 0; i < 10; i++ {
 		m.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 	}
-	view = StripAnsi(m.View().Content)
-	if !strings.Contains(view, "LINE_41") {
-		t.Fatalf("expected LINE_41 at the end:\n%s", view)
-	}
-	if !strings.Contains(view, "1  once") {
-		t.Fatalf("options must stay visible:\n%s", view)
-	}
+	requireView(t, m, "LINE_41")
+	requireView(t, m, "1  once")
 
 	for i := 0; i < 10; i++ {
 		m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})

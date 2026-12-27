@@ -179,24 +179,17 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"t_retry_notice", "t_stream", "after the wait"},
 		{"t_retry", "r_turn_err", "no retries left"},
 		{"t_stream", "t_events", "response"},
-		{"t_events", "t_text", "text_delta"},
-		{"t_events", "t_think", "thinking_delta"},
-		{"t_events", "t_think_done", "thinking_done"},
-		{"t_events", "t_redacted", "redacted_thinking"},
-		{"t_events", "t_toolcall", "tool_call_done"},
 		{"t_events", "t_early_retry", "overloaded or transient error"},
 		{"t_early_retry", "t_retry_notice", "nothing shown, retries left"},
 		{"t_early_retry", "t_error", "content shown or no retries left"},
 		{"t_events", "t_idle", "idle timeout"},
 		{"t_idle", "t_error", ""},
-		{"t_events", "t_error", "error"},
 		{"t_events", "t_cut", "closed early"},
 		{"t_events", "t_half", "end marker, reply not complete"},
 		{"t_half", "t_error", ""},
 		{"t_events", "t_not_stream", "not an event stream"},
 		{"t_not_stream", "t_error", ""},
 		{"t_events", "r_cancelled", "cancelled"},
-		{"t_events", "t_done", "turn_done"},
 		{"t_error", "r_turn_err", ""},
 		{"t_cut", "t_early_retry", ""},
 		{"t_done", "t_limit", "stop reason is not a normal end"},
@@ -282,7 +275,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 
 type fcSelectLastExpanded struct{}
 
-func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
+func fcEvents(evs ...any) scene {
 	return func(m *tui.Model) *tui.Model {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "fix the failing test in parser_test.go"})
 		for _, x := range evs {

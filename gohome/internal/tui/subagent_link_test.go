@@ -12,19 +12,13 @@ func startThreeSubagentCalls(t *testing.T) *Model {
 	m := sizedModel(80, 24)
 	submit(m, "go")
 	for _, id := range []string{"t1", "t2", "t3"} {
-		m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-			Kind: agent.EventToolCallDone, SessionID: "main",
-			ToolName: "subagent", ToolCallID: id, InputJSON: `{"task":"` + id + `"}`,
-		}})
+		sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: id, InputJSON: `{"task":"` + id + `"}`})
 	}
 	return m
 }
 
 func startChild(m *Model, childID, toolUseID string) {
-	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
-		Kind: agent.EventSessionStarted, SessionID: childID,
-		ParentSessionID: "main", ToolCallID: toolUseID,
-	}})
+	sendEv(m, childID, agent.Event{Kind: agent.EventSessionStarted, ParentSessionID: "main", ToolCallID: toolUseID})
 }
 
 func childOf(t *testing.T, m *Model, toolUseID string) string {
@@ -63,10 +57,7 @@ func TestSubagentTailUnderOwnEntry(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
 	before := len(m.sessions["main"].Timeline)
-	m.Update(AgentEventMsg{SessionID: "main-sub-1", Ev: agent.Event{
-		Kind: agent.EventToolCallDone, SessionID: "main-sub-1",
-		ToolName: "read", ToolCallID: "c1", InputJSON: `{"path":"a"}`,
-	}})
+	sendEv(m, "main-sub-1", agent.Event{Kind: agent.EventToolCallDone, ToolName: "read", ToolCallID: "c1", InputJSON: `{"path":"a"}`})
 	tl := m.sessions["main"].Timeline
 	if len(tl) != before {
 		t.Fatalf("main timeline grew from %d to %d", before, len(tl))
@@ -103,10 +94,7 @@ func TestChildViewStartsWithTask(t *testing.T) {
 
 func TestChildViewTaskSanitized(t *testing.T) {
 	m := startThreeSubagentCalls(t)
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolCallDone, SessionID: "main",
-		ToolName: "subagent", ToolCallID: "t4", InputJSON: `{"task":"a\u001b[31mred"}`,
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "t4", InputJSON: `{"task":"a\u001b[31mred"}`})
 	startChild(m, "main-sub-4", "t4")
 	sv := m.sessions["main-sub-4"]
 	if got := sv.Timeline[1].Text; strings.ContainsRune(got, 0x1b) || sv.Task != got {
@@ -117,10 +105,8 @@ func TestChildViewTaskSanitized(t *testing.T) {
 func TestChildViewLiveResumeAddsTask(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolCallDone, SessionID: "main",
-		ToolName: "subagent", ToolCallID: "t4", InputJSON: `{"task":"more","resume_id":"main-sub-1"}`,
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone,
+		ToolName: "subagent", ToolCallID: "t4", InputJSON: `{"task":"more","resume_id":"main-sub-1"}`})
 	startChild(m, "main-sub-1", "t4")
 	tl := m.sessions["main-sub-1"].Timeline
 	if len(tl) != 3 {
@@ -134,10 +120,7 @@ func TestChildViewLiveResumeAddsTask(t *testing.T) {
 func TestReturnedEntryAppended(t *testing.T) {
 	m := startThreeSubagentCalls(t)
 	startChild(m, "main-sub-1", "t1")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolResult, SessionID: "main",
-		Result: &agent.ToolResult{ToolUseID: "t1", Content: "final answer"},
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "t1", Content: "final answer"}})
 	tl := m.sessions["main-sub-1"].Timeline
 	last := tl[len(tl)-1]
 	if last.Kind != KindReturned || last.Text != "final answer" || last.Status != "success" {
@@ -145,10 +128,7 @@ func TestReturnedEntryAppended(t *testing.T) {
 	}
 
 	startChild(m, "main-sub-2", "t2")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolResult, SessionID: "main",
-		Result: &agent.ToolResult{ToolUseID: "t2", Content: "failed", IsError: true},
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: "t2", Content: "failed", IsError: true}})
 	tl = m.sessions["main-sub-2"].Timeline
 	if last := tl[len(tl)-1]; last.Kind != KindReturned || last.Status != "error" {
 		t.Errorf("last child entry = %+v, want returned with error status", last)

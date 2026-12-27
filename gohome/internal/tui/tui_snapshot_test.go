@@ -3,7 +3,6 @@ package tui_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
-	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
@@ -70,6 +68,17 @@ func sizedModel(w, h int) *tui.Model {
 
 func newSized() *tui.Model { return sizedModel(snapshotW, snapshotH) }
 
+type scene = func(*tui.Model) *tui.Model
+
+func entries(es ...tui.TimelineEntry) scene {
+	return func(m *tui.Model) *tui.Model {
+		for _, e := range es {
+			m.AddTimelineEntry("main", e)
+		}
+		return m
+	}
+}
+
 func sendEv(m *tui.Model, sid string, evs ...agent.Event) *tui.Model {
 	for _, ev := range evs {
 		m = apply(m, tui.NewAgentEvent(sid, ev))
@@ -98,46 +107,29 @@ var subagentArgsReq = guard.ApprovalRequest{SessionID: "main", Tool: "subagent",
 	Input: []byte(`{"task":"Check the release notes","system_prompt":"You are a release checker.\nRead every file in docs/ and report what is out of date.","resume_id":"main-sub-2","depth":3}`)}
 
 func TestSnapshots(t *testing.T) {
-	snap := func(name string, build func(t *testing.T) *tui.Model) {
+	snapAt := func(name string, w, h int, build scene) {
 		t.Run(name, func(t *testing.T) {
-			golden.RequireEqual(t, []byte(snapshotView(build(t))))
+			golden.RequireEqual(t, []byte(snapshotView(build(sizedModel(w, h)))))
 		})
 	}
+	snap := func(name string, build scene) { snapAt(name, snapshotW, snapshotH, build) }
 
-	snap("empty_initial_view", func(t *testing.T) *tui.Model { return newSized() })
+	snap("empty_initial_view", entries())
 
-	snap("editor_clipboard_path", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.SetHomeDir("/Users/dev")
-		m.SetClipboardReader(func(context.Context) (clip.Content, error) {
-			return clip.Content{Files: []string{"/Users/dev/.gohome/clipboard/b26679c9006f519b.png"}}, nil
-		})
-		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
-		return apply(m, cmd())
-	})
+	snap("editor_clipboard_path", fcPasteImage)
 
-	snap("clipboard_empty_status", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("clipboard_empty_status", func(m *tui.Model) *tui.Model {
 		m.SetClipboardReader(func(context.Context) (clip.Content, error) { return clip.Content{}, clip.ErrEmpty })
 		_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
 		return apply(m, cmd())
 	})
 
-	snap("after_user_message", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "hello world"})
-		return m
-	})
+	snap("after_user_message", entries(tui.TimelineEntry{Kind: tui.KindUser, Text: "hello world"}))
 
-	snap("user_message_with_images", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is wrong with these?",
-			Images: []string{"[image: error.png 800x600]", "[image: photo.jpg 1568x1045] (resized from 4032x2688)"}})
-		return m
-	})
+	snap("user_message_with_images", entries(tui.TimelineEntry{Kind: tui.KindUser, Text: "what is wrong with these?",
+		Images: []string{"[image: error.png 800x600]", "[image: photo.jpg 1568x1045] (resized from 4032x2688)"}}))
 
-	snap("after_assistant_turn", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("after_assistant_turn", func(m *tui.Model) *tui.Model {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what is 2+2?"})
 		return sendEv(m, "main",
 			agent.Event{Kind: agent.EventTokenDelta, TextDelta: "The answer is 4."},
@@ -188,28 +180,20 @@ func TestSnapshots(t *testing.T) {
 		{"with_cross_session_approval", guard.ApprovalRequest{
 			SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"git status"}`), SuggestedPattern: "git*"}, nil},
 	} {
-		snap(c.name, func(t *testing.T) *tui.Model { return fcApproval(c.req, c.more...)(newSized()) })
+		snap(c.name, fcApproval(c.req, c.more...))
 	}
 
-	menu := func(yolo bool) func(t *testing.T) *tui.Model {
-		return func(t *testing.T) *tui.Model { return fcBackgroundMenu(newSized(), yolo) }
-	}
-	snap("background_menu", menu(false))
-	snap("background_menu_deny_greyed", menu(true))
+	snap("background_menu", fcBackgroundMenu(false))
+	snap("background_menu_deny_greyed", fcBackgroundMenu(true))
 
-	viewer := func(state tui.ViewerState, keys string) func(t *testing.T) *tui.Model {
-		return func(t *testing.T) *tui.Model { return fcViewer(state, keys)(newSized()) }
-	}
-	snap("viewer_running", viewer(tui.ViewerRunning, ""))
-	snap("viewer_stopping", viewer(tui.ViewerRunning, "s1"))
-	snap("viewer_parked", viewer(tui.ViewerParked, ""))
-	snap("viewer_finished", viewer(tui.ViewerFinished, ""))
-	snap("viewer_lost", viewer(tui.ViewerLost, ""))
-	snap("viewer_confirm_stop", viewer(tui.ViewerRunning, "s"))
-	snap("viewer_confirm_quit", viewer(tui.ViewerRunning, "q"))
-	snap("viewer_running_narrow", func(t *testing.T) *tui.Model {
-		return fcViewer(tui.ViewerRunning, "")(sizedModel(40, snapshotH))
-	})
+	snap("viewer_running", fcViewer(tui.ViewerRunning, ""))
+	snap("viewer_stopping", fcViewer(tui.ViewerRunning, "s1"))
+	snap("viewer_parked", fcViewer(tui.ViewerParked, ""))
+	snap("viewer_finished", fcViewer(tui.ViewerFinished, ""))
+	snap("viewer_lost", fcViewer(tui.ViewerLost, ""))
+	snap("viewer_confirm_stop", fcViewer(tui.ViewerRunning, "s"))
+	snap("viewer_confirm_quit", fcViewer(tui.ViewerRunning, "q"))
+	snapAt("viewer_running_narrow", 40, snapshotH, fcViewer(tui.ViewerRunning, ""))
 
 	for _, c := range []struct {
 		name string
@@ -227,21 +211,17 @@ func TestSnapshots(t *testing.T) {
 		{"question_short", 80, 9, "main", fcQuestions[1:2], []tea.Msg{fcRunes("3")}},
 		{"question_subagent", 80, 24, "sub-1", fcQuestions[:1], nil},
 	} {
-		snap(c.name, func(t *testing.T) *tui.Model { return fcQuestion(c.sid, c.qs, c.keys...)(sizedModel(c.w, c.h)) })
+		snapAt(c.name, c.w, c.h, fcQuestion(c.sid, c.qs, c.keys...))
 	}
 
-	snap("question_entry", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", fcQuestionEntry)
-		return m
+	snap("question_entry", entries(fcQuestionEntry))
+
+	snap("with_subagent_strip", func(m *tui.Model) *tui.Model {
+		return sendEv(m, "sub1", agent.Event{Kind: agent.EventSessionStarted})
 	})
 
-	snap("with_subagent_strip", func(t *testing.T) *tui.Model {
-		return sendEv(newSized(), "sub1", agent.Event{Kind: agent.EventSessionStarted})
-	})
-
-	snap("subagent_lifecycle", func(t *testing.T) *tui.Model {
-		m := sendEv(newSized(), "sub-1",
+	snap("subagent_lifecycle", func(m *tui.Model) *tui.Model {
+		m = sendEv(m, "sub-1",
 			agent.Event{Kind: agent.EventSessionStarted},
 			agent.Event{Kind: agent.EventThinkingDelta, ThinkingDelta: "Let me investigate..."},
 			agent.Event{Kind: agent.EventThinkingDone},
@@ -251,8 +231,7 @@ func TestSnapshots(t *testing.T) {
 		return sendEv(m, "main", agent.Event{Kind: agent.EventRunDone})
 	})
 
-	snap("with_tokens_overlay", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("with_tokens_overlay", func(m *tui.Model) *tui.Model {
 		m.SetActiveModel("", "claude-3-5-sonnet", 100000)
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventUsageUpdated, Usage: &common.Usage{
 			InputTokens: 5000, OutputTokens: 1000, CacheReadTokens: 200, CacheWriteTokens: 50,
@@ -261,21 +240,21 @@ func TestSnapshots(t *testing.T) {
 		return m
 	})
 
-	snap("with_help_overlay", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("with_help_overlay", func(m *tui.Model) *tui.Model {
 		m.OpenHelpOverlay()
 		return m
 	})
 
-	wizardCurrent := func(t *testing.T) map[string]json.RawMessage {
-		var cur map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(`{"defaultModel": "local", "modelConfig": {"local": {"wire": "openai",
-			"baseURL": "http://192.168.1.20:8000/v1", "modelName": "qwen3", "contextWindow": 128000, "reasoningEffort": "high"}},
-			"theme": {"selection": "teal"}}`), &cur); err != nil {
+	object := func(s string) map[string]json.RawMessage {
+		var o map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(s), &o); err != nil {
 			t.Fatal(err)
 		}
-		return cur
+		return o
 	}
+	wizardCurrent := object(`{"defaultModel": "local", "modelConfig": {"local": {"wire": "openai",
+		"baseURL": "http://192.168.1.20:8000/v1", "modelName": "qwen3", "contextWindow": 128000, "reasoningEffort": "high"}},
+		"theme": {"selection": "teal"}}`)
 	for _, c := range []struct {
 		name   string
 		enters int
@@ -284,117 +263,81 @@ func TestSnapshots(t *testing.T) {
 		{"wizard_openai_reasoning", 6},
 		{"wizard_theme", 12},
 	} {
-		snap(c.name, func(t *testing.T) *tui.Model {
-			m := newSized()
-			m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent(t)}, nil, nil)
+		snap(c.name, func(m *tui.Model) *tui.Model {
+			m.ShowStartupWizard(tui.WizardOptions{Path: t.TempDir() + "/s.json", Current: wizardCurrent}, nil, nil)
 			for range c.enters {
-				m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+				m = apply(m, fcKeyEnter)
 			}
 			return m
 		})
 	}
 
-	snap("wizard_repair_banner", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.ShowStartupWizard(tui.WizardOptions{
-			Path:    "/home/user/.gohome/settings.json",
-			Current: wizardCurrent(t),
-			Repair: &tui.WizardRepair{
-				LoadErr:    errors.New("invalid JSON in /home/user/.gohome/settings.json: systemPrompt must be an object with optional identity, tools, style, environment and append fields (the plain-string form was removed)"),
-				BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
-			},
-		}, nil, nil)
-		return m
-	})
+	snap("wizard_repair_banner", fcRepairWizard(wizardCurrent))
+	snap("with_systemprompt_overlay", fcSystemPrompt)
 
-	snap("with_systemprompt_overlay", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
-			return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh", sysprompt.Skills{State: "none found"})
-		}})
-		return apply(apply(m, tuitest.Text("/systemprompt")), tea.KeyPressMsg{Code: tea.KeyEnter})
-	})
-
-	configEditor := func(t *testing.T, project string) *tui.Model {
-		raw := func(s string) map[string]json.RawMessage {
-			var o map[string]json.RawMessage
-			if err := json.Unmarshal([]byte(s), &o); err != nil {
-				t.Fatal(err)
-			}
-			return o
-		}
-		files := tui.ConfigFiles{
+	configEditor := func(m *tui.Model, project string) *tui.Model {
+		return fcConfigEditor(tui.ConfigFiles{
 			GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json",
-			Global: raw(`{"defaultModel":"claude","contextCritPct":0.90,"modelConfig":{
+			Global: object(`{"defaultModel":"claude","contextCritPct":0.90,"modelConfig":{
 				"claude":{"wire":"anthropic","baseURL":"https://api.anthropic.com","modelName":"claude-sonnet-5-5","contextWindow":200000},
 				"local-qwen":{"wire":"openai","baseURL":"http://localhost:8000/v1","modelName":"qwen3-32b","contextWindow":131072}}}`),
-			Project: raw(project),
-		}
-		m := newSized()
-		m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return files, nil }})
-		return apply(apply(m, tuitest.Text("/config")), tea.KeyPressMsg{Code: tea.KeyEnter})
+			Project: object(project),
+		})(m)
 	}
-	moveTo := func(t *testing.T, m *tui.Model, label string) *tui.Model {
+	moveTo := func(m *tui.Model, label string) *tui.Model {
 		for range 60 {
 			if strings.Contains(plainView(m), "▸ "+label) {
 				return m
 			}
-			m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+			m = apply(m, fcKeyDown)
 		}
-		t.Fatalf("row %q not reached", label)
-		return m
+		panic("row not reached: " + label)
 	}
-	snap("config_editor_global", func(t *testing.T) *tui.Model { return configEditor(t, `{}`) })
-	snap("config_editor_project", func(t *testing.T) *tui.Model {
-		m := configEditor(t, `{"shellTimeoutMs":60000,"modelConfig":{"local-qwen":{"contextWindow":65536}}}`)
+	snap("config_editor_global", func(m *tui.Model) *tui.Model { return configEditor(m, `{}`) })
+	snap("config_editor_project", func(m *tui.Model) *tui.Model {
+		m = configEditor(m, `{"shellTimeoutMs":60000,"modelConfig":{"local-qwen":{"contextWindow":65536}}}`)
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyTab})
 	})
-	snap("config_editor_edit_error", func(t *testing.T) *tui.Model {
-		m := moveTo(t, configEditor(t, `{}`), "contextWarnPct")
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	snap("config_editor_edit_error", func(m *tui.Model) *tui.Model {
+		m = moveTo(configEditor(m, `{}`), "contextWarnPct")
+		m = apply(m, fcKeyEnter)
 		for range 4 {
 			m = apply(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 		}
 		return apply(m, tuitest.Text("0.95"))
 	})
-	snap("config_editor_model", func(t *testing.T) *tui.Model {
-		m := configEditor(t, `{}`)
-		m = moveTo(t, m, "claude")
-		return apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	snap("config_editor_model", func(m *tui.Model) *tui.Model {
+		m = configEditor(m, `{}`)
+		m = moveTo(m, "claude")
+		return apply(m, fcKeyEnter)
 	})
-	snap("config_editor_save_dialog", func(t *testing.T) *tui.Model {
-		m := moveTo(t, configEditor(t, `{}`), "cacheSudoPassword")
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		m = moveTo(t, m, "shellTimeoutMs")
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	snap("config_editor_save_dialog", func(m *tui.Model) *tui.Model {
+		m = moveTo(configEditor(m, `{}`), "cacheSudoPassword")
+		m = apply(m, fcKeyEnter)
+		m = moveTo(m, "shellTimeoutMs")
+		m = apply(m, fcKeyEnter)
 		for range 6 {
 			m = apply(m, tea.KeyPressMsg{Code: tea.KeyBackspace})
 		}
 		m = apply(m, tuitest.Text("30000"))
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		m = apply(m, fcKeyEnter)
 		return apply(m, tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	})
 
-	snap("skills_overlay", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
-		return apply(apply(m, tuitest.Text("/skills")), tea.KeyPressMsg{Code: tea.KeyEnter})
-	})
+	snap("skills_overlay", fcSkills)
 
-	snap("palette_with_skill", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("palette_with_skill", func(m *tui.Model) *tui.Model {
 		m.SetSkillNames([]string{"release-notes", "review"})
 		return apply(m, tuitest.Text("/re"))
 	})
 
-	snap("completed_subagent_view", func(t *testing.T) *tui.Model {
-		m := completedChild(newSized(), "investigate", "Subagent result text.")
+	snap("completed_subagent_view", func(m *tui.Model) *tui.Model {
+		m = completedChild(m, "investigate", "Subagent result text.")
 		m = sendEv(m, "main", agent.Event{Kind: agent.EventRunDone})
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
-	snap("resume_list_live_session", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("resume_list_live_session", func(m *tui.Model) *tui.Model {
 		now := time.Now()
 		m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) {
 			return []session.Listing{
@@ -405,8 +348,7 @@ func TestSnapshots(t *testing.T) {
 		return typeAndEnter(m, "/resume")
 	})
 
-	snap("resumed_subagent_view", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("resumed_subagent_view", func(m *tui.Model) *tui.Model {
 		child := session.NewSession("main-sub-1", "/tmp", "m", "e")
 		child.Depth = 1
 		child.ParentID = "main"
@@ -428,8 +370,7 @@ func TestSnapshots(t *testing.T) {
 		return apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 	})
 
-	snap("resumed_skill_block", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("resumed_skill_block", func(m *tui.Model) *tui.Model {
 		m.LoadResumedSession("main", []common.Message{
 			{Role: common.RoleUser, Content: []common.Block{
 				{Kind: common.BlockText, Text: skills.MarkBlock(skills.UserMarker, "release-notes", "<skill name=\"release-notes\">the skill text</skill>")},
@@ -479,52 +420,38 @@ func TestSnapshots(t *testing.T) {
 		golden.RequireEqual(t, []byte(view))
 	})
 
-	snap("tool_output_preview", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:     tui.KindTool,
-			ToolName: "shell",
-			Text:     `{"command":"find . -name '*.go'"}`,
-			ToolResult: "cmd/main.go\ninternal/agent/agent.go\ninternal/tui/model.go\n" +
-				"internal/tui/chat.go\ninternal/tools/shell.go\ninternal/guard/guard.go",
-			Status: "success",
-		})
-		return m
-	})
+	snap("tool_output_preview", entries(tui.TimelineEntry{
+		Kind:     tui.KindTool,
+		ToolName: "shell",
+		Text:     `{"command":"find . -name '*.go'"}`,
+		ToolResult: "cmd/main.go\ninternal/agent/agent.go\ninternal/tui/model.go\n" +
+			"internal/tui/chat.go\ninternal/tools/shell.go\ninternal/guard/guard.go",
+		Status: "success",
+	}))
 
-	snap("tool_output_preview_single_line", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:       tui.KindTool,
-			ToolName:   "shell",
-			Text:       `{"command":"echo hello"}`,
-			ToolResult: "hello",
-			Status:     "success",
-		})
-		return m
-	})
+	snap("tool_output_preview_single_line", entries(tui.TimelineEntry{
+		Kind:       tui.KindTool,
+		ToolName:   "shell",
+		Text:       `{"command":"echo hello"}`,
+		ToolResult: "hello",
+		Status:     "success",
+	}))
 
-	snap("tool_output_preview_long_line", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:       tui.KindTool,
-			ToolName:   "shell",
-			Text:       `{"command":"cat app.min.js"}`,
-			ToolResult: "one\ntwo\n" + strings.Repeat("function(){return 1};", 200) + "\nexit status 1",
-			Status:     "error",
-		})
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind:       tui.KindTool,
-			ToolName:   "web_fetch",
-			Text:       `{"url":"https://example.com"}`,
-			ToolResult: "web_fetch: could not read the page: the server closed the connection before the reply was complete, after 3 attempts",
-			Status:     "error",
-		})
-		return m
-	})
+	snap("tool_output_preview_long_line", entries(tui.TimelineEntry{
+		Kind:       tui.KindTool,
+		ToolName:   "shell",
+		Text:       `{"command":"cat app.min.js"}`,
+		ToolResult: "one\ntwo\n" + strings.Repeat("function(){return 1};", 200) + "\nexit status 1",
+		Status:     "error",
+	}, tui.TimelineEntry{
+		Kind:       tui.KindTool,
+		ToolName:   "web_fetch",
+		Text:       `{"url":"https://example.com"}`,
+		ToolResult: "web_fetch: could not read the page: the server closed the connection before the reply was complete, after 3 attempts",
+		Status:     "error",
+	}))
 
-	snap("read_tool_image", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("read_tool_image", func(m *tui.Model) *tui.Model {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: "what does docs/shot.png show?"})
 		return sendEv(m, "main",
 			agent.Event{Kind: agent.EventToolCallDone, ToolCallID: "t1", ToolName: "read", InputJSON: `{"path":"docs/shot.png"}`},
@@ -532,8 +459,7 @@ func TestSnapshots(t *testing.T) {
 				Content: "Image: docs/shot.png (1568x500, resized from 3136x1000)", Duration: 40 * time.Millisecond}})
 	})
 
-	snap("vision_notice", func(t *testing.T) *tui.Model {
-		m := newSized()
+	snap("vision_notice", func(m *tui.Model) *tui.Model {
 		return sendEv(m, "main", agent.Event{Kind: agent.EventNotice,
 			Notice: "Vision support not detected for Studio-General. Images may be ignored or rejected."})
 	})
@@ -564,27 +490,14 @@ func TestSnapshots(t *testing.T) {
 		})
 	}
 
-	snap("subagent_lines_states", func(t *testing.T) *tui.Model {
-		return subagentScene(newSized(), []string{"done", "running", "waiting", "skipped"})
-	})
+	snap("subagent_lines_states", subagentScene("done", "running", "waiting", "skipped"))
+	snap("subagent_lines_ended", subagentScene("failed", "stopped", "cancelled"))
+	snapAt("subagent_lines_narrow", 44, snapshotH, subagentScene("done", "running"))
 
-	snap("subagent_lines_ended", func(t *testing.T) *tui.Model {
-		return subagentScene(newSized(), []string{"failed", "stopped", "cancelled"})
-	})
-
-	snap("subagent_lines_narrow", func(t *testing.T) *tui.Model {
-		m := apply(newModel(nil), tea.WindowSizeMsg{Width: 44, Height: snapshotH})
-		return subagentScene(m, []string{"done", "running"})
-	})
-
-	snap("assistant_tab_indented_code", func(t *testing.T) *tui.Model {
-		m := newSized()
-		m.AddTimelineEntry("main", tui.TimelineEntry{
-			Kind: tui.KindAssistant,
-			Text: "```go\nfunc main() {\n\tif true {\n\t\tfmt.Println(\"hi\")\n\t}\n}\n```",
-		})
-		return m
-	})
+	snap("assistant_tab_indented_code", entries(tui.TimelineEntry{
+		Kind: tui.KindAssistant,
+		Text: "```go\nfunc main() {\n\tif true {\n\t\tfmt.Println(\"hi\")\n\t}\n}\n```",
+	}))
 }
 
 func TestChildToParentMapping(t *testing.T) {
@@ -614,12 +527,9 @@ func TestEnsureCursorVisible_ScrollsDown(t *testing.T) {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
 	for i := 0; i < 19; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		m = apply(m, fcKeyDown)
 	}
-	view := plainView(m)
-	if !strings.Contains(view, "msg 19") {
-		t.Fatalf("expected 'msg 19' to be visible after scrolling down, got:\n%s", view)
-	}
+	requireView(t, m, "msg 19")
 }
 
 func TestEnsureCursorVisible_ScrollsUp(t *testing.T) {
@@ -628,15 +538,12 @@ func TestEnsureCursorVisible_ScrollsUp(t *testing.T) {
 		m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
 	for i := 0; i < 19; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		m = apply(m, fcKeyDown)
 	}
 	for i := 0; i < 19; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyUp})
+		m = apply(m, fcKeyUp)
 	}
-	view := plainView(m)
-	if !strings.Contains(view, "msg 0") {
-		t.Fatalf("expected 'msg 0' to be visible after scrolling up, got:\n%s", view)
-	}
+	requireView(t, m, "msg 0")
 }
 
 func TestSubagentCompleted_OnDone(t *testing.T) {
@@ -671,7 +578,7 @@ func TestCompletedSession_RejectsInput(t *testing.T) {
 	for _, r := range "hello" {
 		m = apply(m, tuitest.Text(string(r)))
 	}
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = apply(m, fcKeyEnter)
 
 	if m.EditorValue() != "" || !strings.Contains(plainView(m), "[Session complete]") {
 		t.Errorf("editor = %q, want no text and the session shown as complete", m.EditorValue())
@@ -690,7 +597,7 @@ func TestCompletedSession_AllowsNavigation(t *testing.T) {
 		t.Fatalf("focused = %q, want sub-1", m.Focused())
 	}
 
-	_ = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	_ = apply(m, fcKeyDown)
 }
 
 func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
@@ -708,12 +615,12 @@ func TestEnsureCursorVisible_TallEntry_NoFlicker(t *testing.T) {
 	m.AddTimelineEntry("main", tui.TimelineEntry{Kind: tui.KindAssistant, Text: longText.String()})
 
 	for i := 0; i < 3; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		m = apply(m, fcKeyDown)
 	}
 
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m = apply(m, fcKeyDown)
 	view2 := plainView(m)
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+	m = apply(m, fcKeyDown)
 	view3 := plainView(m)
 
 	if view2 != view3 {
@@ -736,11 +643,11 @@ func TestToggleExpansion_PreservesScrollPosition(t *testing.T) {
 	})
 
 	for i := 0; i < 16; i++ {
-		m = apply(m, tea.KeyPressMsg{Code: tea.KeyDown})
+		m = apply(m, fcKeyDown)
 	}
 
 	viewBefore := plainView(m)
-	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = apply(m, fcKeyEnter)
 	viewAfter := plainView(m)
 
 	if !strings.Contains(viewAfter, "shell ls") {
@@ -752,13 +659,8 @@ func TestApproval_SubagentShowsImmediately(t *testing.T) {
 	m, _ := sendReq(newSized(), guard.ApprovalRequest{
 		SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"git status"}`), SuggestedPattern: "git*",
 	})
-	view := plainView(m)
-	if !strings.Contains(view, "◐ a subagent ━━") {
-		t.Fatalf("expected subagent label in approval overlay, got:\n%s", view)
-	}
-	if !strings.Contains(view, "$ git status") {
-		t.Fatalf("expected tool summary in approval overlay, got:\n%s", view)
-	}
+	requireView(t, m, "◐ a subagent ━━")
+	requireView(t, m, "$ git status")
 }
 
 func TestApproval_FIFOQueueOrder(t *testing.T) {
@@ -767,42 +669,25 @@ func TestApproval_FIFOQueueOrder(t *testing.T) {
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "read", Input: []byte(`{"path":"file.go"}`)})
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"cmd3"}`)})
 
-	view := plainView(m)
-	if !strings.Contains(view, "cmd1") {
-		t.Fatalf("expected cmd1 in active approval, got:\n%s", view)
-	}
+	requireView(t, m, "cmd1")
 
 	m = apply(m, tuitest.Text("1"))
-	view = plainView(m)
-	if !strings.Contains(view, "Allow this read call?") {
-		t.Fatalf("expected the read call after resolving first approval, got:\n%s", view)
-	}
+	requireView(t, m, "Allow this read call?")
 
 	m = apply(m, tuitest.Text("1"))
-	view = plainView(m)
-	if !strings.Contains(view, "cmd3") {
-		t.Fatalf("expected cmd3 after resolving second approval, got:\n%s", view)
-	}
+	requireView(t, m, "cmd3")
 }
 
 func TestApproval_SessionSwitchPreservesActive(t *testing.T) {
 	m := sendEv(newSized(), "sub-1", agent.Event{Kind: agent.EventSessionStarted})
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"ls"}`)})
 
-	view := plainView(m)
-	if !strings.Contains(view, "◐ a subagent ━━") {
-		t.Fatalf("expected subagent label, got:\n%s", view)
-	}
+	requireView(t, m, "◐ a subagent ━━")
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl})
 
-	view = plainView(m)
-	if !strings.Contains(view, "$ ls") {
-		t.Fatalf("expected approval still active after Ctrl+Right, got:\n%s", view)
-	}
-	if !strings.Contains(view, "◐ a subagent ━━") {
-		t.Fatalf("expected subagent label still present (session switch blocked by approval), got:\n%s", view)
-	}
+	requireView(t, m, "$ ls")
+	requireView(t, m, "◐ a subagent ━━")
 }
 
 func TestApproval_ShowsQueueDepth(t *testing.T) {
@@ -810,13 +695,14 @@ func TestApproval_ShowsQueueDepth(t *testing.T) {
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: []byte(`{"command":"a"}`)})
 	m, _ = sendReq(m, guard.ApprovalRequest{SessionID: "sub-1", Tool: "shell", Input: []byte(`{"command":"b"}`)})
 
-	view := plainView(m)
-	if !strings.Contains(view, "+1 waiting ━━") {
-		t.Fatalf("expected queue depth notification, got:\n%s", view)
-	}
+	requireView(t, m, "+1 waiting ━━")
 }
 
-func subagentScene(m *tui.Model, states []string) *tui.Model {
+func subagentScene(states ...string) scene {
+	return func(m *tui.Model) *tui.Model { return drawSubagents(m, states) }
+}
+
+func drawSubagents(m *tui.Model, states []string) *tui.Model {
 	main := func(ev agent.Event) { m = sendEv(m, "main", ev) }
 	tasks := map[string]string{
 		"done": "Investigate the auth flow", "running": "Review guard whitelist rules",
@@ -884,14 +770,16 @@ func subagentScene(m *tui.Model, states []string) *tui.Model {
 	return m
 }
 
-func fcBackgroundMenu(m *tui.Model, yolo bool) *tui.Model {
-	m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) error { return nil }})
-	m.SetYolo(yolo)
-	m = apply(apply(m, fcRunes("fix the tests")), fcKeyEnter)
-	return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+func fcBackgroundMenu(yolo bool) scene {
+	return func(m *tui.Model) *tui.Model {
+		m.SetSlashCallbacks(tui.SlashCallbacks{Background: func(tui.BackgroundPolicy, []agent.UserInput) error { return nil }})
+		m.SetYolo(yolo)
+		m = typeAndEnter(m, "fix the tests")
+		return apply(m, tea.KeyPressMsg{Code: 'z', Mod: tea.ModCtrl})
+	}
 }
 
-func fcViewer(state tui.ViewerState, keys string) func(*tui.Model) *tui.Model {
+func fcViewer(state tui.ViewerState, keys string) scene {
 	return func(m *tui.Model) *tui.Model {
 		open := common.Block{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{"command":"rm -rf build/"}`}
 		history := []common.Message{

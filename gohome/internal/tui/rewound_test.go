@@ -9,9 +9,7 @@ import (
 func submit(m *Model, text string) { submitCmd(m, text) }
 
 func rewind(m *Model, text string) {
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventRewound, SessionID: "main", RewoundText: text,
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventRewound, RewoundText: text})
 }
 
 func TestRewoundCutsTimelineAndRestoresMessage(t *testing.T) {

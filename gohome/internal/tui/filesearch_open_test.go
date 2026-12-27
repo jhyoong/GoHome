@@ -119,12 +119,12 @@ func TestOnlyTypingOpensThePopup(t *testing.T) {
 		{"unread message at the end of a run", func(t *testing.T) *Model {
 			m := startRun(t)
 			m.mainSession().PendingSteer = text
-			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}})
+			sendEvent(m, "main", agent.EventRunDone)
 			return m
 		}},
 		{"message of a cancelled run", func(t *testing.T) *Model {
 			m := startRun(t)
-			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRewound, SessionID: "main", RewoundText: text}})
+			sendEv(m, "main", agent.Event{Kind: agent.EventRewound, RewoundText: text})
 			return m
 		}},
 	} {
@@ -162,7 +162,7 @@ func TestPopupStaysForItsQuery(t *testing.T) {
 		}, "xsee @tui/model.go "},
 		{"message put back before it", func(m *Model) {
 			m.mainSession().PendingSteer = "ask @bob first"
-			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}})
+			sendEvent(m, "main", agent.EventRunDone)
 		}, "ask @bob first\nsee @tui/model.go "},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -274,8 +274,7 @@ func TestRowOfAnOlderQueryIsNotTaken(t *testing.T) {
 
 func TestRowThatStillMatchesIsTaken(t *testing.T) {
 	m := popupModel(t, "see @mod", "mod")
-	typeRunes(m, "el")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "el")
 	if got, want := m.editor.Value(), "see @tui/model.go "; got != want {
 		t.Errorf("editor = %q, want %q", got, want)
 	}

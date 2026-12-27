@@ -155,7 +155,7 @@ func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
 func TestBackgroundMenu_RunEndsWhileOpen(t *testing.T) {
 	m, calls := menuModel(t, nil)
 	m.Update(ctrlZ)
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}})
+	sendEvent(m, "main", agent.EventRunDone)
 	if m.runActive() {
 		t.Fatal("run still active")
 	}

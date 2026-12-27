@@ -3,17 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
-
-	tea "charm.land/bubbletea/v2"
 )
-
-func windowSizeMsg(w, h int) tea.WindowSizeMsg {
-	return tea.WindowSizeMsg{Width: w, Height: h}
-}
-
-func ctrlDMsg() tea.KeyPressMsg {
-	return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
-}
 
 func TestPendingMessages_RenderWithMessages(t *testing.T) {
 	msgs := []string{"fix the tests", "update the README"}
@@ -37,12 +27,11 @@ func TestPendingMessages_RenderWithMessages(t *testing.T) {
 }
 
 func TestPendingMessages_CtrlD_PopsLast(t *testing.T) {
-	m := New(nil, "")
-	m.Update(windowSizeMsg(80, 24))
+	m := sizedModel(80, 24)
 
 	m.SetPendingMessages([]string{"msg1", "msg2", "msg3"})
 
-	m.Update(ctrlDMsg())
+	m.Update(ctrlD)
 
 	got := m.queuedTexts()
 	if len(got) != 2 {

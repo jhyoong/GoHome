@@ -327,8 +327,7 @@ func TestCachedSudoPassword(t *testing.T) {
 
 func TestDetachedModel_IgnoresEverything(t *testing.T) {
 	m, _ := menuModel(t, nil)
-	typeRunes(m, "steer me")
-	m.Update(enterKey)
+	submit(m, "steer me")
 	if m.mainSession().PendingSteer != "steer me" {
 		t.Fatalf("PendingSteer = %q", m.mainSession().PendingSteer)
 	}

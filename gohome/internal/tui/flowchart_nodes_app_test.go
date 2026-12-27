@@ -24,14 +24,6 @@ var fcSettings = config.Settings{
 }
 
 func fcAppNodes() ([]fcNode, []fcEdge) {
-	slashScreen := func(cmd string, setup func(*tui.Model)) func(*tui.Model) *tui.Model {
-		return func(m *tui.Model) *tui.Model {
-			if setup != nil {
-				setup(m)
-			}
-			return apply(apply(m, fcRunes(cmd)), fcKeyEnter)
-		}
-	}
 	listings := func() []session.Listing {
 		now := time.Now()
 		return []session.Listing{
@@ -39,12 +31,9 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 			{ID: "20261201-091000-c3d4", Title: "add a /tokens overlay", StartedAt: now.Add(-84 * time.Hour), LastActive: now.Add(-84 * time.Hour)},
 		}
 	}
-	configFiles := func() tui.ConfigFiles {
-		data, _ := json.Marshal(fcSettings)
-		var global map[string]json.RawMessage
-		_ = json.Unmarshal(data, &global)
-		return tui.ConfigFiles{GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json", Global: global, Project: map[string]json.RawMessage{}}
-	}
+	data, _ := json.Marshal(fcSettings)
+	configFiles := tui.ConfigFiles{GlobalPath: "~/.gohome/settings.json", ProjectPath: "./.gohome/settings.json", Project: map[string]json.RawMessage{}}
+	_ = json.Unmarshal(data, &configFiles.Global)
 
 	nodes := []fcNode{
 		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument or an empty value is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2, but not for the session commands)", Anchor: "cmd/gohome.main"},
@@ -53,13 +42,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the models in use (the one to start and autoMode.model); an error names the file that set the key", Anchor: "internal/config.DiagnoseStartup"},
 		{ID: "st_global_broken", Area: "startup", Label: "Merged load or model checks fail: does the global file fail on its own? No, and the project file is fine or headless: exit with the error", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair", Area: "startup", Label: "Global file broken, interactive: back up settings.json, then run the wizard in repair mode (Esc exits with the error)", Anchor: "internal/config.Backup",
-			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: func(m *tui.Model) *tui.Model {
-				m.ShowStartupWizard(tui.WizardOptions{Path: "/home/user/.gohome/settings.json", Repair: &tui.WizardRepair{
-					LoadErr:    errors.New("invalid JSON in /home/user/.gohome/settings.json: systemPrompt must be an object with optional identity, tools, style, environment and append fields (the plain-string form was removed)"),
-					BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
-				}}, nil, nil)
-				return m
-			}}},
+			Screen: &fcScreen{Marker: "Settings could not be loaded", Height: 30, Build: fcRepairWizard(nil)}},
 		{ID: "st_broken_headless", Area: "startup", Label: "Global file broken, headless: exit with a hint to run gohome in a terminal", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_project_skip", Area: "startup", Label: "Project file at fault, interactive: start without it (file not changed), notice in the timeline; plan again with the global file only", Anchor: "cmd/gohome.startupPlan"},
 		{ID: "st_repair_save", Area: "startup", Label: "Repair save: wizard values, then valid old settings one at a time; dropped ones are listed in a notice", Anchor: "internal/config.CarryOver"},
@@ -115,14 +98,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ui_clip_key", Area: "user_input", Label: "Ctrl+V or Alt+V, or an empty paste, in the editor: read the clipboard (ignored while a read runs)", Anchor: "internal/tui.(*Model).startClipboardPaste"},
 		{ID: "ui_clip_files", Area: "user_input", Label: "Copied files: type their paths", Anchor: "internal/tui.formatPastePaths"},
 		{ID: "ui_clip_image", Area: "user_input", Label: "Image: save to ~/.gohome/clipboard/ and type the path; one over 20 MB is refused", Anchor: "internal/clipboard.Save",
-			Screen: &fcScreen{Marker: "b26679c9006f519b.png", Build: func(m *tui.Model) *tui.Model {
-				m.SetHomeDir("/Users/dev")
-				m.SetClipboardReader(func(context.Context) (clip.Content, error) {
-					return clip.Content{Files: []string{"/Users/dev/.gohome/clipboard/b26679c9006f519b.png"}}, nil
-				})
-				_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
-				return apply(m, cmd())
-			}}},
+			Screen: &fcScreen{Marker: "b26679c9006f519b.png", Build: fcPasteImage}},
 		{ID: "ui_clip_err", Area: "user_input", Label: "Nothing usable or no clipboard: status message", Anchor: "internal/tui.(*Model).handleClipboardPaste"},
 		{ID: "ui_ext", Area: "user_input", Label: "Ctrl+G: write the prompt in an external editor", Anchor: "internal/tui.(*Model).openExternalEditor"},
 		{ID: "ui_enter", Area: "user_input", Label: "Enter", Anchor: "internal/tui.(*Model).handleEnter"},
@@ -142,47 +118,39 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 				fcRunes("/cancel"), fcKeyEnter, fcRunes("also run go vet"), fcKeyEnter, fcRunes("/cancel"), fcKeyEnter)}},
 		{ID: "ui_slash", Area: "user_input", Label: "Slash command (Tab completes)", Anchor: "internal/tui.(*Model).handleSlashCommand"},
 		{ID: "ui_help", Area: "user_input", Label: "/help: key and command overlay", Anchor: "internal/tui.NewHelpOverlay", Covers: []string{"slash:/help"},
-			Screen: &fcScreen{Marker: "Keyboard shortcuts", Height: 40, Build: slashScreen("/help", nil)}},
+			Screen: &fcScreen{Marker: "Keyboard shortcuts", Height: 40, Build: fcSlash("/help", nil)}},
 		{ID: "ui_tokens", Area: "user_input", Label: "/tokens: token usage overlay", Anchor: "internal/tui.NewTokensOverlay", Covers: []string{"slash:/tokens"},
-			Screen: &fcScreen{Marker: "Token usage", Build: slashScreen("/tokens", nil)}},
+			Screen: &fcScreen{Marker: "Token usage", Build: fcSlash("/tokens", nil)}},
 		{ID: "ui_config", Area: "user_input", Label: "/config: settings editor, one file at a time; grey = not set in this file", Anchor: "internal/tui.NewSettingsEditor", Covers: []string{"slash:/config"},
-			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: slashScreen("/config", func(m *tui.Model) {
-				m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return configFiles(), nil }})
-			})}},
+			Screen: &fcScreen{Marker: "qwen3-coder", Height: 40, Build: fcConfigEditor(configFiles)}},
 		{ID: "ui_config_check", Area: "user_input", Label: "Edit a field: checked as you type; an invalid value cannot be accepted", Anchor: "internal/config.(Field).Parse"},
 		{ID: "ui_config_save", Area: "user_input", Label: "Save: both files checked together, and the global file alone; nothing written if they would not load", Anchor: "internal/config.CheckObjects"},
 		{ID: "ui_config_stale", Area: "user_input", Label: "A settings file changed on disk since /config read it: nothing written; r reads both files again and drops the unsaved edits, Esc goes back to them", Anchor: "internal/tui.(*SettingsEditor).checkDisk"},
 		{ID: "ui_systemprompt", Area: "user_input", Label: "/systemprompt: the system prompt sections, each with its state", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/systemprompt"},
-			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: slashScreen("/systemprompt", func(m *tui.Model) {
-				m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
-					return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh", sysprompt.Skills{State: "none found"})
-				}})
-			})}},
+			Screen: &fcScreen{Marker: "[identity: default]", Height: 40, Build: fcSystemPrompt}},
 		{ID: "ui_skills", Area: "user_input", Label: "/skills: the skills found, their source and state (listed, left out by the size cap, disabled), and scan warnings", Anchor: "internal/tui.NewTextOverlay", Covers: []string{"slash:/skills"},
-			Screen: &fcScreen{Marker: "release-notes  project", Height: 40, Build: slashScreen("/skills", func(m *tui.Model) {
-				m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
-			})}},
+			Screen: &fcScreen{Marker: "release-notes  project", Height: 40, Build: fcSkills}},
 		{ID: "ui_model", Area: "user_input", Label: "/model: pick a model config (or /model <name>); the active one is first and marked (current)", Anchor: "internal/tui.NewModelSelector", Covers: []string{"slash:/model"},
-			Screen: &fcScreen{Marker: "qwen3-coder", Build: slashScreen("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
+			Screen: &fcScreen{Marker: "qwen3-coder", Build: fcSlash("/model", func(m *tui.Model) { m.SetSettings(fcSettings) })}},
 		{ID: "ui_resume", Area: "user_input", Label: "/resume: session browser (refused while a run is running or stopping); sessions a gohome process has open are marked (open); can delete sessions, but not one another process has open", Anchor: "internal/tui.(*Model).slashResume", Covers: []string{"slash:/resume"},
-			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: slashScreen("/resume", func(m *tui.Model) {
+			Screen: &fcScreen{Marker: "add a /tokens overlay", Build: fcSlash("/resume", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings(), nil }})
 			})}},
 		{ID: "ui_new", Area: "user_input", Label: "/new: start a new session (refused while a run is running or stopping)", Anchor: "internal/tui.(*Model).slashNew", Covers: []string{"slash:/new"}},
 		{ID: "ui_yolo", Area: "user_input", Label: "/yolo: toggle yolo mode", Anchor: "internal/tui.(*Model).slashYolo", Covers: []string{"slash:/yolo"},
-			Screen: &fcScreen{Marker: "YOLO mode ON", Build: slashScreen("/yolo", nil)}},
+			Screen: &fcScreen{Marker: "YOLO mode ON", Build: fcSlash("/yolo", nil)}},
 		{ID: "ui_auto", Area: "user_input", Label: "/auto or Shift+Tab: toggle auto mode", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/auto"},
-			Screen: &fcScreen{Marker: "AUTO mode ON", Build: slashScreen("/auto", nil)}},
+			Screen: &fcScreen{Marker: "AUTO mode ON", Build: fcSlash("/auto", nil)}},
 		{ID: "ui_mouse", Area: "user_input", Label: "/mouse: toggle mouse capture", Anchor: "internal/tui.(*Model).slashMouse", Covers: []string{"slash:/mouse"}},
 		{ID: "ui_background", Area: "user_input", Label: "Ctrl+Z or /background while a run is active: menu to send the session to the background (park, or carry on with deny, auto or yolo). Approval prompts wait until it closes; Ctrl+C cancels the run and closes it. Nothing running: status only", Anchor: "internal/tui.NewBackgroundMenu", Covers: []string{"slash:/background"},
-			Screen: &fcScreen{Marker: "Send this session to the background", Build: func(m *tui.Model) *tui.Model { return fcBackgroundMenu(m, false) }}},
+			Screen: &fcScreen{Marker: "Send this session to the background", Build: fcBackgroundMenu(false)}},
 		{ID: "ui_cancel", Area: "user_input", Label: "/cancel: cancel the run (or 'Nothing to cancel')", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/cancel"}},
 		{ID: "ui_compact", Area: "user_input", Label: "/compact: compact the main session now, whatever its size (refused while a run is running or stopping)", Anchor: "internal/agent.(*Agent).CompactNow", Covers: []string{"slash:/compact"},
-			Screen: &fcScreen{Marker: "Compacting · 0.0s", Build: slashScreen("/compact", nil)}},
+			Screen: &fcScreen{Marker: "Compacting · 0.0s", Build: fcSlash("/compact", nil)}},
 		{ID: "ui_clear_queue", Area: "user_input", Label: "/clear-queue: drop queued messages", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/clear-queue"}},
 		{ID: "ui_quit", Area: "user_input", Label: "/quit: exit", Anchor: "internal/tui.(*Model).handleSlashCommand", Covers: []string{"slash:/quit"}},
 		{ID: "ui_unknown", Area: "user_input", Label: "Not a known command (e.g. /frob): sent to the model as a normal message", Anchor: "internal/tui.isSlashCommand",
-			Screen: &fcScreen{Marker: "> /frob", Build: slashScreen("/frob", nil)}},
+			Screen: &fcScreen{Marker: "> /frob", Build: fcSlash("/frob", nil)}},
 		{ID: "vw_keys", Area: "user_input", Label: "Viewer keys: scrolling, the cursor, subagent views, Enter to expand, Ctrl+H, s and q. All other keys and pastes do nothing", Anchor: "internal/tui.(*Model).handleViewerKey"},
 		{ID: "vw_stop", Area: "user_input", Label: "Viewer, s while the run is running: ask, then stop the background run: read the lock again and send SIGINT to its pid, only when it is a live background lock", Anchor: "cmd/gohome.(*runWatch).stop",
 			Screen: &fcScreen{Marker: "1  Stop the run", Build: fcViewer(tui.ViewerRunning, "s")}},
@@ -194,7 +162,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ss_lock", Area: "session_state", Label: "/resume: take the lock of the chosen session before it is loaded; refused with a message when another process holds it, or when it is the active session", Anchor: "cmd/gohome.resumeSession"},
 		{ID: "ss_swap", Area: "session_state", Label: "Swap the session: the lock moves with it, and the old one is released after the old file is closed. Refused with an error while a run is active (the TUI refuses /new and /resume before that)", Anchor: "internal/agent.(*SessionState).Swap"},
 		{ID: "ss_swapped", Area: "session_state", Label: "TUI switches to the new session and drops the views of the old one", Anchor: "internal/tui.(*Model).dropOtherSessions",
-			Screen: &fcScreen{Marker: "New session: 20261203-101500-e5f6", Build: slashScreen("/new", func(m *tui.Model) {
+			Screen: &fcScreen{Marker: "New session: 20261203-101500-e5f6", Build: fcSlash("/new", func(m *tui.Model) {
 				m.SetSlashCallbacks(tui.SlashCallbacks{NewSession: func() (string, error) { return "20261203-101500-e5f6", nil }})
 			})}},
 		{ID: "ss_swap_fail", Area: "session_state", Label: "Swap refused, or the new file did not open: the status line shows the error, and the lock of the new session is released. The session in use stays open and locked", Anchor: "internal/agent.ErrRunActive"},
@@ -304,26 +272,12 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ui_ctrlc", "ui_stopping", "cancelled before"},
 		{"ui_cancel", "ui_stopping", "cancelled before"},
 		{"ui_stopping", "r_done", "run stops"},
-		{"ui_slash", "ui_help", ""},
-		{"ui_slash", "ui_tokens", ""},
-		{"ui_slash", "ui_config", ""},
 		{"ui_config", "ui_config_check", ""},
 		{"ui_config", "ui_config_save", ""},
 		{"ui_config_save", "ui_config_stale", "changed on disk"},
 		{"ui_config_stale", "ui_config", "r or Esc"},
 		{"ui_config_save", "ss_reload", ""},
-		{"ui_slash", "ui_model", ""},
-		{"ui_slash", "ui_resume", ""},
-		{"ui_slash", "ui_new", ""},
-		{"ui_slash", "ui_yolo", ""},
-		{"ui_slash", "ui_auto", ""},
-		{"ui_slash", "ui_mouse", ""},
-		{"ui_slash", "ui_cancel", ""},
-		{"ui_slash", "ui_clear_queue", ""},
-		{"ui_slash", "ui_compact", ""},
 		{"ui_compact", "r_compact", ""},
-		{"ui_slash", "ui_skills", ""},
-		{"ui_slash", "ui_quit", ""},
 		{"ui_enter", "ui_unknown", "unknown /word"},
 		{"ui_unknown", "ui_send", ""},
 		{"ui_cancel", "r_cancelled", ""},
@@ -347,3 +301,47 @@ const fcSkillsView = "Folders: /work/proj/.agents/skills (project), /home/u/.age
 	"release-notes  project  /work/proj/.agents/skills/release-notes/SKILL.md  listed\n" +
 	"review  user  /home/u/.agents/skills/review/SKILL.md  disabled\n\n" +
 	"Warnings:\nskill /home/u/.agents/skills/broken/SKILL.md: no description, skipped"
+
+func fcSlash(cmd string, setup func(*tui.Model)) scene {
+	return func(m *tui.Model) *tui.Model {
+		if setup != nil {
+			setup(m)
+		}
+		return typeAndEnter(m, cmd)
+	}
+}
+
+var fcSkills = fcSlash("/skills", func(m *tui.Model) {
+	m.SetSlashCallbacks(tui.SlashCallbacks{Skills: func() string { return fcSkillsView }})
+})
+
+var fcSystemPrompt = fcSlash("/systemprompt", func(m *tui.Model) {
+	m.SetSlashCallbacks(tui.SlashCallbacks{SystemPrompt: func() string {
+		return sysprompt.Describe(nil, "Working directory: /work/proj (shell commands already run here; do not cd to it)\nPlatform: linux\nShell: /bin/sh", sysprompt.Skills{State: "none found"})
+	}})
+})
+
+func fcConfigEditor(files tui.ConfigFiles) scene {
+	return fcSlash("/config", func(m *tui.Model) {
+		m.SetSlashCallbacks(tui.SlashCallbacks{OpenConfig: func() (tui.ConfigFiles, error) { return files, nil }})
+	})
+}
+
+func fcRepairWizard(current map[string]json.RawMessage) scene {
+	return func(m *tui.Model) *tui.Model {
+		m.ShowStartupWizard(tui.WizardOptions{Path: "/home/user/.gohome/settings.json", Current: current, Repair: &tui.WizardRepair{
+			LoadErr:    errors.New("invalid JSON in /home/user/.gohome/settings.json: systemPrompt must be an object with optional identity, tools, style, environment and append fields (the plain-string form was removed)"),
+			BackupPath: "/home/user/.gohome/settings.json.bak-20261206-171205",
+		}}, nil, nil)
+		return m
+	}
+}
+
+func fcPasteImage(m *tui.Model) *tui.Model {
+	m.SetHomeDir("/Users/dev")
+	m.SetClipboardReader(func(context.Context) (clip.Content, error) {
+		return clip.Content{Files: []string{"/Users/dev/.gohome/clipboard/b26679c9006f519b.png"}}, nil
+	})
+	_, cmd := m.Update(tea.KeyPressMsg{Code: 'v', Mod: tea.ModCtrl})
+	return apply(m, cmd())
+}

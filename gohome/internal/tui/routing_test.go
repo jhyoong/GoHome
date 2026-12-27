@@ -10,7 +10,7 @@ import (
 )
 
 func sendEvent(m *Model, sessionID string, kind agent.EventKind) {
-	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{Kind: kind, SessionID: sessionID}})
+	sendEv(m, sessionID, agent.Event{Kind: kind})
 }
 
 func startRunWithChild(t *testing.T) (*Model, string) {
@@ -18,10 +18,7 @@ func startRunWithChild(t *testing.T) (*Model, string) {
 	m := sizedModel(80, 24)
 	submit(m, "do the task")
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventToolCallDone, SessionID: "main",
-		ToolName: "subagent", ToolCallID: "t1", InputJSON: `{"task":"sub"}`,
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "subagent", ToolCallID: "t1", InputJSON: `{"task":"sub"}`})
 	const childID = "main-sub-1"
 	sendEvent(m, childID, agent.EventSessionStarted)
 	sendEvent(m, childID, agent.EventSending)
@@ -71,9 +68,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 	if got := m.sessions[childID].PendingSteer; got != "hello child" {
 		t.Errorf("PendingSteer = %q, want %q", got, "hello child")
 	}
-	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
-		Kind: agent.EventSteerDelivered, SessionID: childID, SteerText: "hello child",
-	}})
+	sendEv(m, childID, agent.Event{Kind: agent.EventSteerDelivered, SteerText: "hello child"})
 	tl := m.sessions[childID].Timeline
 	if len(tl) != before+1 || tl[len(tl)-1].Kind != KindUser || tl[len(tl)-1].Text != "hello child" {
 		t.Errorf("child timeline does not end with the steer message: %+v", tl)
@@ -165,9 +160,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	focusSession(t, m, childID)
 
 	sendEvent(m, childID, agent.EventRunDone)
-	m.Update(AgentEventMsg{SessionID: childID, Ev: agent.Event{
-		Kind: agent.EventSessionEnded, SessionID: childID, EndReason: "done",
-	}})
+	sendEv(m, childID, agent.Event{Kind: agent.EventSessionEnded, EndReason: "done"})
 
 	if len(m.pendingMessages) != 1 {
 		t.Errorf("child RunDone drained the queue: pending = %v", m.queuedTexts())
@@ -389,7 +382,7 @@ func TestCompactSlashCommand(t *testing.T) {
 
 func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
 	m := sizedModel(80, 24)
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventCompacted, SessionID: "main", CompactBefore: 361, CompactAfter: 160}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventCompacted, CompactBefore: 361, CompactAfter: 160})
 	tl := m.sessions["main"].Timeline
 	if len(tl) == 0 || tl[len(tl)-1].Text != "Context compacted: 361 -> 160 tokens" {
 		t.Errorf("timeline = %+v, want the small counts", tl)
@@ -400,7 +393,7 @@ func TestUnknownSessionMakesNoView(t *testing.T) {
 	m := sizedModel(80, 24)
 	for _, kind := range []agent.EventKind{agent.EventTokenDelta, agent.EventToolCallDone, agent.EventToolResult,
 		agent.EventNotice, agent.EventError, agent.EventRunDone, agent.EventSessionEnded, agent.EventRewound} {
-		m.Update(AgentEventMsg{SessionID: "gone", Ev: agent.Event{Kind: kind, Notice: "late", TextDelta: "late", RewoundText: "late"}})
+		sendEv(m, "gone", agent.Event{Kind: kind, Notice: "late", TextDelta: "late", RewoundText: "late"})
 	}
 	m.AddTimelineEntry("gone", TimelineEntry{Kind: KindNotice, Text: "late"})
 	m.addNotice("gone", "late")

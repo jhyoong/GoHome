@@ -38,11 +38,11 @@ func BenchmarkAppendStreamText(b *testing.B) {
 
 func TestBackgroundDeltaKeepsLastFrame(t *testing.T) {
 	m := spinnerFixture()
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}})
+	sendEvent(m, "main", agent.EventSending)
 	addChild(m, "c1", "Review guard rules", true, "")
 	before := m.View().Content
 
-	m.Update(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"}})
+	sendEv(m, "c1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"})
 	if !m.renderPending {
 		t.Fatal("a background delta should keep the last frame")
 	}
@@ -64,10 +64,10 @@ func TestBackgroundDeltaKeepsFocusedThrottleTick(t *testing.T) {
 	m.settings.RenderThrottleMs = 100
 	m.winW, m.winH = 80, 24
 	addChild(m, "c1", "task", true, "")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "})
 	m.View()
 
-	m.Update(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"}})
+	sendEv(m, "c1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"})
 	_, cmd := m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "second"}})
 	if !m.throttleArmed || cmd == nil {
 		t.Fatal("focused delta inside the window must arm a throttle tick")
@@ -86,11 +86,11 @@ func TestFocusedDeltaRedrawsAfterBackgroundDelta(t *testing.T) {
 	m.settings.RenderThrottleMs = 0
 	m.winW, m.winH = 80, 24
 	addChild(m, "c1", "task", true, "")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "first "})
 	m.View()
 
-	m.Update(AgentEventMsg{SessionID: "c1", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"}})
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTokenDelta, TextDelta: "second"}})
+	sendEv(m, "c1", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "x"})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "second"})
 
 	if m.renderPending {
 		t.Fatal("a focused delta that redraws must clear renderPending")

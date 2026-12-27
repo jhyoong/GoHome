@@ -102,8 +102,7 @@ func TestEscInChildDoesNotNavigate(t *testing.T) {
 
 func longView(t *testing.T, w, h int) *Model {
 	t.Helper()
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	m := sizedModel(w, h)
 	m.getOrCreateSession("main-sub-1", 1)
 	for i := 0; i < 40; i++ {
 		m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser,
@@ -256,8 +255,7 @@ func TestCtrlShiftArrowsSwitchViews(t *testing.T) {
 }
 
 func TestUpOnTallEntryScrollsOneLine(t *testing.T) {
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	var b strings.Builder
 	for i := 0; i < 119; i++ {
 		fmt.Fprintf(&b, "line %d\n\n", i)

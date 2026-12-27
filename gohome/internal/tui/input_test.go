@@ -103,8 +103,7 @@ func TestDownToLastEntryResumesAutoScroll(t *testing.T) {
 func TestPromptHistoryRecall(t *testing.T) {
 	m := sizedModel(80, 24)
 	for _, s := range []string{"first", "second"} {
-		typeRunes(m, s)
-		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		submit(m, s)
 		m.endRun()
 	}
 
@@ -156,8 +155,7 @@ func TestCancelWhenIdle(t *testing.T) {
 func TestCtrlPCtrlNPromptHistory(t *testing.T) {
 	m := sizedModel(80, 24)
 	for _, s := range []string{"first", "second"} {
-		typeRunes(m, s)
-		pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		submit(m, s)
 		m.endRun()
 	}
 	typeRunes(m, "draft")

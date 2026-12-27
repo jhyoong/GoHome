@@ -100,7 +100,7 @@ func TestSaveOverAFileChangedOnDisk(t *testing.T) {
 			}
 
 			f.save()
-			f.e.HandleInput(seRune('r'))
+			f.e.HandleInput(runeKey('r'))
 			if f.e.screen != screenMain || f.e.tab != tabProject || f.e.dirty(tabGlobal) || f.e.dirty(tabProject) {
 				t.Fatalf("after r: screen %d, tab %d, edits left", f.e.screen, f.e.tab)
 			}
@@ -127,7 +127,7 @@ func TestReloadOfABrokenFileShowsItsError(t *testing.T) {
 	setField(t, f.e, "contextWarnPct", "0.5")
 	overwrite(t, f.globalPath, `{bad`)
 	f.save()
-	f.e.HandleInput(seRune('r'))
+	f.e.HandleInput(runeKey('r'))
 	if text := strings.Join(editorLines(f.e, 200), "\n"); !strings.Contains(text, "could not be read") || !strings.Contains(text, "Ctrl+E") {
 		t.Errorf("after the reload:\n%s", text)
 	}

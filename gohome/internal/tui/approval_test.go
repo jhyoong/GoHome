@@ -1,15 +1,12 @@
 package tui_test
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/exp/teatest/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 	"github.com/jhyoong/GoHome/gohome/internal/tui/tuitest"
@@ -27,29 +24,6 @@ func requireDecision(t *testing.T, ch chan guard.ApprovalDecision) guard.Approva
 	default:
 		t.Fatal("no decision sent")
 		return guard.ApprovalDecision{}
-	}
-}
-
-func TestApprovalOverlayShowsAndAllowOnce(t *testing.T) {
-	tm := teatest.NewTestModel(t, tui.New(nil, ""), teatest.WithInitialTermSize(80, 24))
-	t.Cleanup(func() { _ = tm.Quit() })
-
-	ch := make(chan guard.ApprovalDecision, 1)
-	tm.Send(tui.ApprovalReqOn(lsReq, ch))
-
-	teatest.WaitFor(t, tm.Output(), func(out []byte) bool {
-		return bytes.Contains(out, []byte("$ ls"))
-	}, teatest.WithDuration(2*time.Second), teatest.WithCheckInterval(20*time.Millisecond))
-
-	tm.Send(tuitest.Text("1"))
-
-	select {
-	case dec := <-ch:
-		if dec.Outcome != guard.AllowOnce {
-			t.Fatalf("expected AllowOnce, got %q", dec.Outcome)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("timed out waiting for AllowOnce decision")
 	}
 }
 

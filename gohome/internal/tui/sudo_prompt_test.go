@@ -287,8 +287,7 @@ func enterSudoPassword(t *testing.T, m *Model, command, password string) guard.A
 	t.Helper()
 	ch := sendSudoReq(m, "main", command)
 	typeRunes(m, "1")
-	typeRunes(m, password)
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, password)
 	return requireReply(t, ch)
 }
 
@@ -303,18 +302,8 @@ func lastNotice(m *Model) string {
 }
 
 func sendToolRoundtrip(m *Model, sessionID, tool, callID, result string) {
-	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{
-		Kind:       agent.EventToolCallDone,
-		SessionID:  sessionID,
-		ToolName:   tool,
-		ToolCallID: callID,
-		InputJSON:  `{}`,
-	}})
-	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{
-		Kind:      agent.EventToolResult,
-		SessionID: sessionID,
-		Result:    &agent.ToolResult{ToolUseID: callID, Content: result, IsError: true},
-	}})
+	sendEv(m, sessionID, agent.Event{Kind: agent.EventToolCallDone, ToolName: tool, ToolCallID: callID, InputJSON: `{}`})
+	sendEv(m, sessionID, agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: callID, Content: result, IsError: true}})
 }
 
 func TestSudo_CacheOffAlwaysAsks(t *testing.T) {
@@ -360,10 +349,7 @@ func TestSudo_SubagentRejectionClearsCache(t *testing.T) {
 	m := sizedModel(80, 24)
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "pw")
-	m.Update(AgentEventMsg{SessionID: "sub-1", Ev: agent.Event{
-		Kind:      agent.EventSessionStarted,
-		SessionID: "sub-1",
-	}})
+	sendEvent(m, "sub-1", agent.EventSessionStarted)
 
 	sendToolRoundtrip(m, "sub-1", "shell", "call-1", tools.SudoPreauthFailedMarker)
 

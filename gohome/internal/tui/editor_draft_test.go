@@ -49,7 +49,7 @@ func TestDraftIsKeptWhenARecalledPromptChanges(t *testing.T) {
 func TestDraftIsKeptWhenAMessageIsPutBack(t *testing.T) {
 	m := draftModel(t)
 	m.mainSession().PendingSteer = "unread"
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventRunDone, SessionID: "main"}})
+	sendEvent(m, "main", agent.EventRunDone)
 	if got := m.editor.Value(); got != "unread\nold" {
 		t.Errorf("editor = %q", got)
 	}

@@ -12,9 +12,7 @@ func startStreaming(t *testing.T) *Model {
 	m := sizedModel(80, 24)
 	m.steerCh = make(chan string, 1)
 	submit(m, "do the task")
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: "part one",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: "part one"})
 	return m
 }
 
@@ -46,17 +44,13 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 		t.Errorf("view does not show the pending message:\n%s", out)
 	}
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventTokenDelta, SessionID: "main", TextDelta: " part two",
-	}})
+	sendEv(m, "main", agent.Event{Kind: agent.EventTokenDelta, TextDelta: " part two"})
 	if e := lastEntry(t, main); e.Kind != KindAssistant || e.Text != "part one part two" {
 		t.Errorf("last entry = %+v, want one assistant entry with the whole reply", e)
 	}
 
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventTurnDone, SessionID: "main"}})
-	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{
-		Kind: agent.EventSteerDelivered, SessionID: "main", SteerText: "also run go vet",
-	}})
+	sendEvent(m, "main", agent.EventTurnDone)
+	sendEv(m, "main", agent.Event{Kind: agent.EventSteerDelivered, SteerText: "also run go vet"})
 	if e := lastEntry(t, main); e.Kind != KindUser || e.Text != "also run go vet" {
 		t.Errorf("last entry = %+v, want the delivered message", e)
 	}
@@ -102,7 +96,7 @@ func TestDenyStopRestoresUnreadSteer(t *testing.T) {
 }
 
 func deliverSteer(m *Model, sessionID, text string) {
-	m.Update(AgentEventMsg{SessionID: sessionID, Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: text}})
+	sendEv(m, sessionID, agent.Event{Kind: agent.EventSteerDelivered, SteerText: text})
 }
 
 func TestCancelLeavesASteerTheAgentTook(t *testing.T) {

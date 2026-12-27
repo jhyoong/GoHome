@@ -90,7 +90,7 @@ func TestSettingsEditorFitsTheWindow(t *testing.T) {
 		}, []string{"▸", "Name for the new", "✗ already exists"}},
 		{"delete a model", func(t *testing.T, e *SettingsEditor) {
 			openModel(t, e, "a")
-			e.HandleInput(seRune('x'))
+			e.HandleInput(runeKey('x'))
 		}, []string{"▸", "y/n"}},
 		{"skipped project file", func(_ *testing.T, e *SettingsEditor) {
 			e.skipped = errors.New(strings.Repeat("long reason ", 20))

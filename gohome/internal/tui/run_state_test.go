@@ -248,9 +248,9 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 			for _, s := range []string{"read", "one", "removed"} {
 				submit(m, s)
 			}
-			pressKey(m, ctrlDMsg())
+			pressKey(m, ctrlD)
 			<-m.steerCh
-			m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: "read"}})
+			sendEv(m, "main", agent.Event{Kind: agent.EventSteerDelivered, SteerText: "read"})
 			for _, s := range []string{"two", "three"} {
 				submit(m, s)
 			}

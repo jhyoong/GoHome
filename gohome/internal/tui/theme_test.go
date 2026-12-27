@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 )
@@ -42,8 +41,7 @@ func TestSetTheme_InvalidAddsNotice(t *testing.T) {
 
 func TestSetTheme_ReachesDrawnEntries(t *testing.T) {
 	resetTheme(t)
-	m := New(nil, "main")
-	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	m := sizedModel(80, 24)
 	m.SetTheme(config.ThemeConfig{InlineCodeHighlights: "#112233"})
 	oldSeq := openSeq(tlTheme.InlineCode)
 

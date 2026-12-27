@@ -185,8 +185,7 @@ func TestApproval_WebFetchWithoutHostSavesNoRule(t *testing.T) {
 		t.Errorf("Esc in the editor chose every URL:\n%s", out)
 	}
 
-	typeRunes(m, "e")
-	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	submit(m, "e")
 	if out := viewText(m); rowWith(out, "2  always  every web_fetch call") == "" {
 		t.Errorf("an emptied field must offer every URL:\n%s", out)
 	}
