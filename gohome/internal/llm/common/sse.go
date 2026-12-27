@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"mime"
-	"net/http"
 	"strings"
 )
 
@@ -25,16 +23,6 @@ const maxSSELine = 16 << 20
 type notStreamError struct{ body string }
 
 func (e *notStreamError) Error() string { return "the reply is not an event stream" }
-
-func htmlReply(resp *http.Response) error {
-	contentType := resp.Header.Get("Content-Type")
-	mediaType, _, _ := mime.ParseMediaType(contentType)
-	if resp.StatusCode >= 400 || mediaType != "text/html" {
-		return nil
-	}
-	body := string(readErrorBody(resp.Body))
-	return fmt.Errorf("%w (content type %q): %s", &notStreamError{body: body}, replyExcerpt(contentType), replyExcerpt(body))
-}
 
 func isSSEField(line []byte) bool {
 	name, _, found := bytes.Cut(line, []byte(":"))
@@ -99,11 +87,28 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 			return yield(f)
 		}
 
+		addOther := func(line string) (goOn bool) {
+			if text := strings.TrimSpace(line); text != "" {
+				other.WriteString(text + "\n")
+			}
+			if other.Len() < maxNotStreamText {
+				return true
+			}
+			yield(SSEFrame{Err: &notStreamError{body: other.String()}})
+			return false
+		}
+
 		for scanner.Scan() {
 			line := scanner.Text()
 
 			if line == "" {
 				if !emit() {
+					return
+				}
+				continue
+			}
+			if !isStream && (strings.HasPrefix(strings.TrimSpace(line), "<") || strings.HasPrefix(other.String(), "<")) {
+				if !addOther(line) {
 					return
 				}
 				continue
@@ -117,12 +122,8 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 			} else if v, ok := strings.CutPrefix(line, "data:"); ok {
 				isStream = true
 				dataParts = append(dataParts, strings.TrimPrefix(v, " "))
-			} else if text := strings.TrimSpace(line); !isStream && text != "" {
-				other.WriteString(text + "\n")
-				if other.Len() >= maxNotStreamText {
-					yield(SSEFrame{Err: &notStreamError{body: other.String()}})
-					return
-				}
+			} else if !isStream && !addOther(line) {
+				return
 			}
 		}
 

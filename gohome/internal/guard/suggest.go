@@ -32,7 +32,8 @@ func Suggest(tool string, inputJSON []byte) (pattern, warning string) {
 	}
 
 	var pat string
-	if n := prefixLen(words, raw); n != wholeCommand {
+	subshell := strings.HasPrefix(raw[0], "(")
+	if n := prefixLen(words, raw); n != wholeCommand && !subshell && !isSudoCommand(args.Command) {
 		pat = "^" + regexp.QuoteMeta(strings.Join(raw[:n], " "))
 	} else {
 		pat = "^" + regexp.QuoteMeta(strings.Join(raw, " ")) + "$"

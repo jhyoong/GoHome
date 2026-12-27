@@ -158,9 +158,6 @@ func doWithRetry(ctx context.Context, hc *http.Client, policy RetryPolicy, onRet
 			lastErr = Transient(fmt.Errorf("http %d: %s", resp.StatusCode, body))
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())
 		default:
-			if err := htmlReply(resp); err != nil {
-				return nil, retries, err
-			}
 			return resp, retries, nil
 		}
 

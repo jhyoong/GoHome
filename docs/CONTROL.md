@@ -1,4 +1,3 @@
-| `pattern_warning` | Why `suggested_pattern` is broad, or `""`. Show it next to the pattern before the user picks `allow_always` |
 # Control mode
 
 `gohome --control` runs one session for another program. The program (the caller) starts gohome as a child process, writes JSON lines to its stdin and reads JSON lines from its stdout. There is no server and no listening socket. Four other flags list, show, stop and delete saved sessions.
@@ -140,6 +139,7 @@ The reply to a line comes before any line that it causes. After `run_end`, the n
 | `auto_error` | Why auto mode could not judge the call, or `""` |
 | `dir` | The shell folder when it is not the project folder, or `""` |
 | `suggested_pattern` | The whitelist pattern for `allow_always`, or `""` |
+| `pattern_warning` | Why `suggested_pattern` is broad, or `""`. Show it next to the pattern before the user picks `allow_always` |
 | `can_allow_always` | `false` when no whitelist rule can be saved for this call |
 
 Answer:

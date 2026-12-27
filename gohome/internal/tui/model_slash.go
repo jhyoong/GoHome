@@ -374,7 +374,7 @@ func linkSavedCalls(entries []TimelineEntry, children []*session.Session) {
 	}
 	// Old calls may be compacted away.
 	for i := len(entries) - 1; i >= 0; i-- {
-		if e := &entries[i]; isSubagentCall(e) && e.ToolUseID != "" {
+		if e := &entries[i]; isSubagentCall(e) && e.ToolUseID != "" && e.Skip == "" {
 			e.ChildSessionID = take(e)
 		}
 	}

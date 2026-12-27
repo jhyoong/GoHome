@@ -390,12 +390,12 @@ func TestWire_ReplyThatIsNotAStream(t *testing.T) {
 	cases := []struct {
 		name, contentType, body, want string
 	}{
-		{"login page", "text/html", "<html>\n  <title>Log in</title>\r\n</html>\n", `http: the reply is not an event stream (content type "text/html"): <html> <title>Log in</title> </html>`},
+		{"login page", "text/html", "<html>\n  <title>Log in</title>\r\n</html>\n", `the reply is not an event stream (content type "text/html"): <html> <title>Log in</title> </html>`},
 		{"json completion", "application/json", `{"choices":[{"message":{"content":"hi"}}]}`, `the reply is not an event stream (content type "application/json"): {"choices":[{"message":{"content":"hi"}}]}`},
 		{"wrong content type", "text/event-stream", "busy", `the reply is not an event stream (content type "text/event-stream"): busy`},
 		{"no content type", "", "busy", `the reply is not an event stream (content type ""): busy`},
 		{"cut at a rune", "text/plain", strings.Repeat("a", 199) + "é and more", `the reply is not an event stream (content type "text/plain"): ` + strings.Repeat("a", 199)},
-		{"login page with css", "text/html", "<html><style>\n:root {\n  color: red\n}\n</style></html>\n", `http: the reply is not an event stream (content type "text/html"): <html><style> :root { color: red } </style></html>`},
+		{"login page with css", "text/html", "<html><style>\n:root {\n  color: red\n}\n</style></html>\n", `the reply is not an event stream (content type "text/html"): <html><style> :root { color: red } </style></html>`},
 		{"text after white space", "text/plain", strings.Repeat(" ", 5000) + "\n" + strings.Repeat(" ", 5000) + "busy", `the reply is not an event stream (content type "text/plain"): busy`},
 		{"control characters", "text/plain", "a\x1b[2Jb\x1b]0;title\x07c\u202ed\u009be\xfff", `the reply is not an event stream (content type "text/plain"): a[2Jb]0;titlecdef`},
 	}
@@ -427,7 +427,7 @@ func TestWire_ReplyThatIsNotAStream(t *testing.T) {
 func TestWire_LoginPageWithDataLineIsNotRetried(t *testing.T) {
 	const page = "<html><script>\ndata: {\n  a: 1 }\n\n</script></html>\n"
 	for _, w := range wires {
-		for _, contentType := range []string{"text/html", "Text/HTML; charset=utf-8"} {
+		for _, contentType := range []string{"text/html", "Text/HTML; charset=utf-8", "text/event-stream"} {
 			t.Run(w.name+"/"+contentType, func(t *testing.T) {
 				var count int32
 				last := lastEvent(t, w.wire, replyServer(t, contentType, page, &count).URL)
@@ -439,6 +439,19 @@ func TestWire_LoginPageWithDataLineIsNotRetried(t *testing.T) {
 					t.Errorf("last event = %+v, want an error with %s", last, want)
 				}
 			})
+		}
+	}
+}
+
+func TestWire_StreamWithAnHTMLContentTypeIsRead(t *testing.T) {
+	for _, w := range wires {
+		if w.name != "openai" {
+			continue
+		}
+		var count int32
+		body := "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
+		if last := lastEvent(t, w.wire, replyServer(t, "text/html; charset=utf-8", body, &count).URL); last.Kind != common.EventTurnDone {
+			t.Errorf("last event = %+v, want turn_done", last)
 		}
 	}
 }

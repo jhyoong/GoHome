@@ -14,6 +14,7 @@ const (
 	sudoAssignment  = `[A-Za-z_][A-Za-z0-9_]*=\S*`
 	hexMask         = `[0-9A-Fa-f]+(,[0-9A-Fa-f]+)*`
 	plainArg        = `["']?(\$|\+?\.?[0-9])[^\s;&|]*`
+	redirectArg     = `[0-9]*[<>][^\s;&|]*`
 	pathOrBackslash = `(\\|[^\s;&|(){}=` + "`" + `]*/)?`
 )
 
@@ -59,9 +60,9 @@ func (g wrapperGroup) pattern(space, args string) string {
 func denylistWrapperPattern() string {
 	var calls []string
 	for _, g := range wrapperGroups {
-		args := g.flags
+		args := g.flags + "|" + redirectArg
 		if g.flags == anyFlag {
-			args += "( " + flagValue + ")?|" + assignmentArg + "|" + plainArg
+			args = anyFlag + "( " + flagValue + ")?|" + assignmentArg + "|" + plainArg + "|" + redirectArg
 		}
 		calls = append(calls, g.pattern(" ", args))
 	}

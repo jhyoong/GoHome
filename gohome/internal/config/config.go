@@ -310,7 +310,7 @@ func (s Settings) validate(checkAutoModel bool) error {
 	for _, name := range slices.Sorted(maps.Keys(s.ModelConfig)) {
 		mc := s.ModelConfig[name]
 		if mc.ContextWindow <= 0 {
-			return atKey(fmt.Errorf("model config %q: contextWindow is required (the model's context window in tokens)", name),
+			return atKey(fmt.Errorf("model config %q: contextWindow %w (the model's context window in tokens)", name, errRequired),
 				"modelConfig", name, "contextWindow")
 		}
 		if mc.ChatTemplateEnableThinking && mc.Wire != WireOpenAI {

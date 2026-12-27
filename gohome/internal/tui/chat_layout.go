@@ -16,7 +16,7 @@ type chatLayout struct {
 func (c *ChatComponent) layout(width int) *chatLayout {
 	l := c.lay
 	if l != nil && l.width != width && !c.autoScroll && c.pending == nil {
-		st := c.ScrollState()
+		st := l.placeOf(c.scrollTop)
 		c.pending = &st
 	}
 	if l == nil || l.width != width {
@@ -115,11 +115,15 @@ func (c *ChatComponent) ScrollState() chatScroll {
 	if c.lay == nil {
 		return chatScroll{}
 	}
-	idx, off := c.lay.entryAt(c.top(c.lay.total))
+	return c.lay.placeOf(c.top(c.lay.total))
+}
+
+func (l *chatLayout) placeOf(line int) chatScroll {
+	idx, off := l.entryAt(line)
 	if idx < 0 {
 		return chatScroll{}
 	}
-	if last := c.lay.counts[idx] - 1; off > last {
+	if last := l.counts[idx] - 1; off > last {
 		return chatScroll{Entry: idx, Line: last, BlankAfter: true}
 	}
 	return chatScroll{Entry: idx, Line: off}

@@ -34,7 +34,7 @@ func WithSkillTextShown(ctx context.Context, shown func(text string) bool) conte
 }
 
 func SkillAlreadyLoaded(name string) string {
-	return "The skill " + name + " is already loaded: its full text is earlier in this conversation. Follow that text. Do not load it again."
+	return "The skill " + name + " is already loaded: its text is earlier in this conversation. Follow that text. Call this tool again only if the text is no longer there."
 }
 
 func (t SkillTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {

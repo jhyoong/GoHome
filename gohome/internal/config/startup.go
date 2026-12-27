@@ -68,18 +68,27 @@ func globalBroken(globalPath, projectPath string) bool {
 	if err == nil {
 		return false
 	}
-	pl, err := readLayer(projectPath)
+	_, err = LoadProject(projectPath)
+	return err == nil
+}
+
+func LoadProject(path string) (Settings, error) {
+	obj, err := readLayer(path)
 	if err != nil {
-		return false
+		return Settings{}, err
 	}
-	ps, err := merge(nil, "", pl, projectPath, false)
+	s, err := Decode(nil, obj)
 	if err != nil {
-		return false
+		return Settings{}, err
 	}
-	for name, mc := range ps.ModelConfig {
+	s.sources = &sources{{}, {path, obj}}
+	if err := s.validate(false); err != nil && !errors.Is(err, errRequired) {
+		return Settings{}, s.nameFile(err)
+	}
+	for name, mc := range s.ModelConfig {
 		if _, err := ResolveModel(name, mc); err != nil && !errors.Is(err, errRequired) {
-			return false
+			return Settings{}, s.nameFile(err)
 		}
 	}
-	return true
+	return s, nil
 }

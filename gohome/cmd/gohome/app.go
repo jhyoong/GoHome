@@ -443,7 +443,7 @@ func startupPlan(globalPath, projectPath, modelFlag string, headless bool) (star
 	if headless {
 		return startupDecision{}, fmt.Errorf("%w\n  %s", err, repairHint)
 	}
-	ps, perr := config.Load("", projectPath)
+	ps, perr := config.LoadProject(projectPath)
 	if perr != nil {
 		return startupDecision{}, err
 	}

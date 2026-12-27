@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -126,7 +127,9 @@ func CheckGlobal(global map[string]json.RawMessage) (Settings, error) {
 		err = s.validate(true)
 	}
 	if err == nil {
-		err = checkOwnModels(s)
+		if own := checkOwnModels(s); !errors.Is(own, errRequired) {
+			err = own
+		}
 	}
 	if err != nil {
 		return Settings{}, fmt.Errorf("the global settings: %w", err)
