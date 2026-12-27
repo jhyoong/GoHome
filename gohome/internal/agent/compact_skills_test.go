@@ -178,7 +178,7 @@ func TestReattach_PerSkillCap(t *testing.T) {
 	sess.History = history(skillLoad("t1", "x", strings.Repeat("y", 30000), false)...)
 	compactOnce(t, a, sess)
 	_, texts := reattached(t, sess)
-	want := strings.Repeat("y", reattachSkillTokens*4) + "\n[Cut at 5,000 tokens. Call the skill tool for the full text.]"
+	want := strings.Repeat("y", reattachSkillTokens*4) + "\n[Cut at 5000 tokens. Call the skill tool for the full text.]"
 	if texts["x"] != want {
 		t.Errorf("text has %d characters, want %d ending in the cut note", len(texts["x"]), len(want))
 	}

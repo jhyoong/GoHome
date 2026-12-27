@@ -118,14 +118,20 @@ func runTUI(a *app, yolo, auto bool) int {
 	defer sigs.close()
 
 	detachMsg := ""
+	swapNotice := func(text string) {
+		// Emit blocks inside the update loop.
+		go fe.Emit(state.Session().ID, agent.Event{Kind: agent.EventNotice, Notice: text})
+	}
 	m.SetSlashCallbacks(tui.SlashCallbacks{
 		ListSessions: func() ([]session.Listing, error) {
 			return session.List(a.home, a.cwd)
 		},
 		ResumeSession: func(l session.Listing) (*session.Session, []*session.Session, error) {
+			defer reportUnsaved(state, swapNotice)()
 			return resumeSession(state, a.home, a.cwd, l)
 		},
 		NewSession: func() (string, error) {
+			defer reportUnsaved(state, swapNotice)()
 			return newSession(state, a.home, a.cwd, a.created)
 		},
 		SetModel: func(name string) (string, int, error) {

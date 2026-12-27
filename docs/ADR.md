@@ -238,7 +238,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 - **The size is an estimate:** the tokens that the server reported for the last request and its reply, plus bytes / 4 for what was added since. After a compaction or a resume, or when the server never sent counts, the system prompt and the whole history count as bytes / 4. An image counts as `width * height / 750` tokens (ADR-022).
 - **Zeros mean "not known", not "empty".** The Anthropic wire has zeros when the server sent no usage. Such a reply does not replace an earlier real count, which is a better base than bytes / 4 for everything.
 - **A bad summary is refused,** and the full history stays: when it is blank, cut off, or not shorter than the messages it replaces. A stop reason that gohome does not know is accepted with a notice. Otherwise a server with its own word for a normal end could never compact.
-- **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010).
+- **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010). A switch to another model ends the wait, because that model may do better.
 - **`/compact` ignores the threshold and the wait.** The TUI and control mode have it, and only when no run is active. It has its own input field (`agent.UserInput.Compact`), so no message text can start a compaction.
 - **Not done, by decision:** an estimate for the token bar and the context warnings. When a server sends no usage, the bar does not move and the warnings do not show, but compaction still works from the estimate. Also not done: a compaction after the server refused a request as too long.
 
@@ -488,7 +488,7 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - **Values, not a function.** `Swap` takes a `SwapTarget`: the session, the path of its file, whether it is new, and its session lock. No code of the caller runs under a lock of `SessionState`.
 - **No swap during a run.** The TUI refuses `/new` and `/resume` while a run is active or stopping. `Swap` also returns `ErrRunActive` then, and the TUI shows it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a swap that the TUI allows is not refused.
 - **File I/O outside `mu`.** `Swap` opens the new file, replaces the session, writer and lock under `mu`, and then ends and closes the old file.
-- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. The order is `swapMu`, then `mu`. Readers take only `mu`.
+- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. `MarkBusy` also returns the session and its writer, and the input loop calls it before it adds the message, so both belong to the run. The order is `swapMu`, then `mu`. Readers take only `mu`.
 - **The queue of the session writer has no limit.** Some events are queued under `mu`, which keeps them in order. This never waits for the disk. With a limit, a disk that stalls would block every reader of the state. It would also freeze the screen, because `/model` runs on the TUI goroutine.
 - **`Swap` owns the session lock it is given (ADR-031).** After a swap, `SessionState` holds it, and the old lock is released after the old file is closed. When the swap is refused or the file does not open, `Swap` releases the new lock, and the old session stays in use.
 
@@ -497,7 +497,6 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - Readers of the state never wait for file I/O.
 - While the disk does not answer, the queue grows in memory, and a crash loses what is in it. A new message waits until the queue is written, so the queue holds about one run at most.
 - `/new`, `/resume` and quitting wait until the old file is written and closed.
-- The input loop reads the session before `Run` calls `MarkBusy`. Only the TUI keeps a swap out of that gap (follow-up 99).
 
 ## ADR-025: gohome targets models with a context window of at least 128k tokens
 
@@ -534,7 +533,7 @@ The system prompt, tool definitions, file reads, shell output and subagent resul
 
 - **One place, read once.** gohome reads `.agents/skills` in the project and in the home folder at startup, one level deep, following symlinks. It does not read other harnesses' folders or search parent folders. A project skill wins a name clash with a user skill.
 - **A skill that cannot be used is skipped with a warning,** also when its folder or its `SKILL.md` is a broken symlink, or `SKILL.md` is not a regular file. A folder without a `SKILL.md` is not a skill and gives no warning.
-- **The prompt lists, the tool loads.** The system prompt gets a `skills` section with names and descriptions, up to 8,000 characters. A `skill` tool returns the body, and reads the file again on each call. It is registered only when an enabled skill exists. Subagents get the list and the tool.
+- **The prompt lists, the tool loads.** The system prompt gets a `skills` section with names and descriptions, up to 8,000 characters. A `skill` tool returns the body, and reads the file again on each call. When exactly that text is already in the live history, it answers only that the skill is loaded, because small models load a skill again after `/<skill-name>`. It is registered only when an enabled skill exists. Subagents get the list and the tool.
 - **The user can load a skill too.** A message whose first word is `/<skill-name>` gets the skill text as a marked block before the typed text, also in steers and headless prompts. Built-in commands win.
 - **The guard allows the `skill` tool in every mode,** because it can only return the text of a skill found at startup. In return, `write` and `edit` calls into the skill folders, and into the target of a symlinked skill, always prompt, like `.gohome`. `allowed-tools` in the frontmatter is ignored: a skill cannot approve tools.
 - **Compaction can bring skills back.** With `skills.reattachOnCompact` (off by default), compaction adds the latest copy of each skill it summarized away to the summary message, most recent first, up to 5,000 tokens per skill and 25,000 in total.
@@ -626,7 +625,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 - **The agent decides, not the frontend.** Only the agent knows for sure whether a tool started.
 - **The history and the session file are cut back** to where they were before the message. There is no session event for it, so loading a session needs no extra rule. A model switch made during the run stays: its line is written again after the cut.
 - **The agent sends `rewound` with the text of the message.** The TUI removes the message and all that follows from the chat, and puts the text back into the editor.
-- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message.
+- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
 - **The TUI is idle, running or stopping, and sends one input at a time.** A message sent while a cancelled run is still stopping waits in the queue.
 - **Subagents are not affected.** Their parent already ran the `subagent` tool.
 
@@ -691,6 +690,7 @@ gohome often runs over SSH without tmux. A lost connection sent SIGHUP, which ki
 
 - **A run that needs the user stops at the call, and the process exits.** It does not guess and does not wait. The session file gets a `parked` event with the ID of the call. The call and the later calls of the reply have no result yet. A `question` call parks in the same way. In a subagent, the subagent parks first, and then its parent at the `subagent` call.
 - **A later message, tool result, approval or compaction in the file clears the park.** An approval too: a call that was allowed just before a crash may have run, so it must not be offered again. A later line that is damaged counts as an approval, because it may have been one. The model is told that the call may or may not have run.
+- **A `question` call saves no approval.** Its result clears the park, so a question that was open when gohome was killed is asked again.
 - **The approval of a parked call is on disk before the call runs.** Only this call waits for the file. If the approval cannot be saved, for example on a full disk, the call does not run and stays parked, and the run ends with an error. In a subagent, its parent stays parked too. gohome takes no message for the session until it is opened again, because the history ends in a call without a result.
 - **A failed write is cut out of the session file,** so that half a line does not clear the park of a call that never ran. If the cut fails too, the park is cleared. That is the safe direction.
 - **Opening the session carries on from the call.** The call goes through the guard again, and nothing is sent to the model a second time (ADR-010). The prompt takes no answer for one second, so that a key meant for the viewer cannot approve it. Ctrl+C leaves the call parked and quits.

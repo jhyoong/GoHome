@@ -79,7 +79,7 @@ func (f *answerFrontend) RequestApproval(context.Context, guard.ApprovalRequest)
 func parkedHistory() []common.Message {
 	return []common.Message{
 		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "fake", InputJSON: `{}`}}},
+		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockToolUse, ToolUseID: "t1", ToolName: "shell", InputJSON: `{}`}}},
 	}
 }
 
@@ -400,5 +400,60 @@ func TestInputLoop_ForeignWriteIsANotice(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "theirs") || !strings.Contains(string(raw), "mine") {
 		t.Errorf("file = %q, want both lines kept", raw)
+	}
+}
+
+func TestInputLoop_NoSwapWhileTheMessageIsAdded(t *testing.T) {
+	bad := filepath.Join(t.TempDir(), "bad.png")
+	if err := os.WriteFile(bad, []byte("not an image"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
+	l := startLoop(t, fe, newTurnEndClient())
+	target := swapTarget(t, "swapped")
+	swapErr := make(chan error, 1)
+	fe.onEmit = func(ev agent.Event) {
+		if ev.Kind == agent.EventNotice && strings.Contains(ev.Notice, "Could not attach image") {
+			swapErr <- l.state.Swap(target)
+		}
+	}
+	fe.input <- agent.UserInput{Text: "see " + bad}
+	if err := <-swapErr; !errors.Is(err, agent.ErrRunActive) {
+		t.Errorf("Swap while the message is added = %v, want ErrRunActive", err)
+	}
+	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	if err := l.state.Swap(target); err != nil {
+		t.Errorf("Swap after the run: %v", err)
+	}
+	t.Cleanup(func() { _ = l.state.Writer().Close() })
+	l.stop(t)
+}
+
+func TestInputLoop_IdleAfterEveryInput(t *testing.T) {
+	for name, in := range map[string]agent.UserInput{
+		"message while a call waits":    {Text: "go on"},
+		"compaction while a call waits": {Compact: true},
+		"resume without a parked call":  {ResumeParked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fe := &hookFrontend{recorderFrontend: &recorderFrontend{input: make(chan agent.UserInput, 1)}}
+			l := startLoop(t, fe, newTurnEndClient())
+			if !in.ResumeParked {
+				l.sess.Parked = &session.Parked{ToolUseID: "t1"}
+			}
+			target := swapTarget(t, "swapped")
+			swapErr := make(chan error, 1)
+			fe.onEmit = func(ev agent.Event) {
+				if ev.Kind == agent.EventRunDone {
+					swapErr <- l.state.Swap(target)
+				}
+			}
+			fe.input <- in
+			if err := <-swapErr; err != nil {
+				t.Errorf("Swap at run_done = %v, want nil", err)
+			}
+			t.Cleanup(func() { _ = l.state.Writer().Close() })
+			l.stop(t)
+		})
 	}
 }

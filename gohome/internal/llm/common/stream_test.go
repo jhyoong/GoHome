@@ -644,3 +644,38 @@ func TestStreamRequest_NotFoundNamesURL(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectText(t *testing.T) {
+	boom := errors.New("boom")
+	for _, c := range []struct {
+		name       string
+		events     []StreamEvent
+		text, stop string
+		err        error
+	}{
+		{"whole reply", []StreamEvent{{Kind: EventThinkingDelta, ThinkingDelta: "hm"}, {Kind: EventTextDelta, TextDelta: "a"},
+			{Kind: EventTextDelta, TextDelta: "b"}, {Kind: EventTurnDone, StopReason: "end_turn"}}, "ab", "end_turn", nil},
+		{"cut off", []StreamEvent{{Kind: EventTextDelta, TextDelta: "a"}}, "", "", ErrStreamEndedEarly},
+		{"error", []StreamEvent{{Kind: EventTextDelta, TextDelta: "a"}, {Kind: EventError, Err: boom}}, "", "", boom},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			events := make(chan StreamEvent, len(c.events))
+			for _, ev := range c.events {
+				events <- ev
+			}
+			close(events)
+			text, stop, err := CollectText(context.Background(), events)
+			if text != c.text || stop != c.stop || !errors.Is(err, c.err) {
+				t.Errorf("CollectText = %q, %q, %v; want %q, %q, %v", text, stop, err, c.text, c.stop, c.err)
+			}
+		})
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	events := make(chan StreamEvent)
+	close(events)
+	if _, _, err := CollectText(ctx, events); !errors.Is(err, context.Canceled) {
+		t.Errorf("after a cancel: %v, want Canceled", err)
+	}
+}

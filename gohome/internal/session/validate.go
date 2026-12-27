@@ -105,6 +105,23 @@ func repairToolResults(logger *slog.Logger, sessionID string, msgs []common.Mess
 	return out
 }
 
+const lostUserText = "[A user message is missing here. It could not be read from the session file.]"
+
+func fillLostUserMessages(logger *slog.Logger, sessionID string, msgs []common.Message) []common.Message {
+	out := make([]common.Message, 0, len(msgs))
+	for i, msg := range msgs {
+		if msg.Role == common.RoleAssistant && (i == 0 || msgs[i-1].Role == common.RoleAssistant) {
+			logger.Warn("adding a placeholder for a lost user message", "session", sessionID, "message", i)
+			out = append(out, common.Message{
+				Role:    common.RoleUser,
+				Content: []common.Block{{Kind: common.BlockText, Text: lostUserText}},
+			})
+		}
+		out = append(out, msg)
+	}
+	return out
+}
+
 func warnNoCall(logger *slog.Logger, sessionID, id string) {
 	logger.Warn("dropping a tool result without a call", "session", sessionID, "tool_use_id", id)
 }
@@ -114,7 +131,7 @@ func (s *Session) repair(logger *slog.Logger) {
 	if s.Parked != nil {
 		parkedID = s.Parked.ToolUseID
 	}
-	s.History = repairToolResults(logger, s.ID, s.History, parkedID, s.mayHaveRun)
+	s.History = fillLostUserMessages(logger, s.ID, repairToolResults(logger, s.ID, s.History, parkedID, s.mayHaveRun))
 }
 
 func (s *Session) DropPark() {

@@ -18,6 +18,8 @@ A full disk or a power loss can cut off a line in the session file. A resumed se
 
 If the lost line was a reply with tool calls, the results of those calls are left out too, because a model API may refuse a result without its call.
 
+If the lost line was a message of yours between two replies, or the first one, the chat shows `[A user message is missing here. ...]` in its place. The model sees the same text, because a model API may refuse two replies in a row.
+
 The log (`~/.gohome/logs/<YYYY-MM-DD>.log`) has a warning for each such line (`skipping a line that does not decode`), with the file and the line, and for each result that was left out (`dropping a tool result without a call`).
 
 ## "The Server or a Proxy Timed Out"

@@ -54,12 +54,13 @@ func (s *SessionState) SetSessionLock(l *session.Lock) {
 	s.lock = l
 }
 
-func (s *SessionState) MarkBusy() {
+func (s *SessionState) MarkBusy() (*session.Session, *session.Writer) {
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.busy = true
+	return s.sess, s.writer
 }
 
 func (s *SessionState) MarkIdle() {
@@ -127,11 +128,13 @@ type ModelSettings struct {
 	ContextWindow   int
 }
 
+const fallbackMaxTokens = 4096
+
 func (ms ModelSettings) requestMaxTokens() int {
 	if ms.MaxTokens > 0 {
 		return ms.MaxTokens
 	}
-	return 4096
+	return fallbackMaxTokens
 }
 
 func (s *SessionState) ModelSettings() ModelSettings {

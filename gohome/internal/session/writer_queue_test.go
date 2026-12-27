@@ -164,15 +164,30 @@ func TestWriter_EmitAgainstClose(t *testing.T) {
 	}
 }
 
-func TestWriter_WrittenEventsAreReleased(t *testing.T) {
+func TestWriter_CallerMayChangeAnEventAfterEmit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	w := openTestWriter(t, path)
+	w.Emit(start("s"))
+	s, release := stall(t, w)
+	w.Emit(userEv("first"))
+	<-s.writing
+	ev := userEv("as sent")
+	w.Emit(ev)
+	ev.Content[0].Text = "changed"
+	release()
+	closeWriter(t, w)
+	assertHistory(t, loadHistory(t, path), []common.Message{userMsg("first"), userMsg("as sent")})
+}
+
+func TestWriter_WrittenLinesAreReleased(t *testing.T) {
 	w := openTestWriter(t, filepath.Join(t.TempDir(), "s.jsonl"))
 	s, release := stall(t, w)
 	w.Emit(userEv("first"))
 	<-s.writing
-	written := func() weak.Pointer[common.Usage] {
-		usage := &common.Usage{InputTokens: 1}
-		w.Emit(AssistantMessage{Usage: usage})
-		return weak.Make(usage)
+	written := func() weak.Pointer[byte] {
+		line := []byte(encodedLine(t, userEv("written")))
+		w.send(lineReq{line: line})
+		return weak.Make(&line[0])
 	}()
 	w.Emit(userEv("last"))
 	for range 2 {
@@ -182,7 +197,7 @@ func TestWriter_WrittenEventsAreReleased(t *testing.T) {
 
 	runtime.GC()
 	if written.Value() != nil {
-		t.Error("the queue still holds a written event")
+		t.Error("the queue still holds a written line")
 	}
 	release()
 }

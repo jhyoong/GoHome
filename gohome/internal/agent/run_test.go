@@ -1117,3 +1117,19 @@ func TestRun_UnsavedRuleGivesNoticeAndRunsOnce(t *testing.T) {
 		t.Errorf("the call ran %d times, want 1", n)
 	}
 }
+
+func TestRun_UnknownToolIsNotOfferedForApproval(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{toolTurn("", "nope:t1"), finalTurn("ok")}}
+	fe := &fakeRecorder{}
+	fe.approvalFunc = func(context.Context, guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+		t.Error("the user was asked about a tool that does not exist")
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce}, nil
+	}
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), tools.NewRegistry())
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if got := toolResultText(sess.History, "t1"); got != "unknown tool: nope" {
+		t.Errorf("result = %q", got)
+	}
+}

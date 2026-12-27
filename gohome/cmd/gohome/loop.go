@@ -22,21 +22,17 @@ type inputLoop struct {
 }
 
 func (l *inputLoop) run(ctx context.Context) {
-	var warnedWriter *session.Writer
 	for {
 		in, err := l.fe.AwaitUserInput(ctx)
 		if err != nil {
 			return
 		}
 
-		sess := l.a.State.Session()
-		writer := l.a.State.Writer()
-
+		sess, writer := l.a.State.MarkBusy()
 		runErr := l.runOnce(ctx, sess, in)
 
 		writer.Len()
-		if werr := writer.Err(); werr != nil && writer != warnedWriter {
-			warnedWriter = writer
+		if werr := writer.TakeErr(); werr != nil {
 			slog.Error("session write failed", "session", sess.ID, "err", werr)
 			l.fe.Emit(sess.ID, agent.Event{
 				Kind:   agent.EventNotice,
