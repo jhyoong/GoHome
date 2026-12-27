@@ -1102,3 +1102,20 @@ func TestSpawn_UnsavedRuleShowsInBothSessions(t *testing.T) {
 		t.Errorf("%d notices, want 2", n)
 	}
 }
+
+func TestSpawn_UnsavedChildFileIsANotice(t *testing.T) {
+	r := newParkRig(t)
+	p := r.start(&approver{})
+	child, path := session.Create(r.home, "parent-sub-1", r.home, "model", "anthropic")
+	child.ParentID = "parent"
+	cw := sessiontest.OpenWriter(t, path)
+	cw.Emit(42)
+
+	if _, isError, err := p.a.childResult(context.Background(), p.a.newChildAgent(child, cw, p.client, ModelSettings{}), nil); isError || err != nil {
+		t.Errorf("childResult: isError = %v, err = %v; the run itself did not fail", isError, err)
+	}
+	ev, _ := p.fe.first(EventNotice)
+	if ev.SessionID != "parent" || !strings.HasPrefix(ev.Notice, "Subagent parent-sub-1: session not saved: ") {
+		t.Errorf("notice = %+v, want one in the parent", ev)
+	}
+}

@@ -220,7 +220,7 @@ Only one prompt is open at a time, because subagents run one at a time. It close
 | `parked` | It stopped at a tool call that waits for the user. gohome then exits |
 | `error` | It failed. `error` holds the text. The process goes on and takes the next message, unless a [parked call](#parked-sessions) still waits |
 
-When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file.
+When `run_end` is written, the session file holds the whole run, unless a `notice` event with `session not saved: ...` came before it. That notice comes once per process. After it, no later `run_end` promises a complete file. When lines of a subagent file are lost, a `notice` with `Subagent <id>: session not saved: ...` says so.
 
 A failed model request gives an `error` event, and in the main session `run_end.error` reports the same failure: show one of them. In a subagent the `error` event has the `sessionID` of the subagent, and the run can still end as `done`, so show that event. The session keeps an assistant message that starts with `[Run failed]`.
 

@@ -20,15 +20,15 @@ type Writer struct {
 	known     int64
 	midLine   bool
 	closeOnce sync.Once
-	closeErr  error
 
 	mu     sync.Mutex
 	wake   *sync.Cond
 	queue  []any
 	closed bool
 
-	errMu sync.Mutex
-	err   error
+	errMu    sync.Mutex
+	err      error
+	errTaken bool
 }
 
 func OpenWriter(path string) (*Writer, error) {
@@ -165,6 +165,16 @@ func (w *Writer) Err() error {
 	return w.err
 }
 
+func (w *Writer) TakeErr() error {
+	w.errMu.Lock()
+	defer w.errMu.Unlock()
+	if w.errTaken {
+		return nil
+	}
+	w.errTaken = w.err != nil
+	return w.err
+}
+
 func (w *Writer) setErr(err error) {
 	if err == nil {
 		return
@@ -183,9 +193,9 @@ func (w *Writer) Close() error {
 		w.wake.Signal()
 		w.mu.Unlock()
 		<-w.done
-		w.closeErr = w.f.Close()
+		w.setErr(w.f.Close())
 	})
-	return w.closeErr
+	return w.Err()
 }
 
 func isCritical(ev any) bool {

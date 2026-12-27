@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -214,7 +215,10 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 		})
 	}
 
-	_ = cw.Close()
+	if err := cw.Close(); err != nil {
+		slog.Error("session write failed", "session", childID, "err", err)
+		a.notice(child.ParentID, fmt.Sprintf("Subagent %s: session not saved: %v", childID, err))
+	}
 
 	hint := resumeHint(childID)
 	switch endReason {
