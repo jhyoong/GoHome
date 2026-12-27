@@ -1,6 +1,16 @@
 # Simplify review (2026-12-27)
 
-**Status:** accepted on 2026-12-27, being applied on branch `refactor/simplify-review`. The decisions are at the end.
+**Status:** applied on 2026-12-27 on branch `refactor/simplify-review`. The decisions are at the end. The live test is in `2026-12-27-refactor-simplify-review-live-test.md`.
+
+**What the branch did, measured against `be8bada8`:**
+
+- 1,146 fewer production lines and 6,554 fewer test lines.
+- `internal/tui` tests take 8 s (before: 25 s), and `cmd/gohome` 8 s (before: 15 s). With `-race`, `internal/tui` takes 67 s.
+- Fixed: TD-B1, TM-B1, TR-B1, TR-B2, CM-B1, CM-B2, IN-B1 and IN-B2. The other bugs are follow-up items 168 to 175.
+- Not done: GU5 is in, but GU6, GU7, IN10 and GT5 are not. Of the repeated facts in the docs, only the clear ones were removed.
+- One trial change was wrong and was corrected: three rows of the merged compaction table (AG7) used text so short that the summary was refused, so they checked nothing. The rows now fail if no compaction happens.
+
+The rest of this file is the review as it was written before the work.
 
 Goal: find code, tests and docs that can be simpler without losing a feature. The base is `be8bada8`, on branch `refactor/simplify-review`.
 
