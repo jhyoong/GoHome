@@ -20,6 +20,7 @@ func TestCacheKeyCoversEveryDrawnField(t *testing.T) {
 		"Expanded":    func(e *TimelineEntry) { e.Expanded = !e.Expanded },
 		"Status":      func(e *TimelineEntry) { e.Status = "error" },
 		"DiffPreview": func(e *TimelineEntry) { e.DiffPreview = "1  + x" },
+		"Note":        func(e *TimelineEntry) { e.Note = "other" },
 		"Duration":    func(e *TimelineEntry) { e.Duration = time.Second },
 		"TurnStats":   func(e *TimelineEntry) { e.TurnStats = &TurnStatsData{TPS: 1} },
 		"Subagent":    func(e *TimelineEntry) { e.Subagent = &subagentInfo{Tools: 1} },

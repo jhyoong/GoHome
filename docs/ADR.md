@@ -292,7 +292,7 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 - On Unix, when a sudo password is given, the shell tool runs `sudo -S -v -p '' <&3` with the password on fd 3 (`cmd.ExtraFiles`), closes fd 3 (`exec 3<&-`), then runs the command exactly as written, followed by `exit $?`. The `exit $?` stops the shell from exec-ing the last command, which would change sudo's parent process and miss the cached credentials.
 - Rejected: patching the `sudo -S` rewrite (pipes into sudo and nested sudo stay broken), and an askpass wrapper (`-n` still blocks it, and the password would sit in a temp file or env var the command could read).
 - The password is asked for in a second step after the approval menu, where all keys go to the password field. Esc returns to the menu. A call that needs no approval (whitelist, yolo, auto) has only this step, and there Esc denies the call.
-- Caching the password is off by default (`cacheSudoPassword`). When on, it is kept in memory only, never written to disk, and a notice says that the cached password is used.
+- Caching the password is off by default (`cacheSudoPassword`). When on, it is kept in memory only, never written to disk, and a line in the tool call says that the cached password is used.
 
 ### Consequences
 

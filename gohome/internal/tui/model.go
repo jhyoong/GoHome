@@ -45,6 +45,7 @@ type TimelineEntry struct {
 	Expanded    bool
 	Status      string
 	DiffPreview string
+	Note        string
 
 	Duration  time.Duration
 	TurnStats *TurnStatsData
@@ -73,6 +74,7 @@ type cacheKey struct {
 	expanded    bool
 	status      string
 	diffPreview string
+	note        string
 	duration    time.Duration
 	turnStats   *TurnStatsData
 	subagent    subagentInfo
@@ -94,6 +96,7 @@ func (e *TimelineEntry) cacheKey(width int) cacheKey {
 		expanded:    e.Expanded,
 		status:      e.Status,
 		diffPreview: e.DiffPreview,
+		note:        e.Note,
 		duration:    e.Duration,
 		turnStats:   e.TurnStats,
 	}

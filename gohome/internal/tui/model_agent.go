@@ -168,7 +168,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 	}
 	if toolName == "shell" && m.sudoPasswordCache != "" && tools.SudoRejected(content) {
 		m.sudoPasswordCache = ""
-		sv.addNotice("Cached sudo password was rejected and cleared")
+		e.Note = rejectedSudoNote
 	}
 }
 

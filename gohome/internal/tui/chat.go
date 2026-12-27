@@ -338,6 +338,9 @@ func renderToolEntry(e *TimelineEntry, maxWidth int) []string {
 
 	var body []string
 	add := func(s string) { body = append(body, s) }
+	if e.Note != "" {
+		add(tlTheme.Notice.Render(e.Note))
+	}
 	trimmed := strings.TrimSpace(e.ToolResult)
 	cutHint := ""
 	if !e.Expanded {

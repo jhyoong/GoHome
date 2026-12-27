@@ -356,14 +356,8 @@ func TestSudo_SubagentRejectionClearsCache(t *testing.T) {
 	if m.sudoPasswordCache != "" {
 		t.Error("cache should be cleared after a subagent rejection")
 	}
-	found := false
-	for _, e := range m.sessions["sub-1"].Timeline {
-		if e.Kind == KindNotice && e.Text == "Cached sudo password was rejected and cleared" {
-			found = true
-		}
-	}
-	if !found {
-		t.Error("rejection notice missing from sub-1 timeline")
+	if got := lastEntry(t, m.sessions["sub-1"]).Note; got != rejectedSudoNote {
+		t.Errorf("sub-1 call note: got %q", got)
 	}
 }
 
@@ -372,13 +366,21 @@ func TestSudo_RejectedPasswordClearsCache(t *testing.T) {
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "wrong")
 
-	sendToolRoundtrip(m, "main", "shell", "call-1", "Sorry, try again.\n"+tools.SudoPreauthFailedMarker)
+	for _, id := range []string{"call-1", "call-2"} {
+		sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "shell", ToolCallID: id, InputJSON: `{}`})
+	}
+	sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{
+		ToolUseID: "call-1", Content: "Sorry, try again.\n" + tools.SudoPreauthFailedMarker, IsError: true}})
 
 	if m.sudoPasswordCache != "" {
 		t.Error("cache should be cleared after rejection")
 	}
-	if got := lastNotice(m); got != "Cached sudo password was rejected and cleared" {
-		t.Errorf("notice: got %q", got)
+	view := StripAnsi(m.View().Content)
+	if n := strings.Count(view, rejectedSudoNote); n != 1 {
+		t.Errorf("rejection shown %d times, want 1:\n%s", n, view)
+	}
+	if tl := m.mainSession().Timeline; tl[len(tl)-2].Note != rejectedSudoNote || lastEntry(t, m.mainSession()).ToolUseID != "call-2" {
+		t.Errorf("rejection is not on its own call:\n%s", view)
 	}
 
 	ch := sendSudoReq(m, "main", "sudo ls")
@@ -399,8 +401,8 @@ func TestSudo_NonShellResultKeepsCache(t *testing.T) {
 	if m.sudoPasswordCache != "pw" {
 		t.Errorf("cache should be kept for non-shell results, got %q", m.sudoPasswordCache)
 	}
-	if got := lastNotice(m); got == "Cached sudo password was rejected and cleared" {
-		t.Error("unexpected rejection notice for non-shell result")
+	if got := lastEntry(t, m.mainSession()).Note; got != "" {
+		t.Error("unexpected rejection note for non-shell result")
 	}
 }
 
@@ -613,5 +615,45 @@ func TestSudoPasswordOnly_TabExpandsFullCommand(t *testing.T) {
 	}
 	if m.activeApproval.passwordInput.Value() != "" {
 		t.Error("expand key must not type into the password field")
+	}
+}
+
+func TestSudo_CachedNoteShowsUnderItsOwnCall(t *testing.T) {
+	calls := []struct{ id, command string }{{"call-1", "sudo whoami"}, {"call-2", "sudo id"}}
+	for name, passwordOnly := range map[string]bool{"password only": true, "approved in the menu": false} {
+		t.Run(name, func(t *testing.T) {
+			m := sizedModel(80, 40)
+			m.SetSettings(config.Settings{CacheSudoPassword: true})
+			m.sudoPasswordCache = "pw"
+			for _, c := range calls {
+				sendEv(m, "main", agent.Event{Kind: agent.EventToolCallDone, ToolName: "shell", ToolCallID: c.id,
+					InputJSON: string(jsonInput("command", c.command))})
+			}
+
+			for _, c := range calls {
+				ch := sendReq(m, guard.ApprovalRequest{
+					SessionID: "main", Tool: "shell", Input: jsonInput("command", c.command), Summary: c.command,
+					NeedsSudoPassword: true, PasswordOnly: passwordOnly, ToolUseID: c.id,
+				})
+				if !passwordOnly {
+					typeRunes(m, "1")
+				}
+				requireReply(t, ch)
+				sendEv(m, "main", agent.Event{Kind: agent.EventToolResult, Result: &agent.ToolResult{ToolUseID: c.id, Content: "out-" + c.id}})
+			}
+
+			view := StripAnsi(m.View().Content)
+			at := 0
+			for _, want := range []string{"sudo whoami", cachedSudoNote, "out-call-1", "sudo id", cachedSudoNote, "out-call-2"} {
+				i := strings.Index(view[at:], want)
+				if i < 0 {
+					t.Fatalf("%q is missing or out of order:\n%s", want, view)
+				}
+				at += i + len(want)
+			}
+			if got := lastNotice(m); got != "" {
+				t.Errorf("extra notice in the timeline: %q", got)
+			}
+		})
 	}
 }
