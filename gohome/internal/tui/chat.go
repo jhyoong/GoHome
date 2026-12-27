@@ -634,18 +634,9 @@ func rawToolArg(toolName, inputJSON string) (arg string, fallback bool) {
 		return fmt.Sprintf("%d questions", len(qs)), false
 	}
 
-	if key := mainArgKey(toolName); key != "" {
-		var m map[string]json.RawMessage
-		if err := json.Unmarshal([]byte(inputJSON), &m); err == nil {
-			if raw, ok := m[key]; ok {
-				var val string
-				if err2 := json.Unmarshal(raw, &val); err2 == nil {
-					return val, false
-				}
-			}
-		}
+	if val, ok := tools.MainArg(toolName, json.RawMessage(inputJSON)); ok {
+		return val, false
 	}
-
 	return inputJSON, true
 }
 

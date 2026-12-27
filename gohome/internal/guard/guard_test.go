@@ -687,6 +687,7 @@ func TestCheck_Summary(t *testing.T) {
 		{"read", json.RawMessage(`{"path":"a/b.txt"}`), "a/b.txt"},
 		{"write", json.RawMessage(`{"path":"a/b.txt"}`), "a/b.txt"},
 		{"edit", json.RawMessage(`{"path":"a/b.txt"}`), "a/b.txt"},
+		{"subagent", json.RawMessage(`{"task":"fix it"}`), "fix it"},
 	}
 	for _, tt := range tests {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}

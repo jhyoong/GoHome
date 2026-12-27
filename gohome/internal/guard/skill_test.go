@@ -10,7 +10,7 @@ import (
 
 func TestCheck_AlwaysAllowed(t *testing.T) {
 	calls := []struct{ tool, in, summary string }{
-		{"skill", `{"name":"x"}`, "skill"},
+		{"skill", `{"name":"x"}`, "x"},
 		{"question", `{"questions":[{"label":"DB","question":"Which database?"}]}`, "Which database?"},
 	}
 	for _, c := range calls {
