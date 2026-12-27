@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -154,7 +153,6 @@ func (m *Model) viewerPolled(msg viewerPollMsg) tea.Cmd {
 
 func (m *Model) reloadViewer() {
 	m.saveView()
-	gap := m.chat.scrollGap()
 	focused := m.focused
 	old := make(map[string]SessionView, len(m.sessions))
 	for id, sv := range m.sessions {
@@ -168,18 +166,14 @@ func (m *Model) reloadViewer() {
 	}
 	if m.sessions[focused] == nil {
 		focused = m.mainID
-		gap = 0
 	}
 	m.showView(focused)
-	if gap > 0 {
-		m.chat.ScrollDown(gap)
-	}
 }
 
 func keepView(sv, old *SessionView) {
 	for i := range old.Timeline {
 		e := &old.Timeline[i]
-		j := findEntry(sv.Timeline, e, i)
+		j := findEntry(sv.Timeline, old.Timeline, i)
 		if j < 0 {
 			continue
 		}
@@ -195,7 +189,7 @@ func keepView(sv, old *SessionView) {
 	last := len(sv.Timeline) - 1
 	place := func(i int) int {
 		if i >= 0 && i < len(old.Timeline) {
-			if j := findEntry(sv.Timeline, &old.Timeline[i], i); j >= 0 {
+			if j := findEntry(sv.Timeline, old.Timeline, i); j >= 0 {
 				return j
 			}
 		}
@@ -210,14 +204,28 @@ func keepView(sv, old *SessionView) {
 	}
 }
 
-func findEntry(tl []TimelineEntry, e *TimelineEntry, i int) int {
-	same := func(n TimelineEntry) bool {
+func findEntry(tl, old []TimelineEntry, i int) int {
+	e := &old[i]
+	same := func(n *TimelineEntry) bool {
 		return n.Kind == e.Kind && n.ToolUseID == e.ToolUseID && n.Text == e.Text
 	}
-	if i < len(tl) && same(tl[i]) {
+	if i < len(tl) && same(&tl[i]) {
 		return i
 	}
-	return slices.IndexFunc(tl, same)
+	later := 0
+	for j := i + 1; j < len(old); j++ {
+		if same(&old[j]) {
+			later++
+		}
+	}
+	found := -1
+	for j := len(tl) - 1; j >= 0 && later >= 0; j-- {
+		if same(&tl[j]) {
+			found = j
+			later--
+		}
+	}
+	return found
 }
 
 func (m *Model) handleViewerKey(msg tea.KeyPressMsg) tea.Cmd {

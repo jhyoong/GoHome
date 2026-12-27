@@ -161,7 +161,7 @@ func TestSmartAutoScroll_PreservesManualScroll(t *testing.T) {
 	c.Render(80)
 
 	c.DisableAutoScroll(80)
-	c.ScrollUp(5)
+	c.Scroll(-5, 80)
 	savedTop := c.scrollTop
 
 	c.SetTimeline(&entries)

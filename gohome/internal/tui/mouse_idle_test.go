@@ -62,8 +62,7 @@ func TestWheelEventsCombined(t *testing.T) {
 		sv.Timeline = append(sv.Timeline, TimelineEntry{Kind: KindUser, Text: fmt.Sprintf("msg %d", i)})
 	}
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	m.chat.DisableAutoScroll(m.winW)
-	m.chat.ScrollUp(30)
+	m.chat.Scroll(-30, m.winW)
 	start := m.chat.scrollTop
 
 	up := tea.MouseWheelMsg{Button: tea.MouseWheelUp}

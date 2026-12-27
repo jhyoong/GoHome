@@ -38,7 +38,6 @@ type ChatComponent struct {
 	cursor     int
 	lay        *chatLayout
 	pending    *chatScroll
-	pendingAdj int
 }
 
 func NewChat(timeline *[]TimelineEntry, maxHeight int) *ChatComponent {
@@ -61,24 +60,25 @@ func (c *ChatComponent) SetTimeline(t *[]TimelineEntry) {
 	c.timeline = t
 }
 
-func (c *ChatComponent) ScrollUp(n int) {
-	if c.pending != nil {
-		c.pendingAdj -= n
-		c.autoScroll = false
-		return
+func (c *ChatComponent) top(total int) int {
+	if c.maxHeight <= 0 {
+		return 0
 	}
-	c.scrollTop = max(c.scrollTop-n, 0)
-	c.autoScroll = false
+	end := max(total-c.maxHeight, 0)
+	if c.autoScroll {
+		return end
+	}
+	return max(min(c.scrollTop, end), 0)
 }
 
-func (c *ChatComponent) ScrollDown(n int) {
-	if c.pending != nil {
-		c.pendingAdj += n
-		c.autoScroll = false
-		return
-	}
-	c.scrollTop += n
+func (c *ChatComponent) Scroll(delta, maxWidth int) {
+	total := c.countLines(maxWidth)
+	c.scrollTop = c.top(total) + delta
 	c.autoScroll = false
+	c.scrollTop = c.top(total)
+	if delta > 0 {
+		c.ReEnableAutoScrollIfAtBottom(maxWidth)
+	}
 }
 
 func (c *ChatComponent) ReEnableAutoScrollIfAtBottom(maxWidth int) {
@@ -105,28 +105,14 @@ func (c *ChatComponent) ScrollInfo(maxWidth int) (currentLine, totalLines int) {
 	if totalLines <= c.maxHeight {
 		return totalLines, totalLines
 	}
-
-	scrollTop := c.scrollTop
-	if c.autoScroll {
-		scrollTop = totalLines - c.maxHeight
-	} else {
-		scrollTop = min(scrollTop, totalLines-c.maxHeight)
-	}
-	scrollTop = max(scrollTop, 0)
-	viewportBottom := min(scrollTop+c.maxHeight, totalLines)
-	return viewportBottom, totalLines
+	return min(c.top(totalLines)+c.maxHeight, totalLines), totalLines
 }
 
 func (c *ChatComponent) DisableAutoScroll(maxWidth int) {
 	if !c.autoScroll {
 		return
 	}
-	if c.timeline == nil || len(*c.timeline) == 0 || c.maxHeight <= 0 {
-		c.autoScroll = false
-		return
-	}
-	total := c.countLines(maxWidth)
-	c.scrollTop = max(total-c.maxHeight, 0)
+	c.scrollTop = c.top(c.countLines(maxWidth))
 	c.autoScroll = false
 }
 
@@ -147,10 +133,7 @@ func (c *ChatComponent) EnsureCursorVisible(maxWidth int) {
 		return
 	}
 
-	effectiveTop := c.scrollTop
-	if c.autoScroll {
-		effectiveTop = total - c.maxHeight
-	}
+	effectiveTop := c.top(total)
 
 	needsAdjust := false
 	if cursorHeight > c.maxHeight {
@@ -221,14 +204,7 @@ func (c *ChatComponent) Render(maxWidth int) []string {
 
 	viewStart, viewEnd := 0, total
 	if c.maxHeight > 0 && total > c.maxHeight {
-		if c.autoScroll {
-			viewStart = total - c.maxHeight
-		} else {
-			maxScroll := total - c.maxHeight
-			c.scrollTop = min(c.scrollTop, maxScroll)
-			c.scrollTop = max(c.scrollTop, 0)
-			viewStart = c.scrollTop
-		}
+		viewStart = c.top(total)
 		viewEnd = min(viewStart+c.maxHeight, total)
 	}
 

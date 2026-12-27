@@ -192,8 +192,8 @@ func TestResizeKeepsTopEntry(t *testing.T) {
 	lay := c.layout(120)
 	c.Render(120)
 	target := lay.starts[20] + 1
-	c.ScrollUp(c.lay.total)
-	c.ScrollDown(target)
+	c.Scroll(-c.lay.total, 120)
+	c.Scroll(target, 120)
 	if i, off := topEntry(c, 120); i != 20 || off != 1 {
 		t.Fatalf("before resize: entry %d line %d", i, off)
 	}
@@ -211,8 +211,8 @@ func TestScrollStateRoundTrip(t *testing.T) {
 	c, _ := scrollTestChat(50)
 	lay := c.layout(120)
 	c.Render(120)
-	c.ScrollUp(c.lay.total)
-	c.ScrollDown(lay.starts[20])
+	c.Scroll(-c.lay.total, 120)
+	c.Scroll(lay.starts[20], 120)
 	c.Render(120)
 	s := c.ScrollState()
 	if s.Auto || s.Entry != 20 {
@@ -228,8 +228,8 @@ func TestScrollStateRoundTrip(t *testing.T) {
 	d.SetScrollState(chatScroll{Entry: 999, Line: 999})
 	d.Render(60)
 	lay = d.lay
-	if got := lay.starts[49] + lay.counts[49] - 1; d.scrollTop != min(got, lay.total-10) {
-		t.Errorf("clamped scrollTop = %d", d.scrollTop)
+	if got := lay.starts[49] + lay.counts[49] - 1; d.top(lay.total) != min(got, lay.total-10) {
+		t.Errorf("clamped top = %d", d.top(lay.total))
 	}
 
 	d.SetScrollState(chatScroll{Entry: 5, Line: 999})
@@ -243,7 +243,7 @@ func TestScrollAfterSetScrollState(t *testing.T) {
 	c.Render(120)
 	lay := c.lay
 	c.SetScrollState(chatScroll{Entry: 20, Line: 0})
-	c.ScrollUp(3)
+	c.Scroll(-3, 120)
 	c.Render(120)
 	if want := lay.starts[20] - 3; c.scrollTop != want {
 		t.Errorf("scrollTop = %d, want %d", c.scrollTop, want)
@@ -251,7 +251,7 @@ func TestScrollAfterSetScrollState(t *testing.T) {
 
 	d, _ := scrollTestChat(50)
 	d.SetScrollState(chatScroll{Entry: 20})
-	d.ScrollUp(3)
+	d.Scroll(-3, 120)
 	d.Render(120)
 	if want := lay.starts[20] - 3; d.scrollTop != want {
 		t.Errorf("no-layout scrollTop = %d, want %d", d.scrollTop, want)

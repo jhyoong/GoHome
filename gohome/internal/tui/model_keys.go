@@ -296,13 +296,7 @@ func (m *Model) scrollPage(down bool) {
 }
 
 func (m *Model) scrollBy(delta int) {
-	m.chat.DisableAutoScroll(m.winW)
-	if delta < 0 {
-		m.chat.ScrollUp(-delta)
-		return
-	}
-	m.chat.ScrollDown(delta)
-	m.chat.ReEnableAutoScrollIfAtBottom(m.winW)
+	m.chat.Scroll(delta, m.winW)
 }
 
 func (m *Model) updateFileSearch(before string) tea.Cmd {
