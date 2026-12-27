@@ -91,6 +91,8 @@ The spinner line shows what the agent is doing, with the elapsed time: `Sending`
 
 A collapsed tool entry shows at most three rows of output. It takes the last three lines and shows the start of each, so an output of one long line can use all three rows. When something is left out, the last row says what, for example `+12 earlier lines, long line cut (enter to expand)`. In a narrow window it says only `enter to expand`. The answers to a `question` call are always shown in full.
 
+When a line of output overwrites itself with carriage returns, as a progress bar does, the chat shows only its last state. The model gets the full text.
+
 The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
 
 ### Mouse and text selection
