@@ -510,8 +510,18 @@ func infoSection(ap *approvalPrompt, width int) panelSection {
 	return s
 }
 
+func setInputWidth(in *textinput.Model, width int) {
+	if width == in.Width() {
+		return
+	}
+	in.SetWidth(width)
+	pos := in.Position()
+	in.CursorEnd()
+	in.SetCursor(pos)
+}
+
 func fieldSection(label string, in *textinput.Model, errText string, width int) panelSection {
-	in.SetWidth(max(panelTextWidth(width)-3, 1))
+	setInputWidth(in, max(panelTextWidth(width)-3, 1))
 	lines := []string{panelIndent + label, panelIndent + in.View()}
 	if errText != "" {
 		lines = append(lines, wrapStyled("Error: "+errText, width, tlTheme.ErrText)...)
@@ -552,7 +562,7 @@ func autoModeLines(req guard.ApprovalRequest, width int) []string {
 
 func passwordSection(ap *approvalPrompt, width int) panelSection {
 	const label = "Password  "
-	ap.passwordInput.SetWidth(max(panelTextWidth(width)-len(label)-1, 1))
+	setInputWidth(&ap.passwordInput, max(panelTextWidth(width)-len(label)-1, 1))
 	lines := []string{panelIndent + label + ap.passwordInput.View()}
 	if ap.sudoErr != "" {
 		lines = append(lines, panelIndent+tlTheme.PanelSudo.Bold(true).Render(ap.sudoErr))
