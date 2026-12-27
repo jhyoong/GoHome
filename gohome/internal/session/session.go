@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -149,19 +148,13 @@ func (s *Session) NextSubagentID() string {
 }
 
 func (s *Session) NoteSubagentID(id string) {
-	rest, ok := strings.CutPrefix(id, s.ID+"-sub-")
+	n, ok := subagentNumber(id, s.ID)
 	if !ok {
-		return
-	}
-	n, err := strconv.Atoi(rest)
-	if err != nil {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if n > s.subagents {
-		s.subagents = n
-	}
+	s.subagents = max(s.subagents, n)
 }
 
 func (s *Session) CWD() string {

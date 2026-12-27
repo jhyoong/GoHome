@@ -223,6 +223,25 @@ func TestLoad_Merge(t *testing.T) {
 		{"theme overrides per key",
 			`{"theme": {"selection": "plum", "inlineCodeHighlights": "teal"}}`, `{"theme": {"selection": "#112233"}}`,
 			func(s *Settings) { s.Theme = ThemeConfig{Selection: "#112233", InlineCodeHighlights: "teal"} }},
+		{"empty project systemPrompt field removes the section",
+			`{"systemPrompt": {"style": "x"}}`, `{"systemPrompt": {"style": ""}}`,
+			func(s *Settings) { s.SystemPrompt = &SystemPromptConfig{Style: strp("")} }},
+		{"null project systemPrompt keeps the global one",
+			`{"systemPrompt": {"append": "g"}}`, `{"systemPrompt": null}`,
+			func(s *Settings) { s.SystemPrompt = &SystemPromptConfig{Append: strp("g")} }},
+		{"systemPrompt merges field by field",
+			`{"systemPrompt": {"append": "g", "environment": false}}`, `{"systemPrompt": {"identity": "p"}}`,
+			func(s *Settings) {
+				s.SystemPrompt = &SystemPromptConfig{Identity: strp("p"), Append: strp("g"), Environment: boolp(false)}
+			}},
+		{"skills merge field by field",
+			`{"skills": {"enabled": false, "disabled": ["a"]}}`, `{"skills": {"reattachOnCompact": true}}`,
+			func(s *Settings) {
+				s.Skills = &SkillsConfig{Enabled: boolp(false), ReattachOnCompact: boolp(true), Disabled: []string{"a"}}
+			}},
+		{"project skills.disabled replaces the list",
+			`{"skills": {"disabled": ["a"]}}`, `{"skills": {"disabled": ["b"]}}`,
+			func(s *Settings) { s.Skills = &SkillsConfig{Disabled: []string{"b"}} }},
 		{"every key decodes",
 			everyKeyJSON,
 			`{}`,
@@ -291,46 +310,6 @@ func TestLoad_MissingFiles(t *testing.T) {
 		if !s.AutoCompact {
 			t.Error("AutoCompact = false, want true when no file sets it")
 		}
-	}
-}
-
-func TestLoad_Errors(t *testing.T) {
-	cases := []struct {
-		name            string
-		global, project string
-		wantErr         string
-	}{
-		{"bad retry mode", `{"retry": {"mode": "linear"}}`, ``, `retry: mode "linear" is not valid`},
-		{"maxRetries below -1", `{"retry": {"maxRetries": -2}}`, ``, "retry: maxRetries -2 is not valid"},
-		{"negative baseMs", `{"retry": {"baseMs": -5}}`, ``, "retry: baseMs -5 is not valid"},
-		{"negative maxDelayMs", `{"retry": {"maxDelayMs": -1}}`, ``, "retry: maxDelayMs -1 is not valid"},
-		{"maxDelay below base", `{"retry": {"baseMs": 5000, "maxDelayMs": 1000}}`, ``, "maxDelayMs 1000 is less than baseMs 5000"},
-		{"model retry block", modelWith("openai", `, "retry": {"mode": "slow"}`), ``, `model config "m" retry: mode "slow" is not valid`},
-		{"model base above global cap",
-			`{"retry": {"maxDelayMs": 1000}, "modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000, "retry": {"baseMs": 2000}}}}`,
-			``, `model config "m" retry: maxDelayMs 1000 is less than baseMs 2000`},
-		{"classifier retries", `{"autoMode": {"maxClassifierRetries": -1}}`, ``, "autoMode.maxClassifierRetries: must be 0 or more"},
-		{"classifier maxTokens", `{"autoMode": {"maxTokens": -1}}`, ``, "autoMode.maxTokens: must be 0 or more"},
-		{"classifier timeoutMs", `{"autoMode": {"timeoutMs": -10}}`, ``, "autoMode.timeoutMs: must be 0 or more"},
-		{"negative headerTimeoutMs", modelWith("openai", `, "headerTimeoutMs": -1`), ``,
-			`model config "m": headerTimeoutMs: must be 0 or more`},
-		{"negative idleTimeoutMs", modelWith("openai", `, "idleTimeoutMs": -5`), ``,
-			`model config "m": idleTimeoutMs: must be 0 or more`},
-		{"chatTemplateEnableThinking on anthropic wire", modelWith("anthropic", `, "chatTemplateEnableThinking": true`), ``,
-			`model config "m": chatTemplateEnableThinking applies only to the openai wire`},
-		{"contextWindow required", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`, ``,
-			`"a": contextWindow is required`},
-		{"unknown autoMode model", `{"autoMode": {"model": "typo"}}`, ``, `autoMode.model "typo" is not a model config`},
-		{"unknown autoCompactMode", `{"autoCompactMode": "percent"}`, ``, "autoCompactMode"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			g, p := writeLayers(t, c.global, c.project)
-			_, err := Load(g, p)
-			if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-				t.Errorf("err = %v, want it to contain %q", err, c.wantErr)
-			}
-		})
 	}
 }
 
@@ -413,22 +392,11 @@ func TestAutoModeAccessors(t *testing.T) {
 	}
 }
 
-func TestDefaultGlobalPath(t *testing.T) {
-	home := t.TempDir()
-	if got, want := DefaultGlobalPath(home), filepath.Join(home, ".gohome", "settings.json"); got != want {
-		t.Errorf("DefaultGlobalPath(%q) = %q, want %q", home, got, want)
-	}
-}
-
-func TestDefaultProjectPath(t *testing.T) {
-	cwd := t.TempDir()
-	p := DefaultProjectPath(cwd)
-	suffix := filepath.Join(".gohome", "settings.json")
-	if !strings.HasSuffix(p, suffix) {
-		t.Errorf("path %q does not end with %q", p, suffix)
-	}
-	if !strings.HasPrefix(p, cwd) {
-		t.Errorf("path %q does not start with cwd %q", p, cwd)
+func TestDefaultPaths(t *testing.T) {
+	dir := t.TempDir()
+	want := filepath.Join(dir, ".gohome", "settings.json")
+	if g, p := DefaultGlobalPath(dir), DefaultProjectPath(dir); g != want || p != want {
+		t.Errorf("paths = %q, %q, want %q", g, p, want)
 	}
 }
 
@@ -475,13 +443,35 @@ func TestWebSearchConfig_Validate(t *testing.T) {
 	}
 }
 
-func TestLoad_ChecksEveryField(t *testing.T) {
+func TestLoad_Errors(t *testing.T) {
 	budget := func(rest string) string { return modelWith("anthropic", `, "thinkingBudget": `+rest) }
 	cases := []struct {
 		name            string
 		global, project string
 		wantErr         string
 	}{
+		{"bad retry mode", `{"retry": {"mode": "linear"}}`, ``, `retry: mode "linear" is not valid`},
+		{"maxRetries below -1", `{"retry": {"maxRetries": -2}}`, ``, "retry: maxRetries -2 is not valid"},
+		{"negative baseMs", `{"retry": {"baseMs": -5}}`, ``, "retry: baseMs -5 is not valid"},
+		{"negative maxDelayMs", `{"retry": {"maxDelayMs": -1}}`, ``, "retry: maxDelayMs -1 is not valid"},
+		{"maxDelay below base", `{"retry": {"baseMs": 5000, "maxDelayMs": 1000}}`, ``, "retry: maxDelayMs 1000 is less than baseMs 5000"},
+		{"model retry block", modelWith("openai", `, "retry": {"mode": "slow"}`), ``, `model config "m" retry: mode "slow" is not valid`},
+		{"model base above global cap",
+			`{"retry": {"maxDelayMs": 1000}, "modelConfig": {"m": {"wire": "openai", "baseURL": "http://x", "modelName": "m", "contextWindow": 1000, "retry": {"baseMs": 2000}}}}`,
+			``, `model config "m" retry: maxDelayMs 1000 is less than baseMs 2000`},
+		{"classifier retries", `{"autoMode": {"maxClassifierRetries": -1}}`, ``, "autoMode.maxClassifierRetries: must be 0 or more"},
+		{"classifier maxTokens", `{"autoMode": {"maxTokens": -1}}`, ``, "autoMode.maxTokens: must be 0 or more"},
+		{"classifier timeoutMs", `{"autoMode": {"timeoutMs": -10}}`, ``, "autoMode.timeoutMs: must be 0 or more"},
+		{"negative headerTimeoutMs", modelWith("openai", `, "headerTimeoutMs": -1`), ``,
+			`model config "m": headerTimeoutMs: must be 0 or more`},
+		{"negative idleTimeoutMs", modelWith("openai", `, "idleTimeoutMs": -5`), ``,
+			`model config "m": idleTimeoutMs: must be 0 or more`},
+		{"chatTemplateEnableThinking on anthropic wire", modelWith("anthropic", `, "chatTemplateEnableThinking": true`), ``,
+			`model config "m": chatTemplateEnableThinking applies only to the openai wire`},
+		{"contextWindow required", `{"modelConfig": {"a": {"wire": "openai", "baseURL": "http://g", "modelName": "m"}}}`, ``,
+			`model config "a": contextWindow is required`},
+		{"unknown autoMode model", `{"autoMode": {"model": "typo"}}`, ``, `autoMode.model "typo" is not a model config`},
+		{"unknown autoCompactMode", `{"autoCompactMode": "percent"}`, ``, `autoCompactMode "percent" is not valid`},
 		{"compact pct as a percentage", `{"autoCompactPct": 80}`, ``, "autoCompactPct: must be above 0 and below 1"},
 		{"compact pct below 0", `{"autoCompactPct": -0.5}`, ``, "autoCompactPct: must be above 0 and below 1"},
 		{"compact leftover", `{"autoCompactLeftover": -1}`, ``, "autoCompactLeftover: must be 1 or more"},

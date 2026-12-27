@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -151,37 +152,13 @@ func TestListDifferentCWD(t *testing.T) {
 	}
 }
 
-func TestIsBlank(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/test/project"
-	now := time.Now().UTC()
-	cases := []struct {
-		name string
-		path string
-		want bool
-	}{
-		{"no user_message", writeBlankJSONL(t, home, cwd, "blank1", now), true},
-		{"with user_message", writeTestJSONL(t, home, cwd, "used1", now, "hello world"), false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			blank, err := isBlank(c.path, false)
-			if err != nil {
-				t.Fatalf("isBlank: %v", err)
-			}
-			if blank != c.want {
-				t.Errorf("isBlank = %v, want %v", blank, c.want)
-			}
-		})
-	}
-}
-
 func TestRemoveIfBlank(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/test/project"
 	now := time.Now().UTC()
 
 	own := writeBlankJSONL(t, home, cwd, "blank1", now)
+	imgDir := addImage(t, own)
 	other := writeBlankJSONL(t, home, cwd, "blank2", now.Add(-time.Hour))
 	used := writeTestJSONL(t, home, cwd, "used1", now, "hello")
 
@@ -189,9 +166,7 @@ func TestRemoveIfBlank(t *testing.T) {
 	if err != nil || !removed {
 		t.Fatalf("RemoveIfBlank(own) = %v, %v; want true, nil", removed, err)
 	}
-	if _, err := os.Stat(own); !os.IsNotExist(err) {
-		t.Errorf("own blank session still exists: %v", err)
-	}
+	checkGone(t, own, imgDir)
 	if _, err := os.Stat(other); err != nil {
 		t.Errorf("other blank session was removed: %v", err)
 	}
@@ -210,26 +185,28 @@ func TestRemoveIfBlank(t *testing.T) {
 	}
 }
 
-func TestRemove(t *testing.T) {
-	home := t.TempDir()
-	path := writeTestJSONL(t, home, "/test/project", "s1", time.Now().UTC(), "hello")
-	imgDir := ImageDirFor(path)
-	if err := os.MkdirAll(imgDir, 0o700); err != nil {
+func addImage(t *testing.T, sessionPath string) (dir string) {
+	t.Helper()
+	dir = ImageDirFor(sessionPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(imgDir, "a.png"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "a.png"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return dir
+}
 
+func TestRemove(t *testing.T) {
+	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
+	imgDir := addImage(t, path)
+	if err := holdLock(t, path).Release(); err != nil {
+		t.Fatal(err)
+	}
 	if err := Remove(path); err != nil {
 		t.Fatalf("Remove: %v", err)
 	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("session file still exists: %v", err)
-	}
-	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
-		t.Errorf("image folder still exists: %v", err)
-	}
+	checkGone(t, path, imgDir, LockPath(path))
 }
 
 func holdLock(t *testing.T, path string) *Lock {
@@ -263,17 +240,6 @@ func TestRemove_RefusesHeldLock(t *testing.T) {
 	if _, live, err := ReadLock(path); !live || err != nil {
 		t.Errorf("lock after a refused Remove: live=%v err=%v", live, err)
 	}
-}
-
-func TestRemove_RemovesLockFile(t *testing.T) {
-	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
-	if err := holdLock(t, path).Release(); err != nil {
-		t.Fatal(err)
-	}
-	if err := Remove(path); err != nil {
-		t.Fatalf("Remove: %v", err)
-	}
-	checkGone(t, path, LockPath(path))
 }
 
 func TestRemove_MissingSession(t *testing.T) {
@@ -330,7 +296,7 @@ func TestListSameStartTimeKeepsOrder(t *testing.T) {
 		id := fmt.Sprintf("s%03d", i)
 		writeTestJSONL(t, home, cwd, id, now.Add(time.Duration(i%3)*time.Second), "hello")
 	}
-	all, err := listAll(slog.Default(), home, cwd, func(id string) bool { return !strings.Contains(id, "-sub-") })
+	all, err := listDir(slog.Default(), projectDir(home, cwd), func(id string) bool { return !strings.Contains(id, "-sub-") })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,61 +330,37 @@ func TestListLongLine(t *testing.T) {
 	}
 }
 
-func TestListExcludesChildren(t *testing.T) {
+func TestSubagentSessions(t *testing.T) {
 	home := t.TempDir()
 	cwd := "/home/user/myproject"
 	writeFamily(t, home, cwd, time.Now().UTC())
-
-	listings, err := List(home, cwd)
-	if err != nil {
-		t.Fatalf("List: %v", err)
-	}
-	if len(listings) != 2 {
-		t.Fatalf("List = %+v, want only the two parent sessions", listings)
-	}
-	for _, l := range listings {
-		if l.ID != "p1" && l.ID != "p2" {
-			t.Errorf("List has non-parent session %q", l.ID)
+	ids := func(listings []Listing, err error) []string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
 		}
+		var out []string
+		for _, l := range listings {
+			out = append(out, l.ID)
+		}
+		return out
 	}
-}
 
-func TestListChildren(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/home/user/myproject"
-	writeFamily(t, home, cwd, time.Now().UTC())
-
+	if got := ids(List(home, cwd)); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"p1", "p2"}) {
+		t.Errorf("List = %v, want only the two parent sessions", got)
+	}
 	children, err := ListChildren(home, cwd, "p1")
-	if err != nil {
-		t.Fatalf("ListChildren: %v", err)
-	}
-	if len(children) != 2 {
-		t.Fatalf("ListChildren len = %d, want 2: %+v", len(children), children)
-	}
-	if children[0].ID != "p1-sub-1" || children[1].ID != "p1-sub-2" {
-		t.Errorf("ListChildren order = [%s %s], want [p1-sub-1 p1-sub-2]", children[0].ID, children[1].ID)
+	if got := ids(children, err); !slices.Equal(got, []string{"p1-sub-1", "p1-sub-2"}) {
+		t.Fatalf("ListChildren = %v, want the two children, oldest first", got)
 	}
 	if children[0].ParentID != "p1" || children[0].Depth != 1 {
 		t.Errorf("child listing = %+v, want ParentID p1 and Depth 1", children[0])
 	}
-}
-
-func TestLoadChildren(t *testing.T) {
-	home := t.TempDir()
-	cwd := "/home/user/myproject"
-	writeFamily(t, home, cwd, time.Now().UTC())
-
-	children, err := LoadChildren(home, cwd, "p1")
-	if err != nil {
-		t.Fatalf("LoadChildren: %v", err)
+	loaded, err := LoadChildren(home, cwd, "p1")
+	if err != nil || len(loaded) != 2 || loaded[0].ID != "p1-sub-1" || loaded[1].ID != "p1-sub-2" {
+		t.Fatalf("LoadChildren = %v, %v, want p1-sub-1 and p1-sub-2", loaded, err)
 	}
-	if len(children) != 2 {
-		t.Fatalf("LoadChildren len = %d, want 2", len(children))
-	}
-	if children[0].ID != "p1-sub-1" || children[1].ID != "p1-sub-2" {
-		t.Errorf("LoadChildren order = [%s %s], want [p1-sub-1 p1-sub-2]", children[0].ID, children[1].ID)
-	}
-	assertHistory(t, children[0].History, []common.Message{userMsg("first")})
+	assertHistory(t, loaded[0].History, []common.Message{userMsg("first")})
 }
 
 func TestBlankReader_StopsAtFirstUserMessage(t *testing.T) {
@@ -511,45 +453,6 @@ func TestListSkipsOldVersionFile(t *testing.T) {
 	}
 }
 
-func TestRemoveIfBlank_RemovesImageDir(t *testing.T) {
-	home := t.TempDir()
-	path := writeBlankJSONL(t, home, "/test/project", "blank1", time.Now().UTC())
-	imgDir := ImageDirFor(path)
-	if err := os.MkdirAll(imgDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(imgDir, "a.png"), []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	removed, err := RemoveIfBlank(path, nil)
-	if err != nil || !removed {
-		t.Fatalf("RemoveIfBlank = %v, %v; want true, nil", removed, err)
-	}
-	if _, err := os.Stat(imgDir); !os.IsNotExist(err) {
-		t.Errorf("image folder still exists: %v", err)
-	}
-}
-
-func TestList_MarksLive(t *testing.T) {
-	home, cwd := t.TempDir(), "/proj"
-	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	held := writeTestJSONL(t, home, cwd, "aaa", t0, "one")
-	writeTestJSONL(t, home, cwd, "bbb", t0.Add(time.Hour), "two")
-	holdLock(t, held)
-	got, err := List(home, cwd)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 2 {
-		t.Fatalf("got %d listings", len(got))
-	}
-	for _, g := range got {
-		if want := g.ID == "aaa"; g.Live != want {
-			t.Errorf("%s: Live = %v, want %v", g.ID, g.Live, want)
-		}
-	}
-}
-
 func TestFind(t *testing.T) {
 	home, cwd := t.TempDir(), "/proj"
 	at := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
@@ -577,10 +480,7 @@ func TestFind(t *testing.T) {
 
 func TestRemove_MissingSessionFileStillRemovesImages(t *testing.T) {
 	path := writeTestJSONL(t, t.TempDir(), "/test/project", "s1", time.Now().UTC(), "hello")
-	imgDir := ImageDirFor(path)
-	if err := os.MkdirAll(imgDir, 0o700); err != nil {
-		t.Fatal(err)
-	}
+	imgDir := addImage(t, path)
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}

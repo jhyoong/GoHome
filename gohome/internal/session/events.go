@@ -160,8 +160,5 @@ func EncodeEvent(ev any) ([]byte, error) {
 
 	ts := time.Now().UTC().Format(time.RFC3339)
 	header := fmt.Sprintf(`{"type":%q,"ts":%q`, typeName, ts)
-	if len(raw) > 2 {
-		return append([]byte(header+","), raw[1:]...), nil
-	}
-	return []byte(header + "}"), nil
+	return append([]byte(header+","), raw[1:]...), nil
 }

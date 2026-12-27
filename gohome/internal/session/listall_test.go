@@ -72,12 +72,12 @@ func TestListAll(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, l := range listed {
-		want := LockMode("")
-		if l.ID == "live1" {
+		live, want := l.ID == "live1", LockMode("")
+		if live {
 			want = LockBackground
 		}
-		if l.LockMode != want || l.CWD != one {
-			t.Errorf("List: %+v, want lock mode %q", l, want)
+		if l.Live != live || l.LockMode != want || l.CWD != one {
+			t.Errorf("List: %+v, want live %v and lock mode %q", l, live, want)
 		}
 	}
 }

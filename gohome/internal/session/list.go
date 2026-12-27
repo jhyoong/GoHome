@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +31,7 @@ type Listing struct {
 }
 
 func List(home, cwd string) ([]Listing, error) {
-	listings, err := listTop(home, cwd, func(string) bool { return true })
+	listings, err := listDirTop(projectDir(home, cwd), nil)
 	for i := range listings {
 		listings[i].setLock()
 	}
@@ -46,7 +47,7 @@ func (l *Listing) setLock() {
 }
 
 func Find(home, cwd, id string) (string, error) {
-	listings, err := listTop(home, cwd, func(fileID string) bool {
+	listings, err := listDirTop(projectDir(home, cwd), func(fileID string) bool {
 		return fileID == id || strings.HasSuffix(id, "-"+fileID)
 	})
 	for _, l := range listings {
@@ -57,17 +58,13 @@ func Find(home, cwd, id string) (string, error) {
 	return "", err
 }
 
-func listTop(home, cwd string, keep func(id string) bool) ([]Listing, error) {
-	return listDirTop(projectDir(home, cwd), keep)
-}
-
 func projectDir(home, cwd string) string {
 	return filepath.Join(home, "sessions", projectSlug(cwd))
 }
 
 func listDirTop(dir string, keep func(id string) bool) ([]Listing, error) {
 	all, err := listDir(slog.Default(), dir, func(id string) bool {
-		return !strings.Contains(id, "-sub-") && keep(id)
+		return !strings.Contains(id, "-sub-") && (keep == nil || keep(id))
 	})
 	if err != nil {
 		return nil, err
@@ -89,7 +86,7 @@ func ListChildren(home, cwd, parentID string) ([]Listing, error) {
 }
 
 func listChildren(logger *slog.Logger, home, cwd, parentID string) ([]Listing, error) {
-	all, err := listAll(logger, home, cwd, func(id string) bool {
+	all, err := listDir(logger, projectDir(home, cwd), func(id string) bool {
 		return isChildOf(id, parentID)
 	})
 	if err != nil {
@@ -126,10 +123,6 @@ func loadChildren(logger *slog.Logger, home, cwd, parentID string, load func(pat
 		children = append(children, child)
 	}
 	return children, nil
-}
-
-func listAll(logger *slog.Logger, home, cwd string, keep func(id string) bool) ([]Listing, error) {
-	return listDir(logger, projectDir(home, cwd), keep)
 }
 
 func listDir(logger *slog.Logger, dir string, keep func(id string) bool) ([]Listing, error) {
@@ -174,16 +167,14 @@ func fileSessionID(name string) (string, bool) {
 }
 
 func isChildOf(id, parentID string) bool {
-	n, ok := strings.CutPrefix(id, parentID+"-sub-")
-	if !ok || n == "" {
-		return false
-	}
-	for _, c := range n {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
+	_, ok := subagentNumber(id, parentID)
+	return ok
+}
+
+func subagentNumber(id, parentID string) (int, bool) {
+	rest, ok := strings.CutPrefix(id, parentID+"-sub-")
+	n, err := strconv.ParseUint(rest, 10, 31)
+	return int(n), ok && err == nil
 }
 
 func parseListing(path string) (Listing, error) {
@@ -196,45 +187,26 @@ func parseListing(path string) (Listing, error) {
 }
 
 func listingReader(r io.Reader, path string) (Listing, error) {
-	var listing Listing
-	listing.Path = path
-
-	foundTitle := false
-
+	listing := Listing{Path: path}
 	err := forEachLine(r, func(raw []byte) bool {
-		var envelope struct {
-			Type string `json:"type"`
-		}
-		if err := json.Unmarshal(raw, &envelope); err != nil {
-			return true
-		}
-
-		switch envelope.Type {
+		typ, _ := lineType(raw)
+		switch typ {
 		case eventSessionStart:
 			var ev SessionStart
-			if err := json.Unmarshal(raw, &ev); err == nil {
+			if json.Unmarshal(raw, &ev) == nil {
 				listing.ID = ev.ID
 				listing.CWD = ev.CWD
 				listing.Depth = ev.Depth
 				listing.ParentID = ev.ParentID
 				listing.StartedAt = ev.StartedAt
 			}
-
 		case eventUserMessage:
-			if !foundTitle {
-				var ev UserMessage
-				if err := json.Unmarshal(raw, &ev); err == nil {
-					for _, blk := range ev.Content {
-						if blk.Kind == common.BlockText && blk.Text != "" {
-							listing.Title = truncate(blk.Text, 60)
-							foundTitle = true
-							break
-						}
-					}
-				}
+			var ev UserMessage
+			if listing.Title == "" && json.Unmarshal(raw, &ev) == nil {
+				listing.Title = titleOf(ev.Content)
 			}
 		}
-		return listing.ID == "" || !foundTitle
+		return listing.ID == "" || listing.Title == ""
 	})
 	if err != nil {
 		return Listing{}, err
@@ -247,6 +219,23 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 		return Listing{}, fmt.Errorf("session_start has no startedAt in %s (file from an older gohome version)", path)
 	}
 	return listing, nil
+}
+
+func lineType(raw []byte) (string, error) {
+	var envelope struct {
+		Type string `json:"type"`
+	}
+	err := json.Unmarshal(raw, &envelope)
+	return envelope.Type, err
+}
+
+func titleOf(content []common.Block) string {
+	for _, blk := range content {
+		if blk.Kind == common.BlockText && blk.Text != "" {
+			return truncate(blk.Text, 60)
+		}
+	}
+	return ""
 }
 
 func IsBlankLive(path string) (bool, error) { return isBlank(path, true) }
@@ -267,16 +256,9 @@ func blankReader(r io.Reader, live bool) (bool, error) {
 			blank = false
 			return false
 		}
-		var envelope struct {
-			Type string `json:"type"`
-		}
-		if err := json.Unmarshal(raw, &envelope); err != nil {
-			damaged = true
-			return true
-		}
-		if envelope.Type == eventUserMessage {
-			blank = false
-		}
+		typ, err := lineType(raw)
+		damaged = err != nil
+		blank = typ != eventUserMessage || damaged
 		return blank
 	})
 	if err != nil {

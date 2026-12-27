@@ -35,73 +35,47 @@ func TestLookupSetDelete(t *testing.T) {
 
 const fullModel = `{"modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","contextWindow":200000,"apiKey":"k"}}`
 
-func TestDecodeNoValidate(t *testing.T) {
-	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","apiKey":"k"}}}`)
-	if _, err := Decode(g, map[string]json.RawMessage{}); err != nil {
-		t.Fatal(err)
-	}
-	_, err := CheckObjects(g, map[string]json.RawMessage{})
-	if err == nil || !strings.Contains(err.Error(), "contextWindow is required") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCheckObjectsProjectOverride(t *testing.T) {
-	g := obj(t, fullModel+`}`)
-	p := obj(t, `{"modelConfig":{"a":{"maxTokens":4096}},"defaultModel":"a"}`)
-	s, err := CheckObjects(g, p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.ModelConfig["a"].MaxTokens != 4096 {
-		t.Fatalf("MaxTokens = %d", s.ModelConfig["a"].MaxTokens)
-	}
-}
-
-func TestCheckObjectsMissingDefault(t *testing.T) {
-	g := obj(t, fullModel+`,"defaultModel":"nope"}`)
-	_, err := CheckObjects(g, map[string]json.RawMessage{})
-	if err == nil || !strings.Contains(err.Error(), `"nope" not found`) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCheckObjectsNamesLayer(t *testing.T) {
-	_, err := CheckObjects(obj(t, `{}`), obj(t, `{"maxTokens":"x","shellTimeoutMs":"x"}`))
-	if err == nil || !strings.Contains(err.Error(), "the project settings") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCheckObjectsGlobalNamesProjectModel(t *testing.T) {
-	p := obj(t, `{"modelConfig":{"b":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","contextWindow":1000,"apiKey":"k"}}}`)
-	for _, g := range []string{
-		fullModel + `,"defaultModel":"b"}`,
-		fullModel + `,"defaultModel":"a","autoMode":{"model":"b"}}`,
+func TestCheckObjects(t *testing.T) {
+	const noWindow = `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","apiKey":"k"}}}`
+	const noURL = `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","modelName":"m","contextWindow":200000}}}`
+	const modelB = `{"modelConfig":{"b":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","contextWindow":1000,"apiKey":"k"}}}`
+	const globalFault, projectFault = "the global settings: ", "the project settings: "
+	for _, c := range []struct {
+		name            string
+		global, project string
+		layer, wantErr  string
+	}{
+		{"project completes the global model", noURL, `{"modelConfig":{"a":{"baseURL":"http://localhost:1/v1"}}}`, "", ""},
+		{"incomplete global model", noURL, `{}`, globalFault, "baseURL is required"},
+		{"no contextWindow", noWindow, `{}`, globalFault, "contextWindow is required"},
+		{"contextWindow only in the project", noWindow, `{"modelConfig":{"a":{"contextWindow":1000}}}`, globalFault, "contextWindow is required"},
+		{"missing default model", fullModel + `,"defaultModel":"nope"}`, `{}`, globalFault, `"nope" not found`},
+		{"global default names a project model", fullModel + `,"defaultModel":"b"}`, modelB, globalFault, `"b"`},
+		{"global classifier names a project model", fullModel + `,"defaultModel":"a","autoMode":{"model":"b"}}`, modelB, globalFault, `"b"`},
+		{"wrong type in the project", `{}`, `{"maxTokens":"x","shellTimeoutMs":"x"}`, "", "the project settings"},
+		{"project default model fault", fullModel + `,"defaultModel":"a"}`, `{"defaultModel":"nope"}`, projectFault, `"nope" not found`},
 	} {
-		_, err := CheckObjects(obj(t, g), p)
-		if err == nil || !strings.Contains(err.Error(), "the global settings") || !strings.Contains(err.Error(), `"b"`) {
-			t.Errorf("%s: err = %v", g, err)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			_, err := CheckObjects(obj(t, c.global), obj(t, c.project))
+			if c.wantErr == "" {
+				if err != nil {
+					t.Errorf("err = %v, want none", err)
+				}
+				return
+			}
+			if err == nil || !strings.HasPrefix(err.Error(), c.layer) || !strings.Contains(err.Error(), c.wantErr) {
+				t.Errorf("err = %v, want %q and %q", err, c.layer, c.wantErr)
+			}
+		})
 	}
-}
-
-func TestCheckObjectsGlobalCompleteOnlyWithProject(t *testing.T) {
-	g := obj(t, `{"defaultModel":"a","modelConfig":{"a":{"wire":"openai","baseURL":"http://x/v1","modelName":"m","apiKey":"k"}}}`)
-	p := obj(t, `{"modelConfig":{"a":{"contextWindow":1000}}}`)
-	_, err := CheckObjects(g, p)
-	if err == nil || !strings.Contains(err.Error(), "the global settings") || !strings.Contains(err.Error(), "contextWindow is required") {
-		t.Fatalf("err = %v", err)
+	if _, err := Decode(obj(t, noWindow), nil); err != nil {
+		t.Errorf("Decode = %v, want no validation", err)
 	}
-}
-
-func TestCheckObjectsProjectFault(t *testing.T) {
-	g := obj(t, fullModel+`,"defaultModel":"a"}`)
-	_, err := CheckObjects(g, obj(t, `{"defaultModel":"nope"}`))
-	if err == nil || !strings.HasPrefix(err.Error(), "the project settings: ") {
-		t.Fatalf("err = %v", err)
+	if _, err := CheckGlobal(obj(t, fullModel+`,"defaultModel":"a"}`)); err != nil {
+		t.Errorf("CheckGlobal = %v", err)
 	}
-	if _, err := CheckGlobal(g); err != nil {
-		t.Fatal(err)
+	s, err := CheckObjects(obj(t, fullModel+`}`), obj(t, `{"modelConfig":{"a":{"maxTokens":4096}}, "defaultModel":"a"}`))
+	if err != nil || s.ModelConfig["a"].MaxTokens != 4096 {
+		t.Errorf("CheckObjects = %+v, %v, want the merged settings", s.ModelConfig["a"], err)
 	}
 }

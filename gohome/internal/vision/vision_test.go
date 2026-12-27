@@ -36,51 +36,31 @@ func detect(srv *httptest.Server, wire config.Wire, suffix, model string) bool {
 	return Detect(context.Background(), srv.Client(), mc, "")
 }
 
-func TestDetect_LiteLLMModelInfo(t *testing.T) {
-	srv := serve(t, map[string]string{"GET /v1/model/info": liteLLMBody})
-	if !detect(srv, config.WireOpenAI, "/v1", "Studio-General") {
-		t.Fatal("want vision detected")
-	}
-}
-
-func TestDetect_LiteLLMOtherModel(t *testing.T) {
-	srv := serve(t, map[string]string{"GET /v1/model/info": liteLLMBody})
-	if detect(srv, config.WireOpenAI, "/v1", "Other") {
-		t.Fatal("want not detected for another model")
-	}
-}
-
-func TestDetect_OMLXModelType(t *testing.T) {
-	srv := serve(t, map[string]string{"GET /v1/models": omlxBody})
-	if !detect(srv, config.WireOpenAI, "/v1", "Studio-General") {
-		t.Error("openai wire: want vision detected")
-	}
-	if !detect(srv, config.WireAnthropic, "", "Studio-General") {
-		t.Error("anthropic wire: want vision detected")
-	}
-	if detect(srv, config.WireOpenAI, "/v1", "Studio-Speech") {
-		t.Error("tts model: want not detected")
-	}
-}
-
-func TestDetect_LlamaCppProps(t *testing.T) {
-	srv := serve(t, map[string]string{"GET /props": `{"modalities":{"vision":true}}`})
-	if !detect(srv, config.WireOpenAI, "/v1", "m") {
-		t.Fatal("want vision detected")
-	}
-}
-
-func TestDetect_OllamaShow(t *testing.T) {
-	srv := serve(t, map[string]string{"POST /api/show": `{"capabilities":["completion","vision"]}`})
-	if !detect(srv, config.WireOpenAI, "/v1", "m") {
-		t.Fatal("want vision detected")
-	}
-}
-
-func TestDetect_NothingFound(t *testing.T) {
-	srv := serve(t, nil)
-	if detect(srv, config.WireOpenAI, "/v1", "m") {
-		t.Fatal("want not detected")
+func TestDetect(t *testing.T) {
+	const general = "Studio-General"
+	for _, c := range []struct {
+		name        string
+		route, body string
+		wire        config.Wire
+		suffix      string
+		model       string
+		want        bool
+	}{
+		{"LiteLLM model info", "GET /v1/model/info", liteLLMBody, config.WireOpenAI, "/v1", general, true},
+		{"LiteLLM, another model", "GET /v1/model/info", liteLLMBody, config.WireOpenAI, "/v1", "Other", false},
+		{"oMLX model type", "GET /v1/models", omlxBody, config.WireOpenAI, "/v1", general, true},
+		{"oMLX, anthropic wire", "GET /v1/models", omlxBody, config.WireAnthropic, "", general, true},
+		{"oMLX, speech model", "GET /v1/models", omlxBody, config.WireOpenAI, "/v1", "Studio-Speech", false},
+		{"llama.cpp props", "GET /props", `{"modalities":{"vision":true}}`, config.WireOpenAI, "/v1", "m", true},
+		{"Ollama show", "POST /api/show", `{"capabilities":["completion","vision"]}`, config.WireOpenAI, "/v1", "m", true},
+		{"nothing found", "", "", config.WireOpenAI, "/v1", "m", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			srv := serve(t, map[string]string{c.route: c.body})
+			if got := detect(srv, c.wire, c.suffix, c.model); got != c.want {
+				t.Errorf("Detect = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 

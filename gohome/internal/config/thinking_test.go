@@ -1,22 +1,11 @@
 package config
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 )
-
-func TestModelConfig_ParseThinking(t *testing.T) {
-	var mc ModelConfig
-	if err := json.Unmarshal([]byte(`{"thinking":"budget","thinkingBudget":2048}`), &mc); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if mc.Thinking != "budget" || mc.ThinkingBudget != 2048 {
-		t.Errorf("got thinking=%q budget=%d, want budget/2048", mc.Thinking, mc.ThinkingBudget)
-	}
-}
 
 func TestResolveThinking(t *testing.T) {
 	tests := []struct {
