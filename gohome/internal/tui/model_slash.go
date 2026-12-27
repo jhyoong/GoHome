@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -48,7 +49,7 @@ func (m *Model) handleSlashCommand(raw string) tea.Cmd {
 		m.openBackgroundMenu()
 	case "/clear-queue":
 		n := len(m.pendingMessages)
-		m.cutQueue(0)
+		m.pendingMessages = nil
 		m.statusMsg = fmt.Sprintf("Cleared %d queued message(s)", n)
 	case "/quit":
 		return tea.Quit
@@ -310,6 +311,7 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 	}
 	sv.viewSaved = false
 
+	linkSavedCalls(sv.Timeline, children)
 	for _, child := range children {
 		childSV := m.getOrCreateSession(child.ID, 1)
 		childSV.Timeline = append([]TimelineEntry{childNotice(child.ID)}, historyToTimeline(child.History)...)
@@ -323,22 +325,16 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 		}
 
 		var last *TimelineEntry
-		for _, toolUseID := range child.ParentToolUseIDs {
-			if toolUseID == "" {
+		for i := range sv.Timeline {
+			e := &sv.Timeline[i]
+			if !isSubagentCall(e) || e.ChildSessionID != child.ID {
 				continue
 			}
-			for i := range sv.Timeline {
-				e := &sv.Timeline[i]
-				if e.Kind == KindTool && e.ToolName == "subagent" && e.ChildSessionID == "" && e.ToolUseID == toolUseID {
-					e.ChildSessionID = child.ID
-					m.childToParent[child.ID] = id
-					if last == nil {
-						childSV.Task = subagentCallTask(e)
-					}
-					last = e
-					break
-				}
+			if last == nil {
+				m.childToParent[child.ID] = id
+				childSV.Task = subagentCallTask(e)
 			}
+			last = e
 		}
 		childSV.ChildRunning = live && child.EndReason == "" && last != nil && !last.hasResult
 		childSV.Completed = !childSV.ChildRunning
@@ -347,6 +343,39 @@ func (m *Model) loadSessionViews(id string, history []common.Message, children [
 		}
 		if last != nil && last.ToolResult != "" {
 			childSV.Timeline = append(childSV.Timeline, returnedEntry(last.ToolResult, last.Status == "error"))
+		}
+	}
+}
+
+func linkSavedCalls(entries []TimelineEntry, children []*session.Session) {
+	unlinked := make([][]string, len(children))
+	for c, child := range children {
+		unlinked[c] = child.ParentToolUseIDs
+	}
+	take := func(e *TimelineEntry) (childID string) {
+		var in struct {
+			ResumeID string `json:"resume_id"`
+		}
+		_ = json.Unmarshal([]byte(e.Text), &in)
+		for c, child := range slices.Backward(children) {
+			ids := unlinked[c]
+			at := len(ids) - 1
+			for at >= 0 && ids[at] != e.ToolUseID {
+				at--
+			}
+			started := at == 0 && in.ResumeID == ""
+			resumed := at >= 0 && in.ResumeID == child.ID
+			if started || resumed {
+				unlinked[c] = ids[:at]
+				return child.ID
+			}
+		}
+		return ""
+	}
+	// Old calls may be compacted away.
+	for i := len(entries) - 1; i >= 0; i-- {
+		if e := &entries[i]; isSubagentCall(e) && e.ToolUseID != "" {
+			e.ChildSessionID = take(e)
 		}
 	}
 }
@@ -382,10 +411,7 @@ func (m *Model) dropOtherSessions(keep string) {
 
 func isSlashCommand(text string) bool {
 	fields := strings.Fields(text)
-	if len(fields) == 0 {
-		return false
-	}
-	return slices.Contains(slashCommands, fields[0])
+	return len(fields) > 0 && IsBuiltinCommand(fields[0])
 }
 
 func lowerFirst(s string) string {

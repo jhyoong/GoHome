@@ -74,7 +74,7 @@ func (a *Agent) Turn(ctx context.Context, sess *session.Session) (*common.Usage,
 	}
 
 	var reply replyBuilder
-	end, err := a.readReply(ctx, sess.ID, events, &reply)
+	end, err := a.readReply(ctx, sess, events, &reply)
 	reply.closeOpen()
 	if ctx.Err() != nil && err != nil {
 		a.endCancelled(ctx, sess, joinText(reply.blocks))
@@ -107,7 +107,7 @@ func (a *Agent) openStream(ctx context.Context, sess *session.Session) (<-chan c
 		Thinking:        ms.Thinking,
 		ThinkingBudget:  ms.ThinkingBudget,
 		ReasoningEffort: ms.ReasoningEffort,
-		OnRetry:         a.retryNotice(sess.ID),
+		OnRetry:         a.retryNotice(sess.ID, false),
 	}
 	events, err := client.Stream(ctx, req)
 	if err != nil && ctx.Err() == nil && !imagesOff && common.MayRejectImages(err) && common.HasImages(req.Messages) {
@@ -121,7 +121,7 @@ func (a *Agent) openStream(ctx context.Context, sess *session.Session) (<-chan c
 	return events, err
 }
 
-func (a *Agent) readReply(ctx context.Context, sessionID string, events <-chan common.StreamEvent, reply *replyBuilder) (end common.StreamEvent, err error) {
+func (a *Agent) readReply(ctx context.Context, sess *session.Session, events <-chan common.StreamEvent, reply *replyBuilder) (end common.StreamEvent, err error) {
 	for {
 		select {
 		case <-ctx.Done():
@@ -135,21 +135,21 @@ func (a *Agent) readReply(ctx context.Context, sessionID string, events <-chan c
 			switch ev.Kind {
 			case common.EventTextDelta:
 				reply.delta(common.BlockText, ev.TextDelta)
-				a.emit(sessionID, Event{
+				a.emit(sess.ID, Event{
 					Kind:      EventTokenDelta,
 					TextDelta: ev.TextDelta,
 				})
 
 			case common.EventThinkingDelta:
 				reply.delta(common.BlockThinking, ev.ThinkingDelta)
-				a.emit(sessionID, Event{
+				a.emit(sess.ID, Event{
 					Kind:          EventThinkingDelta,
 					ThinkingDelta: ev.ThinkingDelta,
 				})
 
 			case common.EventThinkingDone:
 				reply.thinkingDone(ev.Signature)
-				a.emit(sessionID, Event{
+				a.emit(sess.ID, Event{
 					Kind: EventThinkingDone,
 				})
 
@@ -169,11 +169,12 @@ func (a *Agent) readReply(ctx context.Context, sessionID string, events <-chan c
 					InputJSON:    input,
 					InvalidInput: invalid,
 				})
-				a.emit(sessionID, Event{
+				a.emit(sess.ID, Event{
 					Kind:       EventToolCallDone,
 					ToolCallID: ev.ToolCallID,
 					ToolName:   ev.ToolName,
 					InputJSON:  input,
+					Dir:        shellDir(sess),
 				})
 
 			case common.EventTurnDone:

@@ -67,7 +67,7 @@ func TestToolStartedNotEmittedWhenDenied(t *testing.T) {
 func TestRetryEmitsRetrying(t *testing.T) {
 	fe := &fakeRecorder{}
 	a := &Agent{Frontend: fe}
-	a.retryNotice("s1")(common.RetryInfo{Retry: 2, MaxRetries: 5, Delay: 4 * time.Second, Err: errors.New("http 503")})
+	a.retryNotice("s1", true)(common.RetryInfo{Retry: 2, MaxRetries: 5, Delay: 4 * time.Second, Err: errors.New("http 503")})
 	n, r := indexOfKind(fe.events, EventNotice), indexOfKind(fe.events, EventRetrying)
 	if n < 0 || r < 0 {
 		t.Fatalf("want notice and retrying events, got %+v", fe.events)

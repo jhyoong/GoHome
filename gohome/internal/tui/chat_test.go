@@ -240,10 +240,7 @@ func TestMouseWheelScrollsDuringApproval(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)},
-		Reply: ch,
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)}, ch))
 
 	m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
 	m.Update(wheelFlushMsg{})
@@ -263,10 +260,7 @@ func TestApprovalPgUpScrollsTimeline(t *testing.T) {
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 
 	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)},
-		Reply: ch,
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: json.RawMessage(`{"command":"ls"}`)}, ch))
 
 	m.Update(tea.KeyPressMsg{Code: tea.KeyPgUp})
 

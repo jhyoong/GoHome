@@ -172,7 +172,7 @@ func runTUI(a *app, yolo, auto bool) int {
 				return err
 			}
 			sigs.catchStop()
-			r.detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath)
+			r.detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath) + unreadNote(m.UnreadSubagentMessage())
 			return nil
 		},
 		// Not enterBackground: it turns park into yolo in yolo mode, and this
@@ -258,6 +258,9 @@ func (r *tuiRun) leaveIfHungUp(ctx context.Context, runErr error) {
 		return
 	}
 	if queued, active := r.m.Handover(); active {
+		if text := r.m.UnreadSubagentMessage(); text != "" {
+			slog.Warn("a subagent has not read a message yet", "text", text)
+		}
 		r.sigs.catchStop()
 		hangUp(r.g, r.state.SessionLock(), r.fe, queued, r.m.CachedSudoPassword())
 	}

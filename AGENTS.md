@@ -92,7 +92,7 @@ All source lives under `gohome/`. Entry point: `gohome/cmd/gohome/main.go`.
 - **`internal/sysprompt`** -- Builds the system prompt from named sections (ADR-019). The `skills` section holds the skills list.
 - **`internal/skills`** -- Finds Agent Skills (`SKILL.md` folders) in `./.agents/skills` and `~/.agents/skills` once at startup, and renders the system prompt list, the `skill` tool output, the `/skills` view and the markers of skill text in a session history (ADR-026).
 - **`internal/image`** -- Checks, rotates (JPEG EXIF orientation), resizes and saves copies of images, and finds image paths in message text (ADR-022).
-- **`internal/clipboard`** -- Reads copied files or image data from the OS clipboard, saves pasted images and removes old ones (ADR-023).
+- **`internal/clipboard`** -- Reads copied files or image data from the OS clipboard, saves pasted images and removes old ones (ADR-023), and copies text.
 - **`internal/vision`** -- Asks a model endpoint whether the model supports image input. Used only for a warning.
 - **`internal/lexers`** -- A copy of chroma's `lexers` package with the lexer XML stored gzip-compressed, for a smaller binary. After a chroma upgrade, run its `update.sh` (see its `README.md`).
 - **Test-only helpers** -- `internal/image/imagetest`, `internal/llm/llmtest`, `internal/session/sessiontest`, `internal/tools/toolstest` and `internal/tui/tuitest` hold shared test helpers. Production code must not import them.

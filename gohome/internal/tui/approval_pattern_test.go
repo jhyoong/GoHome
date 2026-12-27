@@ -66,7 +66,7 @@ func TestApproval_SudoEmptyPatternNotAvailable(t *testing.T) {
 
 	typeRunes(m, "2")
 	requireNoReply(t, ch)
-	if m.activeApproval.sudoStage {
+	if m.activeApproval.stage == stagePassword {
 		t.Error("Allow always opened the password stage")
 	}
 	const want = "Allow always is not available for this command"
@@ -91,10 +91,7 @@ func TestApproval_SudoPatternHasNoEditHint(t *testing.T) {
 func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 	m := sizedModel(80, 24)
 	input, _ := json.Marshal(map[string]string{"query": "golang"})
-	m.Update(ApprovalReqMsg{
-		Req:   guard.ApprovalRequest{SessionID: "main", Tool: "web_search", Input: input},
-		Reply: make(chan guard.ApprovalDecision, 1),
-	})
+	m.Update(ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "web_search", Input: input}, make(chan guard.ApprovalDecision, 1)))
 
 	out := renderActiveApproval(m)
 	if strings.Contains(out, "e edit") {
@@ -105,7 +102,7 @@ func TestApproval_NonShellHasNoPatternEdit(t *testing.T) {
 	}
 
 	m.Update(tuitest.Text("e"))
-	if m.activeApproval == nil || m.activeApproval.editing {
+	if m.activeApproval == nil || m.activeApproval.stage == stageRule {
 		t.Errorf("e opened the pattern editor on a non-shell prompt")
 	}
 }
@@ -134,17 +131,17 @@ func TestApproval_WebFetchEditHost(t *testing.T) {
 	ch := sendFetchReq(m, "https://api.github.com/x", "api.github.com")
 
 	m.Update(tuitest.Text("e"))
-	if !m.activeApproval.editing {
+	if m.activeApproval.stage != stageRule {
 		t.Fatal("e did not open the host editor")
 	}
 	m.activeApproval.patternInput.SetValue("https://github.com/x")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !m.activeApproval.editing || m.activeApproval.patternErr == "" {
-		t.Fatalf("invalid host accepted: editing=%v err=%q", m.activeApproval.editing, m.activeApproval.patternErr)
+	if m.activeApproval.stage != stageRule || m.activeApproval.patternErr == "" {
+		t.Fatalf("invalid host accepted: editing=%v err=%q", m.activeApproval.stage == stageRule, m.activeApproval.patternErr)
 	}
 	m.activeApproval.patternInput.SetValue("*.GitHub.com")
 	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.activeApproval.editing {
+	if m.activeApproval.stage == stageRule {
 		t.Fatalf("valid host rejected: %q", m.activeApproval.patternErr)
 	}
 	m.Update(tuitest.Text("2"))
@@ -264,5 +261,16 @@ func TestApproval_WebFetchNamesTheRealHostBelowTheURL(t *testing.T) {
 		if want == "" && strings.Contains(out, "goes to") || want != "" && rowWith(out, want) == "" {
 			t.Errorf("%.40s: want %q in:\n%s", url, want, out)
 		}
+	}
+}
+
+func TestEditingTheRuleDropsTheOldError(t *testing.T) {
+	m := sizedModel(100, 30)
+	sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
+	typeRunes(m, "2")
+	requireView(t, m, "Error: ")
+	typeRunes(m, "e")
+	if out := viewText(m); strings.Contains(out, "Error: ") {
+		t.Errorf("the old error is still shown:\n%s", out)
 	}
 }

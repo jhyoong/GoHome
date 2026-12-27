@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,5 +91,40 @@ func TestRun_ApprovalShowsShellDir(t *testing.T) {
 	}
 	if got.Dir != sub {
 		t.Errorf("ApprovalRequest.Dir = %q, want %q", got.Dir, sub)
+	}
+}
+
+func TestRun_ToolCallDoneHasShellDir(t *testing.T) {
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
+		{Kind: common.EventToolCallDone, ToolCallID: "tc1", ToolName: "fake", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}, {
+		{Kind: common.EventToolCallDone, ToolCallID: "tc2", ToolName: "fake", InputJSON: `{}`},
+		{Kind: common.EventTurnDone, StopReason: "tool_use"},
+	}, {
+		{Kind: common.EventTextDelta, TextDelta: "done"},
+		{Kind: common.EventTurnDone, StopReason: "end_turn"},
+	}}}
+	fe := &fakeRecorder{approval: guard.ApprovalDecision{Outcome: guard.AllowOnce}}
+	reg := tools.NewRegistry()
+	reg.Register(&fakeTool{name: "fake", content: "out"})
+	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+	sub := filepath.Join(sess.CWD(), "sub")
+	fe.onEmit = func(ev Event) {
+		if ev.Kind == EventToolResult {
+			sess.SetDir(sub)
+		}
+	}
+	if err := a.Run(context.Background(), sess); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	var got []string
+	for _, ev := range fe.events {
+		if ev.Kind == EventToolCallDone {
+			got = append(got, ev.Dir)
+		}
+	}
+	if want := []string{"", sub}; !slices.Equal(got, want) {
+		t.Errorf("dirs = %q, want %q", got, want)
 	}
 }

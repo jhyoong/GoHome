@@ -46,10 +46,10 @@ func (m *Model) parkAgain() tea.Cmd {
 }
 
 func (m *Model) handleQuestionReq(msg QuestionReqMsg) {
-	q := newQuestionPrompt(msg.Req, msg.Reply)
-	q.subagent = msg.Req.SessionID != m.mainID
+	q := newQuestionPrompt(msg.req, msg.reply)
+	q.subagent = msg.req.SessionID != m.mainID
 	m.showPrompt(queuedPrompt{question: q})
-	m.setActivity(msg.Req.SessionID, "Waiting for your answer")
+	m.setActivity(msg.req.SessionID, "Waiting for your answer")
 }
 
 func (m *Model) handleQuestionKey(msg tea.KeyPressMsg) tea.Cmd {

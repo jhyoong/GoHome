@@ -242,12 +242,13 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `sending`, `compacting`, `thinking_done`, `tool_denied`, `run_done` | none |
 | `token_delta` | `textDelta` |
 | `thinking_delta` | `thinkingDelta` |
-| `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
+| `tool_call_done` | `toolCallID`, `toolName`, `inputJSON`, `dir`: the shell folder when it is not the project folder |
+| `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
 | `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`, `skip`}. `skip` says why gohome skipped the call: `steered`, `cancelled`, `denied` (you answered its approval with `deny_stop`) or `after_denied` (an earlier approval or question of the reply got `deny_stop`). Other results have no `skip`, also those for bad arguments and for calls refused with `deny` or `deny_steer` |
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
 | `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server, or `cancelled` from gohome (then without `turnStats`). When the server itself sends `cancelled` or `error`, gohome passes on `server_cancelled` or `server_error` |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
-| `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage`. A `notice` with the same content always comes with it: show one of them |
+| `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage`, `retryCompact` (true when the request that failed was for a compaction). A `notice` with the same content always comes with it: show one of them |
 | `error` | `errMessage` |
 | `notice` | `notice` |
 | `compacted` | `compactBefore`, `compactAfter`: estimated tokens of the replaced part, before and after. Compaction can also start by itself during a run |

@@ -65,8 +65,8 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 		t.Errorf("main steer channel got %q", got)
 	default:
 	}
-	if m.statusMsg != "Message pending: the model reads it after the current step" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Message pending: the model reads it after the current step" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 	if got := m.editor.Value(); got != "" {
 		t.Errorf("editor = %q, want cleared", got)
@@ -88,7 +88,7 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 		t.Errorf("PendingSteer = %q after delivery, want empty", got)
 	}
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("pending = %v, want empty", m.pendingMessages)
+		t.Errorf("pending = %v, want empty", m.queuedTexts())
 	}
 }
 
@@ -101,8 +101,8 @@ func TestEnterInChildViewSteerPending(t *testing.T) {
 	typeRunes(m, "second")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if want := "A message is already waiting for the subagent"; m.statusMsg != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	if want := "A message is already waiting for the subagent"; m.statusText() != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 	}
 	if got := m.editor.Value(); got != "second" {
 		t.Errorf("editor = %q, want text kept", got)
@@ -119,8 +119,8 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	typeRunes(m, "hello child")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.statusMsg != "switch to the main session to send" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "switch to the main session to send" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 	if got := m.editor.Value(); got != "hello child" {
 		t.Errorf("editor = %q, want text kept", got)
@@ -129,7 +129,7 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 		t.Errorf("child timeline grew from %d to %d", before, n)
 	}
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("pending = %v, want empty", m.pendingMessages)
+		t.Errorf("pending = %v, want empty", m.queuedTexts())
 	}
 	select {
 	case got := <-m.inputCh:
@@ -176,7 +176,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	typeRunes(m, "queued msg")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(m.pendingMessages) != 1 {
-		t.Fatalf("setup: pending = %v", m.pendingMessages)
+		t.Fatalf("setup: pending = %v", m.queuedTexts())
 	}
 	focusSession(t, m, childID)
 
@@ -186,7 +186,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	}})
 
 	if len(m.pendingMessages) != 1 {
-		t.Errorf("child RunDone drained the queue: pending = %v", m.pendingMessages)
+		t.Errorf("child RunDone drained the queue: pending = %v", m.queuedTexts())
 	}
 	if !m.spinner.Active() {
 		t.Error("child RunDone stopped the spinner")
@@ -201,7 +201,7 @@ func TestQueueFollowsMainRun(t *testing.T) {
 	sendEvent(m, "main", agent.EventRunDone)
 
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("main RunDone did not drain the queue: pending = %v", m.pendingMessages)
+		t.Errorf("main RunDone did not drain the queue: pending = %v", m.queuedTexts())
 	}
 	main := m.sessions["main"]
 	if last := main.Timeline[len(main.Timeline)-1]; last.Kind != KindUser || last.Text != "queued msg" {
@@ -227,12 +227,12 @@ func TestOnlyOneRunIsOutstanding(t *testing.T) {
 	submit(m, "second")
 	submit(m, "third")
 	if m.run != runStopping || len(m.pendingMessages) != 2 {
-		t.Fatalf("run state %v, queue %v; want both messages to wait", m.run, m.pendingMessages)
+		t.Fatalf("run state %v, queue %v; want both messages to wait", m.run, m.queuedTexts())
 	}
 
 	runDone(m)
 	if m.run != runRunning || !m.spinner.Active() || len(m.pendingMessages) != 0 {
-		t.Errorf("run state %v, queue %v; want one new run", m.run, m.pendingMessages)
+		t.Errorf("run state %v, queue %v; want one new run", m.run, m.queuedTexts())
 	}
 
 	runDone(m)
@@ -257,8 +257,8 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 		if m.focused != "main" {
 			t.Errorf("%s: focused = %q, want main", cmd, m.focused)
 		}
-		if want := cmd + ": cancel the run first"; m.statusMsg != want {
-			t.Errorf("%s: statusMsg = %q, want %q", cmd, m.statusMsg, want)
+		if want := cmd + ": cancel the run first"; m.statusText() != want {
+			t.Errorf("%s: statusMsg = %q, want %q", cmd, m.statusText(), want)
 		}
 		if m.activeModal != nil {
 			t.Errorf("%s: a modal was opened", cmd)
@@ -301,8 +301,8 @@ func TestFailedSessionSwitchShowsTheError(t *testing.T) {
 		if cmd == "/resume" {
 			pressKey(m, enterKey)
 		}
-		if want := cmd + ": a run is active"; m.statusMsg != want {
-			t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+		if want := cmd + ": a run is active"; m.statusText() != want {
+			t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 		}
 		if m.mainID != "main" || m.focused != "main" || m.activeModal != nil {
 			t.Errorf("%s: main %q, focused %q, modal open %v; want main, no modal", cmd, m.mainID, m.focused, m.activeModal != nil)
@@ -413,8 +413,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	if cmd := m.handleSlashCommand("/compact"); cmd != nil {
 		t.Error("second /compact returned a command")
 	}
-	if want := "/compact: wait for the run to finish, or /cancel it"; m.statusMsg != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	if want := "/compact: wait for the run to finish, or /cancel it"; m.statusText() != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 	}
 	if m.run != runRunning {
 		t.Errorf("run state = %v, want running", m.run)
@@ -432,5 +432,18 @@ func TestCompactedNoticeShowsSmallCounts(t *testing.T) {
 	tl := m.sessions["main"].Timeline
 	if len(tl) == 0 || tl[len(tl)-1].Text != "Context compacted: 361 -> 160 tokens" {
 		t.Errorf("timeline = %+v, want the small counts", tl)
+	}
+}
+
+func TestUnknownSessionMakesNoView(t *testing.T) {
+	m := sizedModel(80, 24)
+	for _, kind := range []agent.EventKind{agent.EventTokenDelta, agent.EventToolCallDone, agent.EventToolResult,
+		agent.EventNotice, agent.EventError, agent.EventRunDone, agent.EventSessionEnded, agent.EventRewound} {
+		m.Update(AgentEventMsg{SessionID: "gone", Ev: agent.Event{Kind: kind, Notice: "late", TextDelta: "late", RewoundText: "late"}})
+	}
+	m.AddTimelineEntry("gone", TimelineEntry{Kind: KindNotice, Text: "late"})
+	m.addNotice("gone", "late")
+	if len(m.sessions) != 1 || len(m.order) != 1 || len(m.mainSession().Timeline) != 0 || m.editor.Value() != "" {
+		t.Errorf("sessions %v, main %+v, editor %q; want nothing changed", m.order, m.mainSession().Timeline, m.editor.Value())
 	}
 }

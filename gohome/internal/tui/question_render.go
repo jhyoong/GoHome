@@ -102,7 +102,7 @@ func (t *questionTab) renderRows(width int) (lines []string, from, to int) {
 		var row []string
 		switch {
 		case i == len(labels) && t.onOwnRow():
-			t.input.SetWidth(max(rowW-1, 1))
+			setInputWidth(&t.input, max(rowW-1, 1))
 			row = []string{TruncateText(t.input.View(), rowW)}
 		case i == len(labels) && t.text() != "":
 			row = []string{TruncateText(questionText(t.text()), rowW)}

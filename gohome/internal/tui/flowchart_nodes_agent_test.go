@@ -293,7 +293,7 @@ func fcEvents(evs ...any) func(*tui.Model) *tui.Model {
 				case agent.EventSending, agent.EventCompacting, agent.EventThinkingDelta, agent.EventTokenDelta:
 					m.StartRunForTest()
 				}
-				m = apply(m, tui.AgentEventMsg{SessionID: "main", Ev: x})
+				m = apply(m, tui.NewAgentEvent("main", x))
 			case tea.KeyPressMsg:
 				m = apply(m, x)
 			case fcSelectLastExpanded:

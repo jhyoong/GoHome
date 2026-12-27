@@ -88,6 +88,7 @@ func TestLeftGoesBack(t *testing.T) {
 
 func TestLeftGoesBackToMainWithoutParent(t *testing.T) {
 	m := sizedModel(80, 24)
+	m.getOrCreateSession("orphan", 1)
 	m.AddTimelineEntry("orphan", TimelineEntry{Kind: KindNotice, Text: "x"})
 	m.setFocus("orphan")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyLeft})
@@ -117,6 +118,7 @@ func longView(t *testing.T, w, h int) *Model {
 	t.Helper()
 	m := New(nil, "main")
 	m.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	m.getOrCreateSession("main-sub-1", 1)
 	for i := 0; i < 40; i++ {
 		m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser,
 			Text: fmt.Sprintf("main entry %d %s", i, strings.Repeat("word ", 20))})

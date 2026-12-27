@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 
@@ -9,8 +10,28 @@ import (
 
 const toolArgWidth = 60
 
+type step int
+
+const (
+	stepNone step = iota
+	stepSending
+	stepThinking
+	stepGenerating
+	stepRetrying
+	stepCompacting
+	stepNamed
+)
+
+var stepTexts = map[step]string{
+	stepSending:    "Sending",
+	stepThinking:   "Thinking",
+	stepGenerating: "Generating",
+	stepCompacting: "Compacting",
+}
+
 type activity struct {
-	Label        string
+	Step         step
+	Name         string
 	Since        time.Time
 	SentAt       time.Time
 	FirstToken   time.Duration
@@ -21,18 +42,21 @@ type activity struct {
 	RetryCompact bool
 }
 
-func (a *activity) start(label string, now time.Time) {
-	if a.Label != label {
+func (a *activity) start(s step, name string, now time.Time) {
+	if a.Step != s || a.Name != name {
 		a.Since = now
 	}
-	a.Label = label
+	a.Step, a.Name = s, name
+}
+
+func (a *activity) restart(s step, name string, now time.Time) {
+	a.Step, a.Name, a.Since = s, name, now
 }
 
 func (a *activity) apply(ev agent.Event, now time.Time) {
 	switch ev.Kind {
 	case agent.EventSending:
-		a.Label = "Sending"
-		a.Since = now
+		a.restart(stepSending, "", now)
 		a.SentAt = now
 		a.FirstToken = 0
 	case agent.EventThinkingDelta, agent.EventTokenDelta:
@@ -40,21 +64,19 @@ func (a *activity) apply(ev agent.Event, now time.Time) {
 			a.FirstToken = now.Sub(a.SentAt)
 		}
 		if ev.Kind == agent.EventThinkingDelta {
-			a.start("Thinking", now)
+			a.start(stepThinking, "", now)
 		} else {
-			a.start("Generating", now)
+			a.start(stepGenerating, "", now)
 		}
 	case agent.EventToolStarted:
-		label := "Running " + cutLabel(ev.ToolName, chipLabelWidth)
+		name := "Running " + cutLabel(ev.ToolName, chipLabelWidth)
 		if arg := cutLabel(extractToolArg(ev.ToolName, ev.InputJSON), toolArgWidth); arg != "" {
-			label += ": " + arg
+			name += ": " + arg
 		}
-		a.Label = label
-		a.Since = now
+		a.restart(stepNamed, name, now)
 	case agent.EventRetrying:
-		a.RetryCompact = a.Label == "Compacting" || (a.Label == "Retrying" && a.RetryCompact)
-		a.Label = "Retrying"
-		a.Since = now
+		a.restart(stepRetrying, "", now)
+		a.RetryCompact = ev.RetryCompact
 		a.RetryN = ev.RetryAttempt
 		a.RetryMax = ev.RetryMax
 		a.RetryAt = now.Add(ev.RetryDelay)
@@ -62,23 +84,22 @@ func (a *activity) apply(ev agent.Event, now time.Time) {
 		a.SentAt = a.RetryAt
 		a.FirstToken = 0
 	case agent.EventCompacting:
-		a.Label = "Compacting"
-		a.Since = now
+		a.restart(stepCompacting, "", now)
 	}
 }
 
 func formatActivity(a activity, now time.Time) string {
-	switch a.Label {
-	case "":
+	switch a.Step {
+	case stepNone:
 		return ""
-	case "Retrying":
+	case stepRetrying:
 		n := fmt.Sprint(a.RetryN)
 		if a.RetryMax >= 0 {
 			n = fmt.Sprintf("%d/%d", a.RetryN, a.RetryMax)
 		}
-		sending, retrying := "Sending", "Retrying"
+		sending, retrying := stepTexts[stepSending], "Retrying"
 		if a.RetryCompact {
-			sending, retrying = "Compacting", "Retrying compaction"
+			sending, retrying = stepTexts[stepCompacting], "Retrying compaction"
 		}
 		if !now.Before(a.RetryAt) {
 			return fmt.Sprintf("%s (retry %s) · %s", sending, n, formatElapsed(now.Sub(a.RetryAt)))
@@ -89,8 +110,8 @@ func formatActivity(a activity, now time.Time) string {
 		}
 		return s
 	}
-	s := a.Label + " · " + formatElapsed(max(now.Sub(a.Since), 0))
-	if (a.Label == "Generating" || a.Label == "Thinking") && a.FirstToken > 0 {
+	s := cmp.Or(a.Name, stepTexts[a.Step]) + " · " + formatElapsed(max(now.Sub(a.Since), 0))
+	if (a.Step == stepGenerating || a.Step == stepThinking) && a.FirstToken > 0 {
 		s += " · first token " + formatElapsed(a.FirstToken)
 	}
 	return s
@@ -154,8 +175,8 @@ func (m *Model) runningSubagentText(now time.Time) string {
 	return ""
 }
 
-func (m *Model) setActivity(id, label string) {
+func (m *Model) setActivity(id, name string) {
 	if sv := m.sessions[id]; sv != nil {
-		sv.activity.start(label, m.now())
+		sv.activity.start(stepNamed, name, m.now())
 	}
 }

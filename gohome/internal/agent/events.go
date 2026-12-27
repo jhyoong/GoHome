@@ -71,6 +71,7 @@ type Event struct {
 	ToolCallID      string            `json:"toolCallID,omitempty"`
 	ToolName        string            `json:"toolName,omitempty"`
 	InputJSON       string            `json:"inputJSON,omitempty"`
+	Dir             string            `json:"dir,omitempty"`
 	Result          *ToolResult       `json:"result,omitempty"`
 	Usage           *common.Usage     `json:"usage,omitempty"`
 	StopReason      string            `json:"stopReason,omitempty"`
@@ -88,6 +89,7 @@ type Event struct {
 	RetryAttempt    int               `json:"retryAttempt,omitempty"`
 	RetryMax        int               `json:"retryMax,omitempty"`
 	RetryDelay      time.Duration     `json:"retryDelay,omitempty"`
+	RetryCompact    bool              `json:"retryCompact,omitempty"`
 	Images          []common.ImageRef `json:"images,omitempty"`
 }
 

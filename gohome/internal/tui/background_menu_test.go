@@ -35,6 +35,7 @@ func menuModel(t *testing.T, err error) (*Model, *[]bgCall) {
 	if !m.runActive() {
 		t.Fatal("no run active")
 	}
+	m.lastSend.taken.Store(true)
 	m.lastInputAt = time.Time{}
 	return m, calls
 }
@@ -179,7 +180,7 @@ func TestBackgroundMenu_ErrorStaysInSession(t *testing.T) {
 
 func TestBackgroundMenu_PassesQueued(t *testing.T) {
 	m, calls := menuModel(t, nil)
-	m.pendingMessages = []string{"first", "second"}
+	m.SetPendingMessages([]string{"first", "second"})
 	m.Update(ctrlZ)
 	m.Update(tuitest.Text("1"))
 	if len(*calls) != 1 {
@@ -190,7 +191,7 @@ func TestBackgroundMenu_PassesQueued(t *testing.T) {
 		t.Errorf("queued = %v, want one joined message", q)
 	}
 	if len(m.pendingMessages) != 0 {
-		t.Errorf("pendingMessages = %v", m.pendingMessages)
+		t.Errorf("pendingMessages = %v", m.queuedTexts())
 	}
 }
 
@@ -383,7 +384,7 @@ func TestBackgroundMenu_CtrlCWithHeldPrompts(t *testing.T) {
 
 func TestBackgroundMenu_RunEndsWithHeldPrompt(t *testing.T) {
 	m, calls := menuModel(t, nil)
-	m.pendingMessages = []string{"next"}
+	m.SetPendingMessages([]string{"next"})
 	m.Update(ctrlZ)
 	reply := sendReq(m, bgShellReq)
 	runDone(m)
@@ -427,7 +428,7 @@ func TestBackgroundMenu_HeldRequestEnds(t *testing.T) {
 		reply, done := make(chan guard.ApprovalDecision, 1), make(chan result, 1)
 		req := bgShellReq
 		m.Update(ctrlZ)
-		m.Update(ApprovalReqMsg{Req: req, Reply: reply})
+		m.Update(ApprovalReqOn(req, reply))
 		go func() {
 			dec, err := fe.awaitDecision(ctx, req, reply)
 			done <- result{dec, err}
@@ -549,5 +550,50 @@ func TestBackgroundMenu_LowWindow(t *testing.T) {
 		if m.backgroundMenuOpen() {
 			t.Errorf("height %d: Esc does not close the menu", h)
 		}
+	}
+}
+
+func TestBackgroundMenu_TakesAnInputNotYetSent(t *testing.T) {
+	m, calls := menuModel(t, nil)
+	m.lastSend.taken.Store(false)
+	m.SetPendingMessages([]string{"next"})
+	m.Update(ctrlZ)
+	m.Update(tuitest.Text("1"))
+	if len(*calls) != 1 {
+		t.Fatalf("calls = %v", *calls)
+	}
+	if q := (*calls)[0].queued; len(q) != 2 || q[0].Text != m.lastSend.in.Text || q[1].Text != "next" {
+		t.Errorf("queued = %+v, want the unsent input before the queue", q)
+	}
+}
+
+func TestBackgroundMenu_FailureStillSendsTheInput(t *testing.T) {
+	m, _ := menuModel(t, errors.New("no lock"))
+	m.lastSend.taken.Store(false)
+	want := m.lastSend.in.Text
+	m.SetPendingMessages([]string{"next"})
+	m.Update(ctrlZ)
+	got := sentInputs(m, update(m, tuitest.Text("1")), 1)
+	if len(got) != 1 || got[0].Text != want || len(m.pendingMessages) != 1 {
+		t.Errorf("sent %+v, queue %v; want the input sent and the queue kept", got, m.queuedTexts())
+	}
+}
+
+func TestUnreadSubagentMessage(t *testing.T) {
+	m, childID := startRunWithChild(t)
+	m.steerCh = make(chan string, 1)
+	m.childSteerCh = make(chan string, 1)
+	submit(m, "for main")
+	if got := m.UnreadSubagentMessage(); got != "" {
+		t.Errorf("got %q for a message to the main session", got)
+	}
+	focusSession(t, m, childID)
+	submit(m, "for the child")
+	if got := m.UnreadSubagentMessage(); got != "for the child" {
+		t.Errorf("got %q, want the message for the subagent", got)
+	}
+	deliverSteer(m, childID, "for the child")
+	if got := m.UnreadSubagentMessage(); got != "" {
+		t.Errorf("got %q after the delivery", got)
 	}
 }

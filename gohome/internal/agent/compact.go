@@ -151,7 +151,7 @@ func (a *Agent) requestSummary(ctx context.Context, sessionID string, client com
 		System:    cmp.Or(a.CompactCfg.Prompt, defaultCompactPrompt),
 		Messages:  summaryRequestMessages(old),
 		MaxTokens: ms.requestMaxTokens(),
-		OnRetry:   a.retryNotice(sessionID),
+		OnRetry:   a.retryNotice(sessionID, true),
 	})
 	if err != nil {
 		return "", "", err

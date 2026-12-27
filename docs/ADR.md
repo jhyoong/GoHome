@@ -702,7 +702,7 @@ gohome often runs over SSH without tmux. A lost connection sent SIGHUP, which ki
 - **A failed write is cut out of the session file,** so that half a line does not clear the park of a call that never ran. If the cut fails too, the park is cleared. That is the safe direction.
 - **Opening the session carries on from the call.** The call goes through the guard again, and nothing is sent to the model a second time (ADR-010). The prompt takes no answer for one second, so that a key meant for the viewer cannot approve it. Ctrl+C leaves the call parked and quits.
 - **A cancel wins over a park** that happens at the same time.
-- **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks.
+- **Messages that were queued before the detach** are sent when the run ends, and dropped when it parks. A message for a subagent that has not read it yet is printed at the detach, because it is lost when the subagent ends first.
 
 **Watching**
 
@@ -819,7 +819,7 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 - **Indentation stays,** because in Python or YAML it decides what runs. A very deep one becomes a mark such as `[204 spaces]`, so the text after it stays on the screen.
 - **Control and invisible characters show as codes, with a warning.** Removing them could hide the text after them. Joiners stay only where a script or an emoji needs them. In a prompt, every space that is not the ASCII space shows as a code too, because a shell does not split words at it: with a no-break space before `#`, the text after it is not a comment. A wide space between Chinese or Japanese characters stays.
 - **Keys must be written exactly.** A call is refused without a prompt when a key differs from a key of the tool only in case, or is given twice. The tools ignore case and a prompt does not, so a prompt could show one command and run another.
-- **Edit and write prompts show the change.** The preview finds the file and the match with the same code as the tool (`tools.MatchEdit`, `tools.ReadForEdit`), and says when the edit will fail. Only regular files of at most 10 MB are read, because a named pipe blocked the TUI for ever.
+- **Edit and write prompts show the change.** The preview finds the file and the match with the same code as the tool (`tools.MatchEdit`, `tools.ReadForEdit`), and says when the edit will fail. Only regular files of at most 10 MB are read, because a named pipe blocked the TUI for ever. The agent goroutine reads the file before it sends the event or the request, for at most one second, so a dead network mount cannot freeze the screen and the chat shows the file as it was before the edit.
 - **Tabs mark a session that waits for the user with `!`,** and show what each active subagent does.
 
 ### Consequences

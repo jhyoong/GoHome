@@ -12,7 +12,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/atotto/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	clip "github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
@@ -127,7 +126,6 @@ type SessionView struct {
 	EndReason    string
 	Task         string
 	PendingSteer string
-	queuedBefore int
 	steerSeq     int
 
 	activity activity
@@ -170,13 +168,13 @@ type Model struct {
 	clipboardDir  string
 	readClipboard func(context.Context) (clip.Content, error)
 	clipboardBusy bool
-	copyText      func(string) error
+	copyText      func(context.Context, string) error
 	copyBusy      bool
 
 	settings config.Settings
 
-	pendingMessages []string
-	steerCount      int
+	pendingMessages []unsentMsg
+	unsentCount     int
 
 	lastSend *inputSend
 
@@ -207,6 +205,7 @@ type Model struct {
 	promptQueue    []queuedPrompt
 
 	statusMsg string
+	hint      statusHint
 
 	lastCtrlC time.Time
 
@@ -263,7 +262,7 @@ func New(fe *Frontend, sessionID string) *Model {
 	m := &Model{
 		sessions:      map[string]*SessionView{sessionID: main},
 		readClipboard: clip.Read,
-		copyText:      clipboard.WriteAll,
+		copyText:      clip.Write,
 		order:         []string{sessionID},
 		focused:       sessionID,
 		childToParent: make(map[string]string),
@@ -396,7 +395,7 @@ func (m *Model) rebuildViewport() {
 }
 
 func (m *Model) mainSession() *SessionView {
-	return m.getOrCreateSession(m.mainID, 0)
+	return m.sessions[m.mainID]
 }
 
 func (m *Model) cancelRun() {
@@ -407,7 +406,7 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	if m.run == runStopping {
 		m.dismissAllPrompts()
 		m.closeBackgroundMenu()
-		m.statusMsg = "Cancelled: " + stillStoppingMsg
+		m.showHint(hintStopping, "Cancelled: "+stillStoppingMsg)
 		if m.returnUnsent() {
 			m.statusMsg = unsentBackMsg
 		}
@@ -423,15 +422,13 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	}
 	m.dismissAllPrompts()
 	m.closeBackgroundMenu()
-	drainSteer(m.steerCh)
-	drainSteer(m.childSteerCh)
-	var steered []*SessionView
-	for _, id := range m.order {
-		if sv := m.sessions[id]; sv != nil && sv.PendingSteer != "" {
-			steered = append(steered, sv)
+	var steers []unsentMsg
+	for _, sv := range m.sessions {
+		if steer, ok := m.takeBackSteer(sv, false); ok {
+			steers = append(steers, steer)
 		}
 	}
-	m.returnUnsent(steered...)
+	m.returnUnsent(steers...)
 	m.statusMsg = statusMsg
 	m.chat.ScrollToBottom()
 	m.rebuildViewport()
@@ -447,14 +444,11 @@ func (m *Model) restoreToEditor(texts ...string) {
 	m.editor.SetValue(strings.Join(texts, "\n"))
 }
 
-func (m *Model) takePendingSteer(sv *SessionView, ch chan string) {
-	if sv.PendingSteer == "" {
-		return
+func (m *Model) takePendingSteer(sv *SessionView) {
+	if steer, ok := m.takeBackSteer(sv, true); ok {
+		m.restoreToEditor(steer.text)
+		m.statusMsg = "The model did not read your message; it is back in the editor"
 	}
-	drainSteer(ch)
-	m.restoreToEditor(sv.PendingSteer)
-	sv.PendingSteer = ""
-	m.statusMsg = "The model did not read your message; it is back in the editor"
 }
 
 func drainSteer(ch chan string) string {
@@ -525,9 +519,6 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case QuestionReqMsg:
 		m.handleQuestionReq(msg)
-
-	case mouseHintExpiredMsg:
-		m.mouseHintUntil = time.Time{}
 
 	case wheelFlushMsg:
 		m.wheelPending = false
@@ -630,10 +621,13 @@ func typedText(msg tea.KeyPressMsg) string {
 }
 
 func (m *Model) AddTimelineEntry(sessionID string, e TimelineEntry) {
+	sv := m.sessions[sessionID]
+	if sv == nil {
+		return
+	}
 	if e.Kind == KindNotice {
 		e.Text = sanitizeText(e.Text)
 	}
-	sv := m.getOrCreateSession(sessionID, 1)
 	sv.Timeline = append(sv.Timeline, e)
 	if sessionID == m.focused {
 		m.chat.ScrollToBottom()
@@ -689,8 +683,7 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-func (m *Model) render() string {
-
+func (m *Model) headSections() []string {
 	var sections []string
 
 	if m.stripHeight() > 0 {
@@ -701,10 +694,18 @@ func (m *Model) render() string {
 		sections = append(sections, tlTheme.Notification.Render(ellipsize(nl, m.winW)))
 	}
 
+	return sections
+}
+
+func (m *Model) render() string {
+	sections := m.headSections()
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
 		ho.SetMaxH(m.overlayHeight())
 	}
 	if !m.promptOpen() {
+		if to, ok := m.activeModal.(*TokensOverlay); ok {
+			to.SetMaxH(m.winH - countLines(sections) - statusHeight)
+		}
 		switch m.activeModal.(type) {
 		case *TokensOverlay, *HelpOverlay:
 			sections = append(sections, strings.Join(m.activeModal.Render(m.winW), "\n"), m.statusBar())
@@ -712,7 +713,24 @@ func (m *Model) render() string {
 		}
 	}
 
-	var below []string
+	below, room := m.belowChat(sections)
+	below = append(below, m.renderInputRegion(room))
+
+	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
+	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
+	if sv, ok := m.sessions[m.focused]; ok {
+		m.chat.SetTimeline(&sv.Timeline)
+	}
+	if chatLines := m.chat.Render(m.winW); len(chatLines) > 0 {
+		sections = append(sections, strings.Join(chatLines, "\n"))
+	}
+
+	sections = append(sections, below...)
+	sections = append(sections, m.statusBar())
+	return strings.Join(sections, "\n")
+}
+
+func (m *Model) belowChat(head []string) (below []string, inputRoom int) {
 	if t := m.spinnerText(m.now()); t != "" {
 		m.spinner.SetMessage(t)
 	}
@@ -729,31 +747,25 @@ func (m *Model) render() string {
 	if sv := m.sessions[m.focused]; sv != nil {
 		steer = sv.PendingSteer
 	}
-	if pendingLines := renderPending(m.winW, steer, m.pendingMessages); len(pendingLines) > 0 {
+	if pendingLines := renderPending(m.winW, steer, textsOf(m.pendingMessages)); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
-	if m.statusMsg != "" {
-		below = append(below, strings.Join(WrapText(showLine(m.statusMsg), m.winW), "\n"))
+	if status := m.statusText(); status != "" {
+		below = append(below, strings.Join(WrapText(showLine(status), m.winW), "\n"))
 	}
-	free := m.winH - countLines(sections) - statusHeight - 1
+	free := m.winH - countLines(head) - statusHeight - 1
 	_, dialog := m.activeModal.(heightLimited)
 	if (dialog || m.promptOpen()) && free-countLines(below) < minPromptHeight {
 		below = nil
 	}
-	below = append(below, m.renderInputRegion(max(free-countLines(below), 1)))
+	return below, max(free-countLines(below), 1)
+}
 
-	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
-	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
-	if sv, ok := m.sessions[m.focused]; ok {
-		m.chat.SetTimeline(&sv.Timeline)
+func (m *Model) layoutPrompt() {
+	if m.winW > 0 && (m.promptOpen() || m.backgroundMenuOpen()) {
+		_, room := m.belowChat(m.headSections())
+		m.renderInputRegion(room)
 	}
-	if chatLines := m.chat.Render(m.winW); len(chatLines) > 0 {
-		sections = append(sections, strings.Join(chatLines, "\n"))
-	}
-
-	sections = append(sections, below...)
-	sections = append(sections, m.statusBar())
-	return strings.Join(sections, "\n")
 }
 
 const minPromptHeight = 12

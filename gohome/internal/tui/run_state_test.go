@@ -73,8 +73,8 @@ func TestStopping_SecondCancelReturnsWaitingMessage(t *testing.T) {
 			if got, want := m.editor.Value(), "next\nand then"; got != want {
 				t.Errorf("editor = %q, want %q", got, want)
 			}
-			if m.statusMsg != unsentBackMsg {
-				t.Errorf("statusMsg = %q, want %q", m.statusMsg, unsentBackMsg)
+			if m.statusText() != unsentBackMsg {
+				t.Errorf("statusMsg = %q, want %q", m.statusText(), unsentBackMsg)
 			}
 			requireNoInput(t, m, runDone(m))
 			if m.runActive() {
@@ -109,7 +109,7 @@ func TestCancel_BelongsToTheInputNotYetTaken(t *testing.T) {
 	submit(m, "steer")
 	<-m.steerCh
 	m.Update(AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSteerDelivered, SteerText: "steer"}})
-	m.pendingMessages = []string{"queued"}
+	m.SetPendingMessages([]string{"queued"})
 	send := runDone(m)
 
 	m.cancelRun()
@@ -140,7 +140,7 @@ func TestStopping_LateEventsKeepItStopping(t *testing.T) {
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventSending}},
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventToolDenied}},
 		AgentEventMsg{SessionID: "main", Ev: agent.Event{Kind: agent.EventError}},
-		ApprovalReqMsg{Req: guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, Reply: reply},
+		ApprovalReqOn(guard.ApprovalRequest{SessionID: "main", Tool: "shell"}, reply),
 	}
 	for _, msg := range late {
 		m.Update(msg)
@@ -165,19 +165,19 @@ func TestStopping_Commands(t *testing.T) {
 	const stopping = "the run is still stopping"
 	for _, cmd := range []string{"/new", "/resume", "/compact"} {
 		requireNoInput(t, m, submitCmd(m, cmd))
-		if want := cmd + ": " + stopping; m.statusMsg != want {
-			t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+		if want := cmd + ": " + stopping; m.statusText() != want {
+			t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 		}
 		requireStopping(t, m)
 	}
 	submit(m, "/cancel")
-	if !strings.Contains(m.statusMsg, "still stopping") {
-		t.Errorf("/cancel: statusMsg = %q", m.statusMsg)
+	if !strings.Contains(m.statusText(), "still stopping") {
+		t.Errorf("/cancel: statusMsg = %q", m.statusText())
 	}
 	requireStopping(t, m)
 	pressKey(m, ctrlCKey)
-	if !strings.Contains(m.statusMsg, "still stopping") || strings.Contains(m.statusMsg, "quit") {
-		t.Errorf("Ctrl+C: statusMsg = %q", m.statusMsg)
+	if !strings.Contains(m.statusText(), "still stopping") || strings.Contains(m.statusText(), "quit") {
+		t.Errorf("Ctrl+C: statusMsg = %q", m.statusText())
 	}
 	requireStopping(t, m)
 	if calls != 0 {
@@ -245,8 +245,8 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 			for _, s := range []string{"two", "three"} {
 				submit(m, s)
 			}
-			if m.mainSession().PendingSteer != "two" || !slices.Equal(m.pendingMessages, []string{"one", "three"}) {
-				t.Fatalf("setup: steer %q, queue %v", m.mainSession().PendingSteer, m.pendingMessages)
+			if m.mainSession().PendingSteer != "two" || !slices.Equal(m.queuedTexts(), []string{"one", "three"}) {
+				t.Fatalf("setup: steer %q, queue %v", m.mainSession().PendingSteer, m.queuedTexts())
 			}
 			typeRunes(m, "draft")
 
@@ -256,7 +256,7 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 				t.Errorf("editor = %q, want %q", got, want)
 			}
 			if m.runActive() || m.mainSession().PendingSteer != "" || len(m.pendingMessages) != 0 {
-				t.Errorf("left over: active %v, steer %q, queue %v", m.runActive(), m.mainSession().PendingSteer, m.pendingMessages)
+				t.Errorf("left over: active %v, steer %q, queue %v", m.runActive(), m.mainSession().PendingSteer, m.queuedTexts())
 			}
 			requireEmpty(t, m.steerCh)
 		})
@@ -265,7 +265,7 @@ func TestUnsentMessagesReturnInWrittenOrder(t *testing.T) {
 
 func TestDenyStopWithoutSteerSendsTheQueue(t *testing.T) {
 	m := sentRun(t)
-	m.pendingMessages = []string{"one", "two"}
+	m.SetPendingMessages([]string{"one", "two"})
 	sendEvent(m, "main", agent.EventToolDenied)
 	if got := sentInputs(m, runDone(m), 1); len(got) != 1 || got[0].Text != "one\ntwo" {
 		t.Errorf("inputs = %+v, want the queue as one message", got)
@@ -296,21 +296,21 @@ func TestStopping_CancelClosesTheBackgroundMenu(t *testing.T) {
 func TestStopping_StatusTexts(t *testing.T) {
 	m := sentRun(t)
 	pressKey(m, ctrlCKey)
-	if want := "Cancelled. Press Ctrl+C twice quickly to quit"; m.statusMsg != want {
-		t.Errorf("first Ctrl+C: statusMsg = %q, want %q", m.statusMsg, want)
+	if want := "Cancelled. Press Ctrl+C twice quickly to quit"; m.statusText() != want {
+		t.Errorf("first Ctrl+C: statusMsg = %q, want %q", m.statusText(), want)
 	}
 	requireStopping(t, m)
 
 	submit(m, "next")
-	if want := "Message queued: the run is still stopping"; m.statusMsg != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	if want := "Message queued: the run is still stopping"; m.statusText() != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 	}
 	if v := viewText(m); !strings.Contains(v, "Message queued: the run is still stopping") {
 		t.Errorf("view:\n%s", v)
 	}
 	runDone(m)
-	if m.statusMsg != "" {
-		t.Errorf("statusMsg = %q after the run ended, want it cleared", m.statusMsg)
+	if m.statusText() != "" {
+		t.Errorf("statusMsg = %q after the run ended, want it cleared", m.statusText())
 	}
 
 	pressKey(m, ctrlCKey)

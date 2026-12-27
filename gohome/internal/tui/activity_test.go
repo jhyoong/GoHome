@@ -18,31 +18,31 @@ func TestFormatActivity(t *testing.T) {
 		a    activity
 		want string
 	}{
-		{"sending", activity{Label: "Sending", Since: ago(3200 * time.Millisecond)}, "Sending · 3.2s"},
-		{"thinking", activity{Label: "Thinking", Since: ago(14 * time.Second)}, "Thinking · 14.0s"},
-		{"generating", activity{Label: "Generating", Since: ago(22 * time.Second), FirstToken: 1100 * time.Millisecond},
+		{"sending", activity{Step: stepSending, Since: ago(3200 * time.Millisecond)}, "Sending · 3.2s"},
+		{"thinking", activity{Step: stepThinking, Since: ago(14 * time.Second)}, "Thinking · 14.0s"},
+		{"generating", activity{Step: stepGenerating, Since: ago(22 * time.Second), FirstToken: 1100 * time.Millisecond},
 			"Generating · 22.0s · first token 1.1s"},
-		{"running", activity{Label: "Running shell: go test ./...", Since: ago(64 * time.Second)},
+		{"running", activity{Step: stepNamed, Name: "Running shell: go test ./...", Since: ago(64 * time.Second)},
 			"Running shell: go test ./... · 1m04s"},
-		{"retrying", activity{Label: "Retrying", Since: ago(time.Second), RetryN: 2, RetryMax: 5,
+		{"retrying", activity{Step: stepRetrying, Since: ago(time.Second), RetryN: 2, RetryMax: 5,
 			RetryAt: now.Add(4 * time.Second), RetryErr: "503 Service Unavailable"},
 			"Retrying (2/5) in 4.0s · 503 Service Unavailable"},
-		{"retrying no limit", activity{Label: "Retrying", RetryN: 7, RetryMax: -1,
+		{"retrying no limit", activity{Step: stepRetrying, RetryN: 7, RetryMax: -1,
 			RetryAt: now.Add(1500 * time.Millisecond), RetryErr: "http 503\nbody"},
 			"Retrying (7) in 1.5s · http 503"},
-		{"retrying countdown", activity{Label: "Retrying", RetryN: 2, RetryMax: 5,
+		{"retrying countdown", activity{Step: stepRetrying, RetryN: 2, RetryMax: 5,
 			RetryAt: now.Add(300 * time.Millisecond), RetryErr: "refused"},
 			"Retrying (2/5) in 0.3s · refused"},
-		{"resend at RetryAt", activity{Label: "Retrying", RetryN: 2, RetryMax: 5,
+		{"resend at RetryAt", activity{Step: stepRetrying, RetryN: 2, RetryMax: 5,
 			RetryAt: now, RetryErr: "refused"},
 			"Sending (retry 2/5) · 0.0s"},
-		{"resend after RetryAt", activity{Label: "Retrying", RetryN: 2, RetryMax: 5,
+		{"resend after RetryAt", activity{Step: stepRetrying, RetryN: 2, RetryMax: 5,
 			RetryAt: now.Add(-3100 * time.Millisecond), RetryErr: "refused"},
 			"Sending (retry 2/5) · 3.1s"},
-		{"resend no limit", activity{Label: "Retrying", RetryN: 7, RetryMax: -1,
+		{"resend no limit", activity{Step: stepRetrying, RetryN: 7, RetryMax: -1,
 			RetryAt: now.Add(-time.Second), RetryErr: "refused"},
 			"Sending (retry 7) · 1.0s"},
-		{"compacting", activity{Label: "Compacting", Since: ago(8 * time.Second)}, "Compacting · 8.0s"},
+		{"compacting", activity{Step: stepCompacting, Since: ago(8 * time.Second)}, "Compacting · 8.0s"},
 		{"empty", activity{}, ""},
 	}
 	for _, tt := range tests {
@@ -58,14 +58,14 @@ func TestActivityFirstTokenMeasuredFromSending(t *testing.T) {
 	t0 := activityNow
 	var a activity
 	a.apply(agent.Event{Kind: agent.EventSending}, t0)
-	if a.Label != "Sending" || !a.Since.Equal(t0) || !a.SentAt.Equal(t0) {
+	if a.Step != stepSending || !a.Since.Equal(t0) || !a.SentAt.Equal(t0) {
 		t.Fatalf("after sending: %+v", a)
 	}
 	a.apply(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "a"}, t0.Add(1100*time.Millisecond))
 	if a.FirstToken != 1100*time.Millisecond {
 		t.Errorf("FirstToken = %v, want 1.1s", a.FirstToken)
 	}
-	if a.Label != "Generating" || !a.Since.Equal(t0.Add(1100*time.Millisecond)) {
+	if a.Step != stepGenerating || !a.Since.Equal(t0.Add(1100*time.Millisecond)) {
 		t.Errorf("after first delta: %+v", a)
 	}
 	a.apply(agent.Event{Kind: agent.EventTokenDelta, TextDelta: "b"}, t0.Add(5*time.Second))
@@ -85,20 +85,20 @@ func TestActivityApplyToolStartedAndRetry(t *testing.T) {
 	now := activityNow
 	var a activity
 	a.apply(agent.Event{Kind: agent.EventToolStarted, ToolName: "shell", InputJSON: `{"command":"go test ./..."}`}, now)
-	if a.Label != "Running shell: go test ./..." {
-		t.Errorf("label = %q", a.Label)
+	if a.Name != "Running shell: go test ./..." {
+		t.Errorf("activity = %+v", a)
 	}
 	a.apply(agent.Event{Kind: agent.EventToolStarted, ToolName: "todo"}, now)
-	if a.Label != "Running todo" {
-		t.Errorf("label = %q", a.Label)
+	if a.Name != "Running todo" {
+		t.Errorf("activity = %+v", a)
 	}
 	a.apply(agent.Event{Kind: agent.EventRetrying, RetryAttempt: 2, RetryMax: 5, RetryDelay: 4 * time.Second, ErrMessage: "503 Service Unavailable"}, now)
 	if got := formatActivity(a, now); got != "Retrying (2/5) in 4.0s · 503 Service Unavailable" {
 		t.Errorf("retry line = %q", got)
 	}
 	a.apply(agent.Event{Kind: agent.EventCompacting}, now)
-	if a.Label != "Compacting" {
-		t.Errorf("label = %q", a.Label)
+	if a.Step != stepCompacting {
+		t.Errorf("activity = %+v", a)
 	}
 }
 
@@ -106,7 +106,8 @@ func TestActivityCompactionRetry(t *testing.T) {
 	now := activityNow
 	var a activity
 	a.apply(agent.Event{Kind: agent.EventCompacting}, now)
-	retry := agent.Event{Kind: agent.EventRetrying, RetryAttempt: 1, RetryMax: 3, RetryDelay: 2 * time.Second, ErrMessage: "503 Service Unavailable"}
+	a.apply(agent.Event{Kind: agent.EventNotice, Notice: "between"}, now)
+	retry := agent.Event{Kind: agent.EventRetrying, RetryAttempt: 1, RetryMax: 3, RetryDelay: 2 * time.Second, ErrMessage: "503 Service Unavailable", RetryCompact: true}
 	a.apply(retry, now)
 	if got := formatActivity(a, now); got != "Retrying compaction (1/3) in 2.0s · 503 Service Unavailable" {
 		t.Errorf("waiting: %q", got)
@@ -121,6 +122,7 @@ func TestActivityCompactionRetry(t *testing.T) {
 	}
 
 	a.apply(agent.Event{Kind: agent.EventSending}, now.Add(10*time.Second))
+	retry.RetryCompact = false
 	a.apply(retry, now.Add(10*time.Second))
 	if got := formatActivity(a, now.Add(10*time.Second)); got != "Retrying (2/3) in 2.0s · 503 Service Unavailable" {
 		t.Errorf("request retry after compaction: %q", got)

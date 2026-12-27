@@ -239,11 +239,11 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 
 func fcApproval(req guard.ApprovalRequest, more ...any) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
-		m = apply(m, tui.ApprovalReqMsg{Req: req, Reply: make(chan guard.ApprovalDecision, 1)})
+		m = apply(m, tui.ApprovalReqOn(req, make(chan guard.ApprovalDecision, 1)))
 		for _, x := range more {
 			switch x := x.(type) {
 			case guard.ApprovalRequest:
-				m = apply(m, tui.ApprovalReqMsg{Req: x, Reply: make(chan guard.ApprovalDecision, 1)})
+				m = apply(m, tui.ApprovalReqOn(x, make(chan guard.ApprovalDecision, 1)))
 			case tea.Msg:
 				m = apply(m, x)
 			}
@@ -270,7 +270,7 @@ var fcQuestionEntry = gTool("question", `{"questions":[{"label":"Database","ques
 
 func fcQuestion(sid string, qs []tools.Question, more ...tea.Msg) func(*tui.Model) *tui.Model {
 	return func(m *tui.Model) *tui.Model {
-		m = apply(m, tui.QuestionReqMsg{Req: tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, Reply: make(chan tui.QuestionReply, 1)})
+		m = apply(m, tui.QuestionReqOn(tools.QuestionRequest{SessionID: sid, ToolUseID: "t1", Questions: qs}, make(chan tui.QuestionReply, 1)))
 		for _, msg := range more {
 			m = apply(m, msg)
 		}

@@ -3,11 +3,9 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/rivo/uniseg"
 )
 
@@ -16,7 +14,10 @@ const (
 	maxPreviewRowBytes = 16000
 )
 
-const noMatchText = "No diff: the old text is not in the file"
+const (
+	noMatchText  = "No diff: the old text is not in the file"
+	emptyOldText = "No diff: old_string is empty, so the edit will fail"
+)
 
 type callPreview struct {
 	note     string
@@ -36,7 +37,7 @@ type previewRow struct {
 	text string
 }
 
-func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview {
+func newCallPreview(tool string, input json.RawMessage, file targetFile) *callPreview {
 	hasControls := func(s string) bool {
 		_, found := promptText(strings.ReplaceAll(s, "\r\n", "\n"))
 		return found
@@ -50,10 +51,13 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 		if json.Unmarshal(input, &in) != nil || in.Path == "" {
 			return nil
 		}
-		in.Path = tools.ResolveIn(dir, in.Path)
 		p := &callPreview{short: "v shows the diff", controls: hasControls(in.OldString) || hasControls(in.NewString)}
-		diff, matches := editDiff(in.editDiffInput)
-		diff, _ = promptText(diff)
+		if in.OldString == "" {
+			p.empty = emptyOldText
+			return p
+		}
+		diff, _ := promptText(file.diff)
+		matches := file.matches
 		if diff == "" {
 			p.empty = noMatchText
 			return p
@@ -83,8 +87,11 @@ func newCallPreview(tool string, input json.RawMessage, dir string) *callPreview
 			return nil
 		}
 		p := &callPreview{short: "v shows the file", controls: hasControls(in.Content), keys: []string{"content"}}
-		what := tlTheme.Hint.Render("new file")
-		if _, err := os.Stat(tools.ResolveIn(dir, in.Path)); err == nil {
+		what := tlTheme.Notice.Render("cannot check the file")
+		switch file.state {
+		case fileMissing:
+			what = tlTheme.Hint.Render("new file")
+		case fileExists:
 			what = tlTheme.Notice.Render("replaces the file")
 		}
 		p.addWritten(in.Content)

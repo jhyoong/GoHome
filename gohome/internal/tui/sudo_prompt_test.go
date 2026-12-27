@@ -22,7 +22,7 @@ func sizedModel(w, h int) *Model {
 
 func sendReq(m *Model, req guard.ApprovalRequest) chan guard.ApprovalDecision {
 	ch := make(chan guard.ApprovalDecision, 1)
-	m.Update(ApprovalReqMsg{Req: req, Reply: ch})
+	m.Update(ApprovalReqOn(req, ch))
 	return ch
 }
 
@@ -73,7 +73,7 @@ func TestSudo_AllowOpensPasswordStage(t *testing.T) {
 	typeRunes(m, "1")
 
 	requireNoReply(t, ch)
-	if m.activeApproval == nil || !m.activeApproval.sudoStage {
+	if m.activeApproval == nil || m.activeApproval.stage != stagePassword {
 		t.Fatal("expected password stage after Allow once")
 	}
 }
@@ -108,7 +108,7 @@ func TestSudo_EscReturnsToMenu(t *testing.T) {
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 
 	requireNoReply(t, ch)
-	if m.activeApproval == nil || m.activeApproval.sudoStage {
+	if m.activeApproval == nil || m.activeApproval.stage == stagePassword {
 		t.Fatal("expected to be back on the approval menu")
 	}
 	if v := m.activeApproval.passwordInput.Value(); v != "" {
@@ -181,7 +181,7 @@ func TestSudo_ArrowEnterOpensPasswordStage(t *testing.T) {
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
 	requireNoReply(t, ch)
-	if !m.activeApproval.sudoStage {
+	if m.activeApproval.stage != stagePassword {
 		t.Fatal("expected password stage after Enter on Allow once")
 	}
 }
@@ -362,7 +362,7 @@ func TestSudo_CacheOffAlwaysAsks(t *testing.T) {
 	ch := sendSudoReq(m, "main", "sudo ls")
 	typeRunes(m, "1")
 	requireNoReply(t, ch)
-	if !m.activeApproval.sudoStage {
+	if m.activeApproval.stage != stagePassword {
 		t.Fatal("cache off: expected password stage on second sudo")
 	}
 	if m.sudoPasswordCache != "" {
@@ -455,7 +455,7 @@ func TestSudo_RejectedPasswordClearsCache(t *testing.T) {
 	ch := sendSudoReq(m, "main", "sudo ls")
 	typeRunes(m, "1")
 	requireNoReply(t, ch)
-	if !m.activeApproval.sudoStage {
+	if m.activeApproval.stage != stagePassword {
 		t.Fatal("expected password stage after cache was cleared")
 	}
 }
@@ -490,9 +490,9 @@ func TestSudo_QueuedApprovalStartsFresh(t *testing.T) {
 	if ap == nil {
 		t.Fatal("expected queued approval to become active")
 	}
-	if ap.sudoStage || ap.passwordInput.Value() != "" || ap.sudoErr != "" {
+	if ap.stage == stagePassword || ap.passwordInput.Value() != "" || ap.sudoErr != "" {
 		t.Errorf("queued approval not fresh: stage=%v value=%q err=%q",
-			ap.sudoStage, ap.passwordInput.Value(), ap.sudoErr)
+			ap.stage == stagePassword, ap.passwordInput.Value(), ap.sudoErr)
 	}
 }
 
@@ -550,7 +550,7 @@ func TestSudoPasswordOnly_OpensDialogAtOnce(t *testing.T) {
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 
 	requireNoReply(t, ch)
-	if m.activeApproval == nil || !m.activeApproval.sudoStage {
+	if m.activeApproval == nil || m.activeApproval.stage != stagePassword {
 		t.Fatal("expected password stage right away")
 	}
 }
@@ -615,7 +615,7 @@ func TestSudoPasswordOnly_CacheOnEmptyAsksAndCaches(t *testing.T) {
 
 	ch := sendPasswordOnlyReq(m, "main", "sudo apt update")
 	requireNoReply(t, ch)
-	if m.activeApproval == nil || !m.activeApproval.sudoStage {
+	if m.activeApproval == nil || m.activeApproval.stage != stagePassword {
 		t.Fatal("expected password stage when the cache is empty")
 	}
 
@@ -656,7 +656,7 @@ func TestSudoPasswordOnly_QueuedOpensInPasswordStage(t *testing.T) {
 
 	requireNoReply(t, ch2)
 	ap := m.activeApproval
-	if ap == nil || !ap.sudoStage {
+	if ap == nil || ap.stage != stagePassword {
 		t.Fatal("expected queued password-only request in password stage")
 	}
 	typeRunes(m, "pw")

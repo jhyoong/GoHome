@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -38,9 +37,7 @@ func (m *Model) stopRun() {
 func (m *Model) endRun() {
 	m.run = runIdle
 	m.spinner.Stop()
-	if strings.HasSuffix(m.statusMsg, stillStoppingMsg) {
-		m.statusMsg = ""
-	}
+	m.hint = statusHint{}
 }
 
 func (m *Model) refusedByRun(cmd, whileRunning string) bool {
@@ -48,33 +45,54 @@ func (m *Model) refusedByRun(cmd, whileRunning string) bool {
 	case runRunning:
 		m.statusMsg = cmd + ": " + whileRunning
 	case runStopping:
-		m.statusMsg = cmd + ": " + stillStoppingMsg
+		m.showHint(hintStopping, cmd+": "+stillStoppingMsg)
 	}
 	return m.runActive()
 }
 
-func (m *Model) returnUnsent(steered ...*SessionView) bool {
-	slices.SortFunc(steered, func(a, b *SessionView) int { return a.steerSeq - b.steerSeq })
-	var texts []string
-	for i := range len(m.pendingMessages) + 1 {
-		for _, sv := range steered {
-			if sv.queuedBefore == i {
-				texts = append(texts, sv.PendingSteer)
-				sv.PendingSteer = ""
-			}
-		}
-		if i < len(m.pendingMessages) {
-			texts = append(texts, m.pendingMessages[i])
-		}
-	}
-	m.cutQueue(0)
-	m.restoreToEditor(texts...)
-	return len(texts) > 0
+type unsentMsg struct {
+	seq  int
+	text string
 }
 
-func (m *Model) cutQueue(n int) {
-	m.pendingMessages = slices.Delete(m.pendingMessages, n, len(m.pendingMessages))
-	for _, sv := range m.sessions {
-		sv.queuedBefore = min(sv.queuedBefore, n)
+func (m *Model) numberUnsent(text string) unsentMsg {
+	m.unsentCount++
+	return unsentMsg{m.unsentCount, text}
+}
+
+func (m *Model) queueMessage(text string) {
+	m.pendingMessages = append(m.pendingMessages, m.numberUnsent(text))
+}
+
+func textsOf(unsent []unsentMsg) []string {
+	texts := make([]string, len(unsent))
+	for i, u := range unsent {
+		texts[i] = u.text
 	}
+	return texts
+}
+
+func (m *Model) takeBackSteer(sv *SessionView, agentDone bool) (steer unsentMsg, ok bool) {
+	if sv.PendingSteer == "" {
+		return unsentMsg{}, false
+	}
+	ch := m.steerCh
+	if sv.Depth > 0 {
+		ch = m.childSteerCh
+	}
+	if inChannel := drainSteer(ch) != ""; !inChannel && !agentDone {
+		return unsentMsg{}, false
+	}
+	steer = unsentMsg{sv.steerSeq, sv.PendingSteer}
+	sv.PendingSteer = ""
+	m.dropHint(hintSteer)
+	return steer, true
+}
+
+func (m *Model) returnUnsent(steers ...unsentMsg) bool {
+	unsent := append(steers, m.pendingMessages...)
+	m.pendingMessages = nil
+	slices.SortFunc(unsent, func(a, b unsentMsg) int { return a.seq - b.seq })
+	m.restoreToEditor(textsOf(unsent)...)
+	return len(unsent) > 0
 }

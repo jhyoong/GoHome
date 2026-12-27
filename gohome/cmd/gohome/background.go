@@ -86,6 +86,13 @@ Watch or take over from another terminal with: gohome --session %s`, pid, p, ses
 	return msg
 }
 
+func unreadNote(text string) string {
+	if text == "" {
+		return ""
+	}
+	return "\nThe subagent has not read your message yet. If it ends first, the message is lost:\n" + text
+}
+
 type signalWatch struct {
 	stop chan os.Signal
 	hup  chan os.Signal
