@@ -560,32 +560,19 @@ func expandTabs(s string) string {
 	var b strings.Builder
 	b.Grow(len(s) + 16)
 	col := 0
-	i := 0
-	for i < len(s) {
-		switch s[i] {
-		case '\x1b':
-			loc := ansiEscape.FindStringIndex(s[i:])
-			if loc != nil && loc[0] == 0 {
-				b.WriteString(s[i : i+loc[1]])
-				i += loc[1]
-				continue
-			}
-		case '\t':
-			spaces := tabStop - (col % tabStop)
-			b.WriteString(strings.Repeat(" ", spaces))
-			col += spaces
-			i++
-			continue
-		case '\n':
-			b.WriteByte('\n')
-			col = 0
-			i++
-			continue
+	for rest := s; rest != ""; {
+		piece, next, w, _ := nextPiece(rest)
+		switch piece {
+		case "\t":
+			w = tabStop - col%tabStop
+			b.WriteString(strings.Repeat(" ", w))
+		default:
+			b.WriteString(piece)
 		}
-		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-		b.WriteString(cluster)
-		col += uniseg.StringWidth(cluster)
-		i += len(s[i:]) - len(rest)
+		if col += w; piece == "\n" {
+			col = 0
+		}
+		rest = next
 	}
 	return b.String()
 }

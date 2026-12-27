@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/rivo/uniseg"
 )
@@ -15,15 +16,23 @@ var sgrSequence = regexp.MustCompile(`\x1b\[[0-9;]*m`)
 
 var osc8Sequence = regexp.MustCompile(`\x1b\]8;[^;\x1b]*;([^\x1b]*)\x1b\\`)
 
+var escapeAtStart = regexp.MustCompile(`^(?:` + ansiEscape.String() + `)`)
+
 const osc8Close = "\x1b]8;;\x1b\\"
 
 func StripAnsi(s string) string {
+	if !strings.Contains(s, "\x1b") {
+		return s
+	}
 	return ansiEscape.ReplaceAllString(s, "")
 }
 
 func VisualWidth(s string) int {
-	clean := StripAnsi(s)
-	return uniseg.StringWidth(clean)
+	s = StripAnsi(s)
+	if !strings.ContainsFunc(s, func(r rune) bool { return r < ' ' || r > '~' }) {
+		return len(s)
+	}
+	return uniseg.StringWidth(s)
 }
 
 func TruncateText(s string, maxWidth int) string {
@@ -34,36 +43,42 @@ func TruncateText(s string, maxWidth int) string {
 		return s
 	}
 
-	var out strings.Builder
 	col := 0
 	var state sgrState
-	i := 0
-
-	for i < len(s) {
-		if s[i] == '\x1b' {
-			loc := ansiEscape.FindStringIndex(s[i:])
-			if loc != nil && loc[0] == 0 {
-				seq := s[i : i+loc[1]]
-				out.WriteString(seq)
-				state.applyAll(seq)
-				i += loc[1]
-				continue
-			}
-		}
-
-		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-		w := uniseg.StringWidth(cluster)
-
+	rest := s
+	for rest != "" {
+		piece, next, w, _ := nextPiece(rest)
 		if col+w > maxWidth {
 			break
 		}
 		col += w
-		out.WriteString(cluster)
-		i += len(s[i:]) - len(rest)
+		state.applyAll(piece)
+		rest = next
 	}
+	return s[:len(s)-len(rest)] + state.end()
+}
 
-	out.WriteString(state.end())
-	return out.String()
+func leadingEscape(s string) string {
+	if s == "" || s[0] != '\x1b' {
+		return ""
+	}
+	return escapeAtStart.FindString(s)
+}
+
+func nextCluster(s string) (cluster, rest string, width int) {
+	if s != "" && s[0] >= ' ' && s[0] <= '~' && (len(s) == 1 || s[1] < utf8.RuneSelf) {
+		return s[:1], s[1:], 1
+	}
+	cluster, rest, width, _ = uniseg.FirstGraphemeClusterInString(s, -1)
+	return cluster, rest, width
+}
+
+func nextPiece(s string) (piece, rest string, width int, escape bool) {
+	if esc := leadingEscape(s); esc != "" {
+		return esc, s[len(esc):], 0, true
+	}
+	piece, rest, width = nextCluster(s)
+	return piece, rest, width, false
 }
 
 func WrapText(s string, maxWidth int) []string {
@@ -83,9 +98,7 @@ func WrapText(s string, maxWidth int) []string {
 }
 
 func HardWrapText(s string, maxWidth int) []string {
-	if maxWidth < 1 {
-		maxWidth = 1
-	}
+	maxWidth = max(maxWidth, 1)
 	var lines []string
 	var state sgrState
 	for _, seg := range strings.Split(s, "\n") {
@@ -100,9 +113,7 @@ func HardWrapText(s string, maxWidth int) []string {
 				}
 			}
 			state.applyAll(chunk)
-			line := prefix + chunk
-			line += state.end()
-			lines = append(lines, line)
+			lines = append(lines, prefix+chunk+state.end())
 			if next == "" {
 				break
 			}
@@ -125,15 +136,12 @@ func markDeepIndent(s string, width int) string {
 			i++
 			continue
 		}
-		if s[i] != '\x1b' {
+		esc := leadingEscape(s[i:])
+		if esc == "" {
 			break
 		}
-		loc := ansiEscape.FindStringIndex(s[i:])
-		if loc == nil || loc[0] != 0 {
-			break
-		}
-		codes += s[i : i+loc[1]]
-		i += loc[1]
+		codes += esc
+		i += len(esc)
 	}
 	if spaces <= width/2 || i == len(s) {
 		return s
@@ -145,151 +153,114 @@ func markDeepIndent(s string, width int) string {
 	return codes + mark + s[i:]
 }
 
+type word struct {
+	text  string
+	width int
+	space bool
+}
+
+func splitWords(s string) []word {
+	var words []word
+	var cur word
+	start := 0
+	for rest := s; rest != ""; {
+		piece, next, w, escape := nextPiece(rest)
+		at := len(s) - len(rest)
+		if space := piece == " "; space != cur.space && !escape {
+			if at > start {
+				cur.text = s[start:at]
+				words = append(words, cur)
+			}
+			start, cur = at, word{space: space}
+		}
+		cur.width += w
+		rest = next
+	}
+	if start < len(s) {
+		cur.text = s[start:]
+		words = append(words, cur)
+	}
+	return words
+}
+
 func wrapSingleLine(s string, maxWidth int, state sgrState) ([]string, sgrState) {
 	if s == "" {
 		return []string{""}, state
 	}
+	maxWidth = max(maxWidth, 1)
 
 	var lines []string
-	if maxWidth < 1 {
-		maxWidth = 1
+	var line strings.Builder
+	lineWidth := 0
+	line.WriteString(state.start())
+	write := func(text string, width int) {
+		line.WriteString(text)
+		lineWidth += width
+		state.applyAll(text)
 	}
-	s = markDeepIndent(s, maxWidth)
-	var currentLine strings.Builder
-	currentWidth := 0
-
-	type token struct {
-		text  string
-		width int
-	}
-
-	var tokens []token
-	i := 0
-	var cur strings.Builder
-	curWidth := 0
-	inSpace := false
-	for i < len(s) {
-		if s[i] == '\x1b' {
-			loc := ansiEscape.FindStringIndex(s[i:])
-			if loc != nil && loc[0] == 0 {
-				cur.WriteString(s[i : i+loc[1]])
-				i += loc[1]
-				continue
-			}
-		}
-
-		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-		cWidth := uniseg.StringWidth(cluster)
-		isCurrentSpace := cluster == " "
-
-		if isCurrentSpace != inSpace {
-			if cur.Len() > 0 {
-				tokens = append(tokens, token{cur.String(), curWidth})
-				cur.Reset()
-				curWidth = 0
-			}
-			inSpace = isCurrentSpace
-		}
-		cur.WriteString(cluster)
-		curWidth += cWidth
-		i += len(s[i:]) - len(rest)
-	}
-	if cur.Len() > 0 {
-		tokens = append(tokens, token{cur.String(), curWidth})
-	}
-
 	flushLine := func() {
-		currentLine.WriteString(state.end())
-		lines = append(lines, currentLine.String())
-		currentLine.Reset()
-		currentWidth = 0
-		currentLine.WriteString(state.start())
+		line.WriteString(state.end())
+		lines = append(lines, line.String())
+		line.Reset()
+		lineWidth = 0
+		line.WriteString(state.start())
 	}
 
-	currentLine.WriteString(state.start())
-
-	var pending strings.Builder
-	pendingWidth := 0
+	var pending word
 	inIndent := true
 	writePending := func(keep bool) {
-		if keep && (inIndent || currentWidth > 0) && currentWidth+pendingWidth <= maxWidth {
-			currentLine.WriteString(pending.String())
-			currentWidth += pendingWidth
+		if keep && (inIndent || lineWidth > 0) && lineWidth+pending.width <= maxWidth {
+			write(pending.text, pending.width)
 		} else {
-			for _, seq := range ansiEscape.FindAllString(pending.String(), -1) {
-				currentLine.WriteString(seq)
-			}
+			write(strings.Join(ansiEscape.FindAllString(pending.text, -1), ""), 0)
 		}
-		state.applyAll(pending.String())
-		pending.Reset()
-		pendingWidth = 0
+		pending = word{}
 	}
 
-	for _, tok := range tokens {
-		isSpace := strings.TrimFunc(StripAnsi(tok.text), func(r rune) bool { return r == ' ' }) == "" &&
-			strings.Contains(tok.text, " ")
-		if isSpace {
-			pending.WriteString(tok.text)
-			pendingWidth += tok.width
+	for _, w := range splitWords(markDeepIndent(s, maxWidth)) {
+		if w.space {
+			pending = w
 			continue
 		}
-
-		wordText := tok.text
-		wordWidth := tok.width
-
-		if wordWidth == 0 {
+		if w.width == 0 {
 			writePending(true)
-			currentLine.WriteString(wordText)
-			state.applyAll(wordText)
+			write(w.text, 0)
 			continue
 		}
-
-		if !inIndent && currentWidth+pendingWidth+wordWidth > maxWidth {
-			writePending(false)
+		wrap := !inIndent && lineWidth+pending.width+w.width > maxWidth
+		writePending(!wrap)
+		if wrap {
 			flushLine()
-		} else {
-			writePending(true)
 		}
 		inIndent = false
 
-		for wordWidth > 0 {
-			remaining := maxWidth - currentWidth
-			if remaining <= 0 {
+		for w.width > maxWidth-lineWidth {
+			if lineWidth >= maxWidth {
 				flushLine()
-				remaining = maxWidth
+				continue
 			}
-
-			if wordWidth <= remaining {
-				currentLine.WriteString(wordText)
-				currentWidth += wordWidth
-				state.applyAll(wordText)
-				wordWidth = 0
-			} else {
-				chunk, rest2, chunkWidth := takeColumns(wordText, remaining)
-				if chunk == "" && currentWidth == 0 {
-					chunk, rest2 = takeGrapheme(wordText)
-					chunkWidth = VisualWidth(chunk)
-				}
-				currentLine.WriteString(chunk)
-				state.applyAll(chunk)
-				flushLine()
-
-				wordText = rest2
-				wordWidth -= chunkWidth
+			chunk, rest, width := takeColumns(w.text, maxWidth-lineWidth)
+			if chunk == "" && lineWidth == 0 {
+				chunk, rest = takeGrapheme(w.text)
+				width = VisualWidth(chunk)
 			}
+			write(chunk, width)
+			flushLine()
+			w.text, w.width = rest, w.width-width
+		}
+		if w.width > 0 {
+			write(w.text, w.width)
 		}
 	}
 	writePending(!inIndent)
 
-	if state.active() && len(StripAnsi(currentLine.String())) > 0 {
-		currentLine.WriteString(ansiReset)
+	if state.active() && StripAnsi(line.String()) != "" {
+		line.WriteString(ansiReset)
 	}
 	if state.link != "" {
-		currentLine.WriteString(osc8Close)
+		line.WriteString(osc8Close)
 	}
-	lines = append(lines, currentLine.String())
-
-	return lines, state
+	return append(lines, line.String()), state
 }
 
 type sgrState struct {
@@ -345,6 +316,9 @@ func (s sgrState) seq() string {
 }
 
 func (s *sgrState) applyAll(text string) {
+	if !strings.Contains(text, "\x1b") {
+		return
+	}
 	for _, m := range sgrSequence.FindAllString(text, -1) {
 		s.apply(m)
 	}
@@ -419,46 +393,23 @@ func takeWidth(s string, maxWidth int) (string, string) {
 }
 
 func takeColumns(s string, maxWidth int) (chunk, rest string, width int) {
-	var prefix strings.Builder
-	col := 0
-	i := 0
-
-	for i < len(s) {
-		if s[i] == '\x1b' {
-			loc := ansiEscape.FindStringIndex(s[i:])
-			if loc != nil && loc[0] == 0 {
-				seq := s[i : i+loc[1]]
-				prefix.WriteString(seq)
-				i += loc[1]
-				continue
-			}
+	rest = s
+	for rest != "" {
+		_, next, w, escape := nextPiece(rest)
+		if width+w > maxWidth && !escape {
+			break
 		}
-
-		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-		w := uniseg.StringWidth(cluster)
-		if col+w > maxWidth {
-			return prefix.String(), s[i:], col
-		}
-		col += w
-		prefix.WriteString(cluster)
-		i += len(s[i:]) - len(rest)
+		width += w
+		rest = next
 	}
-	return prefix.String(), "", col
+	return s[:len(s)-len(rest)], rest, width
 }
 
 func takeGrapheme(s string) (string, string) {
-	i := 0
-	for i < len(s) && s[i] == '\x1b' {
-		loc := ansiEscape.FindStringIndex(s[i:])
-		if loc == nil || loc[0] != 0 {
-			break
-		}
-		i += loc[1]
+	rest := s
+	for esc := leadingEscape(rest); esc != ""; esc = leadingEscape(rest) {
+		rest = rest[len(esc):]
 	}
-	if i >= len(s) {
-		return s, ""
-	}
-	_, rest, _, _ := uniseg.FirstGraphemeClusterInString(s[i:], -1)
-	end := len(s) - len(rest)
-	return s[:end], s[end:]
+	_, rest, _ = nextCluster(rest)
+	return s[:len(s)-len(rest)], rest
 }

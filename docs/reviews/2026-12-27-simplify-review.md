@@ -88,7 +88,7 @@ The clean-ups keep the behaviour, except for these small cases:
 - **SE1:** a line of the wrong type before the last compaction is now logged and counts as damaged. gohome never writes one.
 - **LT4:** a signature sent for the wrong kind of block is dropped. This only happens in a stream that breaks the protocol.
 - **TM2:** in the view of a subagent that has not sent its first request, the status line shows the text of the main session, not an old text.
-- **TR1:** one rare link case differs because of TR-B1. Fix TR-B1 first.
+- **TR1:** none left. One rare link case differed because of TR-B1, which is fixed first.
 - **AG2:** a cancelled or failed reply now has its stop reason in memory too, as it already has in the file. Nothing shows it.
 
 ## Findings: tests
