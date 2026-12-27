@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"encoding/json"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -26,15 +25,12 @@ func Compile(global, project WhitelistFile, projectPath string) *Whitelist {
 		projectPath: projectPath,
 	}
 
-	for _, t := range global.Tools {
-		wl.tools[t] = struct{}{}
-	}
-	for _, t := range project.Tools {
+	for _, t := range slices.Concat(global.Tools, project.Tools) {
 		wl.tools[t] = struct{}{}
 	}
 
 	for _, pat := range slices.Concat(global.Shell, project.Shell) {
-		warn, err := ValidatePattern(pat)
+		re, warn, err := ValidatePattern(pat)
 		if err != nil {
 			slog.Warn("guard: skipping shell pattern", "pattern", pat, "error", err)
 			wl.warnings = append(wl.warnings, fmt.Sprintf("whitelist rule %q skipped: %v", pat, err))
@@ -42,10 +38,6 @@ func Compile(global, project WhitelistFile, projectPath string) *Whitelist {
 		}
 		if warn != "" {
 			slog.Warn("guard: shell pattern is risky", "pattern", pat, "warning", warn)
-		}
-		re, err := compileShellPattern(pat)
-		if err != nil {
-			continue
 		}
 		wl.shell = append(wl.shell, re)
 	}
@@ -65,16 +57,11 @@ func Compile(global, project WhitelistFile, projectPath string) *Whitelist {
 
 func (w *Whitelist) Allows(tool string, inputJSON []byte) bool {
 	if tool == "shell" {
-		var args struct {
-			Command string `json:"command"`
-		}
-		if err := json.Unmarshal(inputJSON, &args); err != nil {
-			return false
-		}
 		w.mu.Lock()
 		patterns := w.shell
 		w.mu.Unlock()
-		return allowedByAny(patterns, args.Command)
+		command, ok := shellCommand(inputJSON)
+		return ok && allowedByAny(patterns, command)
 	}
 
 	w.mu.Lock()

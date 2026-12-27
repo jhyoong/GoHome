@@ -68,7 +68,7 @@ func fcGuardNodes() ([]fcNode, []fcEdge) {
 		{ID: "g_denied", Area: "guard", Label: "Deny: the run stops", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied"}},
 		{ID: "g_denied_steer", Area: "guard", Label: "Deny with message: the tool result says that the user denied the call, then the message", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:user_denied_steer"}},
 		{ID: "g_denied_continue", Area: "guard", Label: "Deny and continue: model told to try another way", Anchor: "internal/guard.DenyContinueMsg", Covers: []string{"reason:user_denied_continue"}},
-		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless or background policy): refusal text is the tool result", Anchor: "internal/guard.refusedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
+		{ID: "g_refuse", Area: "guard", Label: "Refuse (headless or background policy): refusal text is the tool result", Anchor: "internal/guard.deniedDecision", Covers: []string{"outcome:refuse", "reason:policy_refused"}},
 		{ID: "g_unknown", Area: "guard", Label: "Unknown outcome: not allowed", Anchor: "internal/guard.(*Guard).promptFrontend", Covers: []string{"reason:unknown_outcome"}},
 
 		{ID: "a_req", Area: "tui_approval", Label: "Approval request reaches the TUI", Anchor: "internal/tui.(*Model).handleApprovalReq"},

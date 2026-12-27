@@ -148,10 +148,10 @@ func TestWrapperNearMisses(t *testing.T) {
 
 func TestWrappersInRules(t *testing.T) {
 	for _, w := range allWrapperForms() {
-		if _, err := ValidatePattern(regexp.QuoteMeta(w)); err == nil {
+		if _, _, err := ValidatePattern(regexp.QuoteMeta(w)); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", w)
 		}
-		if _, err := ValidatePattern(regexp.QuoteMeta(w) + " bash"); err == nil {
+		if _, _, err := ValidatePattern(regexp.QuoteMeta(w) + " bash"); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", w+" bash")
 		}
 		for _, bad := range []string{"find . -delete", "git -c a.b=c log"} {
@@ -213,7 +213,7 @@ func TestHexMaskIsOnlyTheFirstArgumentOfTaskset(t *testing.T) {
 		"^taskset -c 0 dd status=no": true,
 		"^nice ff bash":              true,
 	} {
-		if _, err := ValidatePattern(rule); (err == nil) != ok {
+		if _, _, err := ValidatePattern(rule); (err == nil) != ok {
 			t.Errorf("ValidatePattern(%q) = %v, want accepted %v", rule, err, ok)
 		}
 	}

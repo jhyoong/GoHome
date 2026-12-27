@@ -133,7 +133,7 @@ func NormalizeRule(tool, pattern string) (rule, warn string, err error) {
 		if rule, err = NormalizePattern(pattern); err != nil {
 			return "", "", err
 		}
-		if warn, err = ValidatePattern(rule); err != nil {
+		if _, warn, err = ValidatePattern(rule); err != nil {
 			return "", "", err
 		}
 		return rule, warn, nil

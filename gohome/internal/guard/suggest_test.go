@@ -147,7 +147,7 @@ func TestSuggestNeverRefused(t *testing.T) {
 		if got == "" {
 			continue
 		}
-		if _, err := ValidatePattern(got); err != nil {
+		if _, _, err := ValidatePattern(got); err != nil {
 			t.Errorf("%q: suggestion %q refused: %v", cmd, got, err)
 		}
 	}

@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"encoding/json"
 	"regexp"
 	"strings"
 
@@ -16,34 +15,24 @@ func Suggest(tool string, inputJSON []byte) (pattern, warning string) {
 		return "", ""
 	}
 
-	var args struct {
-		Command string `json:"command"`
-	}
-	if err := json.Unmarshal(inputJSON, &args); err != nil {
+	command, ok := shellCommand(inputJSON)
+	if !ok || hasControlChar(command) {
 		return "", ""
 	}
-
-	if hasControlChar(args.Command) {
-		return "", ""
-	}
-	words, raw, _ := scanWords(args.Command)
+	words, raw, _ := scanWords(command)
 	if len(words) == 0 {
 		return "", ""
 	}
 
 	var pat string
 	subshell := strings.HasPrefix(raw[0], "(")
-	if n := prefixLen(words, raw); n != wholeCommand && !subshell && !isSudoCommand(args.Command) {
+	if n := prefixLen(words, raw); n != wholeCommand && !subshell && !isSudoCommand(command) {
 		pat = "^" + regexp.QuoteMeta(strings.Join(raw[:n], " "))
 	} else {
 		pat = "^" + regexp.QuoteMeta(strings.Join(raw, " ")) + "$"
 	}
-	warning, err := ValidatePattern(pat)
-	if err != nil {
-		return "", ""
-	}
-	re, err := compileShellPattern(pat)
-	if err != nil || !allowedByAny([]*regexp.Regexp{re}, args.Command) {
+	re, warning, err := ValidatePattern(pat)
+	if err != nil || !allowedByAny([]*regexp.Regexp{re}, command) {
 		return "", ""
 	}
 	return pat, warning

@@ -44,13 +44,13 @@ func variants(name string) []string {
 		strings.ToUpper(name), strings.ToUpper(name[:1]) + name[1:], name + ".exe"}
 }
 
-func ValidatePattern(pat string) (warning string, err error) {
-	re, err := compileShellPattern(pat)
+func ValidatePattern(pat string) (re *regexp.Regexp, warning string, err error) {
+	re, err = compileShellPattern(pat)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
-	refuse := func(name string) (string, error) {
-		return "", fmt.Errorf("%q would let %s run any code", pat, name)
+	refuse := func(name string) (*regexp.Regexp, string, error) {
+		return nil, "", fmt.Errorf("%q would let %s run any code", pat, name)
 	}
 	for _, name := range slices.Concat(sortedKeys(interpreters), sortedKeys(wrappers)) {
 		for _, w := range variants(name) {
@@ -68,16 +68,16 @@ func ValidatePattern(pat string) (warning string, err error) {
 	norm, _ := NormalizePattern(pat)
 	parsed, perr := syntax.Parse(norm, syntax.Perl)
 	if perr != nil {
-		return "", perr
+		return nil, "", perr
 	}
 	text := strings.ReplaceAll(strings.TrimPrefix(norm, "^"), `\`, "")
 	if hidesAssignment(text) {
-		return "", fmt.Errorf("%q would let any command run any code", pat)
+		return refuse("any command")
 	}
 	raw, _ := splitWords(text)
 	if len(raw) > 0 && isAssignment(raw[0]) {
 		if _, err := (literalWords{words: raw, lastComplete: true}).check(0, pat); err != nil {
-			return "", err
+			return nil, "", err
 		}
 	}
 	branches := []*syntax.Regexp{parsed}
@@ -95,7 +95,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 		}
 		w, err := lw.check(0, pat)
 		if err != nil {
-			return "", err
+			return nil, "", err
 		}
 		if complete && endsAtTextEnd(br) {
 			w = exactRuleWarning(words)
@@ -104,7 +104,7 @@ func ValidatePattern(pat string) (warning string, err error) {
 			warning = w
 		}
 	}
-	return warning, nil
+	return re, warning, nil
 }
 
 type literalWords struct {

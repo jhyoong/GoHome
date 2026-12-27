@@ -16,7 +16,7 @@ func TestValidatePatternRefused(t *testing.T) {
 		"^env sh", "^busybox sh", "^exec sh", "^timeout 5 sh", "^nohup python", "^env python3", "^xargs perl", "^nice node",
 		"^timeout -s KILL", "^env -u HOME", "^env -C /tmp", "^xargs -I {}", "^eval echo", "^time bash", "^sudo bash",
 		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest", "^python -m t.*", "^python -m py.*", "^bash scripts/.*", "^bash s.*", "^bash /.*", `^bash scripts/\S+`, "^timeout 5 s.*", "^timeout 5 go.*", "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
-		if _, err := ValidatePattern(p); err == nil {
+		if _, _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
@@ -25,7 +25,7 @@ func TestValidatePatternRefused(t *testing.T) {
 func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
 	first := ""
 	for range 50 {
-		_, err := ValidatePattern(`^p\S`)
+		_, _, err := ValidatePattern(`^p\S`)
 		if err == nil {
 			t.Fatal("want error")
 		}
@@ -44,7 +44,7 @@ func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
 
 func TestValidatePatternWarns(t *testing.T) {
 	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test", "^env FOO=1 go test", "^node scripts/x.js", "^time go test"} {
-		w, err := ValidatePattern(p)
+		_, w, err := ValidatePattern(p)
 		if err != nil || w == "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
 		}
@@ -53,7 +53,7 @@ func TestValidatePatternWarns(t *testing.T) {
 
 func TestValidatePatternPlain(t *testing.T) {
 	for _, p := range []string{"^git status", "^ls", "^go test", "^npm run build", "^make", "^cat", "^git", "^find", "^grep -r", "^sleep 5", "^envsubst", "^nodemon", "^printenv", "^ls.*", "^gi.*"} {
-		w, err := ValidatePattern(p)
+		_, w, err := ValidatePattern(p)
 		if err != nil || w != "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
 		}
@@ -135,7 +135,7 @@ func TestAllowsParenOnWindows(t *testing.T) {
 }
 
 func TestValidatePatternKeepsWordBoundary(t *testing.T) {
-	if _, err := ValidatePattern(`^\bash`); err != nil {
+	if _, _, err := ValidatePattern(`^\bash`); err != nil {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
@@ -149,7 +149,7 @@ var boundedEscapes = []string{
 
 func TestValidatePatternRefusesBoundedEscapes(t *testing.T) {
 	for _, p := range boundedEscapes {
-		if _, err := ValidatePattern(p); err == nil {
+		if _, _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
@@ -158,13 +158,13 @@ func TestValidatePatternRefusesBoundedEscapes(t *testing.T) {
 func TestValidatePatternPartialWordRules(t *testing.T) {
 	warn := []string{"^bash scripts/build.sh", "^python -m pytest", `^bash scripts/build\.sh .*`, "^bash scripts/b.ild.sh", "^timeout 5 go test"}
 	for _, p := range warn {
-		if w, err := ValidatePattern(p); err != nil || w == "" {
+		if _, w, err := ValidatePattern(p); err != nil || w == "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
 		}
 	}
 	plain := []string{"^git status", "^go test", "^ls", "^npm run build", "^make", "^go test.*", "^git .*", "^ls.*"}
 	for _, p := range plain {
-		if w, err := ValidatePattern(p); err != nil || w != "" {
+		if _, w, err := ValidatePattern(p); err != nil || w != "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
 		}
 	}
@@ -196,19 +196,19 @@ func TestValidatePatternAssignments(t *testing.T) {
 		"^FOO=1 b.*", "^FOO=1 sh -c", `^env -i sh -c '\$@' x`, "^env -i sh -c '$@' x", "^env -0 sh -c", "^env --ignore-environment sh -c", "^env --null sh -c",
 		"^bash '-c'", `^bash "-c"`, "^FOO='a b' bash", "^FOO='a b' bash -c", "^FOO='a.*"}
 	for _, p := range refused {
-		if _, err := ValidatePattern(p); err == nil {
+		if _, _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
 	warn := []string{`^PYTHONPATH=\. python script\.py`, `^FOO=1 bash run\.sh`, `^PYTHONPATH=\. python -m pytest`, "^FOO=1 env BAR=2 go test"}
 	for _, p := range warn {
-		if w, err := ValidatePattern(p); err != nil || w == "" {
+		if _, w, err := ValidatePattern(p); err != nil || w == "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
 		}
 	}
 	plain := []string{"^GOFLAGS=-x go test", "^FOO=1 git status", "^FOO='a b' go test"}
 	for _, p := range plain {
-		if w, err := ValidatePattern(p); err != nil || w != "" {
+		if _, w, err := ValidatePattern(p); err != nil || w != "" {
 			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
 		}
 	}
@@ -247,11 +247,11 @@ func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
 
 func TestValidatePatternMoreInterpreters(t *testing.T) {
 	for _, p := range []string{"^osascript -e", "^osascript", "^Rscript -e", "^rscript -e", "^julia -e", "^tclsh", "^wish", "^env julia"} {
-		if _, err := ValidatePattern(p); err == nil {
+		if _, _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
-	if w, err := ValidatePattern(`^Rscript analysis\.R`); err != nil || w == "" {
+	if _, w, err := ValidatePattern(`^Rscript analysis\.R`); err != nil || w == "" {
 		t.Errorf("Rscript script: got %q, %v; want warning, nil", w, err)
 	}
 }
@@ -292,7 +292,7 @@ func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
 
 func TestOtherAssignmentSpellings(t *testing.T) {
 	for _, p := range []string{"^FOO+=1 bash", `^FOO\+=1 bash`, `^ls\[0\]=1 bash`, `^ls\[0\]\+=1 bash -c`, `^FOO\+=1`} {
-		if _, err := ValidatePattern(p); err == nil {
+		if _, _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
@@ -337,7 +337,7 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 		}
 	}
 	for _, p := range []string{`^ls\[0 \]=1 bash`, `^ls\[ 0\]=1 bash`, "^FO[O]=1 bash"} {
-		if _, err := ValidatePattern(p); err == nil {
+		if _, _, err := ValidatePattern(p); err == nil {
 			t.Errorf("ValidatePattern(%q): want error", p)
 		}
 	}
@@ -380,7 +380,7 @@ func TestUnquotedGlobsRefused(t *testing.T) {
 func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
 	want := `"^n\\w* x" would let nice, node, nohup run any code`
 	for range 20 {
-		_, err := ValidatePattern(`^n\w* x`)
+		_, _, err := ValidatePattern(`^n\w* x`)
 		if err == nil || err.Error() != want {
 			t.Fatalf("got %v, want %s", err, want)
 		}
@@ -581,7 +581,7 @@ func TestAllowsPowerShellQuoting(t *testing.T) {
 			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
 		}
 	}
-	if _, err := ValidatePattern(`^C:\\msys\\bash\.exe -c`); err == nil {
+	if _, _, err := ValidatePattern(`^C:\\msys\\bash\.exe -c`); err == nil {
 		t.Error("a Windows path hides the interpreter")
 	}
 	withGOOS(t, "linux")

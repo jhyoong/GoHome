@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -72,14 +71,12 @@ func (d *Denylist) Denies(tool string, inputJSON []byte) (bool, string) {
 		return false, ""
 	}
 
-	var args struct {
-		Command string `json:"command"`
-	}
-	if err := json.Unmarshal(inputJSON, &args); err != nil {
+	command, ok := shellCommand(inputJSON)
+	if !ok {
 		return false, ""
 	}
 
-	cmd := squeeze(args.Command)
+	cmd := squeeze(command)
 
 	for _, sub := range d.substring {
 		if strings.Contains(cmd, sub.squeezed) {
