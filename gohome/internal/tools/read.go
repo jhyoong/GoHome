@@ -14,12 +14,13 @@ import (
 
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
 const (
 	defaultReadLimit        = 2000
 	maxReadLineRunes        = 2000
-	maxReadOutputBytes      = 100 * 1024
+	maxReadOutputBytes      = skills.MaxBodyBytes
 	readLineTruncatedMarker = " [line truncated]"
 )
 

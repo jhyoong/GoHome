@@ -206,7 +206,7 @@ func cleanDescription(d string) string {
 		switch {
 		case unicode.IsSpace(r):
 			space = true
-		case unicode.IsControl(r) || isBidiControl(r):
+		case unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r):
 		default:
 			if space && b.Len() > 0 {
 				b.WriteByte(' ')
@@ -220,9 +220,4 @@ func cleanDescription(d string) string {
 		out = out[:MaxDescriptionChars]
 	}
 	return strings.TrimSpace(string(out))
-}
-
-func isBidiControl(r rune) bool {
-	return r == 0x061c || r == 0x200e || r == 0x200f ||
-		(r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069)
 }
