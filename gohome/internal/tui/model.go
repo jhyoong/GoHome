@@ -690,6 +690,9 @@ func (m *Model) render() string {
 		ho.SetMaxH(m.overlayHeight())
 	}
 	if !m.promptOpen() {
+		if to, ok := m.activeModal.(*TokensOverlay); ok {
+			to.SetMaxH(m.winH - countLines(sections) - statusHeight)
+		}
 		switch m.activeModal.(type) {
 		case *TokensOverlay, *HelpOverlay:
 			sections = append(sections, strings.Join(m.activeModal.Render(m.winW), "\n"), m.statusBar())

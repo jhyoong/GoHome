@@ -9,7 +9,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
+	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 var dialogSizes = [][2]int{{80, 24}, {80, 16}, {70, 20}, {60, 14}, {50, 12}, {41, 11}, {40, 24}, {40, 10}}
@@ -201,5 +203,42 @@ func TestWizardSaysWhatItCut(t *testing.T) {
 	frame := StripAnsi(m.render())
 	if !strings.Contains(frame, "Setup summary:") || !strings.Contains(frame, "more lines") {
 		t.Errorf("no sign of the cut:\n%s", frame)
+	}
+}
+
+func TestListsAndTokensFitALowWindow(t *testing.T) {
+	configs, listings := map[string]config.ModelConfig{}, []session.Listing{}
+	for i := range 14 {
+		name := fmt.Sprintf("model-%02d", i)
+		configs[name] = config.ModelConfig{ModelName: name}
+		listings = append(listings, session.Listing{ID: name, Title: name})
+	}
+	for _, c := range []struct {
+		command string
+		want    string
+	}{
+		{"/model", selMarker + "  model-12"},
+		{"/resume", selMarker + "  model-12"},
+		{"/tokens", "Total"},
+	} {
+		for _, s := range dialogSurroundings {
+			for h := 5; h <= 24; h++ {
+				m := sizedModel(80, h)
+				m.settings.ModelConfig = configs
+				m.SetSlashCallbacks(SlashCallbacks{ListSessions: func() ([]session.Listing, error) { return listings, nil }})
+				m.handleSlashCommand(c.command)
+				surround(m, s.tabs, s.warning, s.busy)
+				for range 12 {
+					pressKey(m, tea.KeyPressMsg{Code: tea.KeyDown})
+				}
+				frame := StripAnsi(m.render())
+				if n := strings.Count(frame, "\n") + 1; n > h {
+					t.Errorf("%s %s: %d lines, want at most %d:\n%s", c.command, s.name, n, h, frame)
+				}
+				if !strings.Contains(frame, c.want) {
+					t.Errorf("%s %s, height %d: no %q in:\n%s", c.command, s.name, h, c.want, frame)
+				}
+			}
+		}
 	}
 }

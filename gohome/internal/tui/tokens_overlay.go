@@ -3,7 +3,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
-	"strings"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -12,6 +12,7 @@ type TokensOverlay struct {
 	sv            *SessionView
 	modelName     string
 	contextWindow int
+	maxH          int
 	onClose       func()
 }
 
@@ -24,6 +25,8 @@ func NewTokensOverlay(sv *SessionView, modelName string, contextWindow int, onCl
 	}
 }
 
+func (o *TokensOverlay) SetMaxH(h int) { o.maxH = h }
+
 func (o *TokensOverlay) Render(width int) []string {
 	u := o.sv.Usage
 	used := u.Total()
@@ -33,16 +36,22 @@ func (o *TokensOverlay) Render(width int) []string {
 		pct = min(int(float64(used)/float64(total)*100), 100)
 	}
 	modelName := showLine(cmp.Or(o.modelName, "?"))
-	var sb strings.Builder
-	fmt.Fprintf(&sb, "Token usage -- %s -- %s\n", o.sv.ID, modelName)
-	fmt.Fprintf(&sb, "  Input tokens    %d\n", u.InputTokens)
-	fmt.Fprintf(&sb, "  Output tokens   %d\n", u.OutputTokens)
-	fmt.Fprintf(&sb, "  Cache reads     %d\n", u.CacheReadTokens)
-	fmt.Fprintf(&sb, "  Cache writes    %d\n", u.CacheWriteTokens)
-	sb.WriteString("  --------------------\n")
-	fmt.Fprintf(&sb, "  Total           %d / %d (%d%%)\n", used, total, pct)
-	sb.WriteString("  Esc to close")
-	return []string{sb.String()}
+	lines := []string{
+		fmt.Sprintf("Token usage -- %s -- %s", o.sv.ID, modelName),
+		fmt.Sprintf("  Input tokens    %d", u.InputTokens),
+		fmt.Sprintf("  Output tokens   %d", u.OutputTokens),
+		fmt.Sprintf("  Cache reads     %d", u.CacheReadTokens),
+		fmt.Sprintf("  Cache writes    %d", u.CacheWriteTokens),
+		"  --------------------",
+		fmt.Sprintf("  Total           %d / %d (%d%%)", used, total, pct),
+		"  Esc to close",
+	}
+	const totalRow = 6
+	if over := len(lines) - o.maxH; o.maxH > 0 && over > 0 {
+		lines = slices.Delete(lines, max(totalRow-over, 0), totalRow)
+		lines = lines[:min(len(lines), o.maxH)]
+	}
+	return lines
 }
 
 func (o *TokensOverlay) HandleInput(msg tea.KeyPressMsg) tea.Cmd {

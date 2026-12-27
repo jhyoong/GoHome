@@ -24,6 +24,7 @@ type SelectListComponent struct {
 	selected      int
 	query         lineInput
 	maxVisible    int
+	maxH          int
 	confirmDelete int
 	onSelect      func(SelectItem)
 	onCancel      func()
@@ -54,7 +55,12 @@ func NewSelectList(items []SelectItem, onSelect func(SelectItem)) *SelectListCom
 	return sl
 }
 
+func (sl *SelectListComponent) SetMaxH(h int) { sl.maxH = h }
+
 func (sl *SelectListComponent) Render(width int) []string {
+	if sl.maxH > 0 {
+		return sl.renderIn(width, sl.maxH)
+	}
 	var lines []string
 	lines = append(lines, "> "+sl.query.view(width-2))
 
@@ -133,7 +139,7 @@ func (sl *SelectListComponent) Render(width int) []string {
 
 func (sl *SelectListComponent) renderIn(width, room int) []string {
 	low := *sl
-	low.WrapDescriptions = false
+	low.WrapDescriptions, low.maxH = false, 0
 	var lines []string
 	for from := range 2 {
 		rows := min(sl.maxVisible, max(len(sl.filtered), 1))
