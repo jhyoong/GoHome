@@ -27,9 +27,17 @@ var (
 
 var ErrDone = errors.New("control: no more input")
 
+type Mode string
+
+const (
+	ModeAsk  Mode = "ask"
+	ModeAuto Mode = "auto"
+	ModeYolo Mode = "yolo"
+)
+
 type Hooks struct {
 	Cancel   func()
-	SetMode  func(mode string) error
+	SetMode  func(Mode)
 	Detached func()
 }
 
@@ -140,7 +148,7 @@ type inputLine struct {
 	Content      string         `json:"content"`
 	Images       []string       `json:"images"`
 	SessionID    string         `json:"session_id"`
-	Mode         string         `json:"mode"`
+	Mode         Mode           `json:"mode"`
 	ID           string         `json:"id"`
 	Decision     string         `json:"decision"`
 	Pattern      string         `json:"pattern"`
@@ -297,18 +305,15 @@ func (f *Frontend) steerOf(id string) *steerSlot {
 
 func (f *Frontend) setMode(msg inputLine) {
 	switch msg.Mode {
-	case "ask", "auto", "yolo":
+	case ModeAsk, ModeAuto, ModeYolo:
 	default:
 		f.Line(reply(msg.Ref, invalid("mode must be ask, auto or yolo")))
 		return
 	}
 	f.outMu.Lock()
 	defer f.outMu.Unlock()
-	var refused *refusal
-	if err := f.hooks.SetMode(msg.Mode); err != nil {
-		refused = invalid(err.Error())
-	}
-	f.writeLocked(reply(msg.Ref, refused))
+	f.hooks.SetMode(msg.Mode)
+	f.writeLocked(reply(msg.Ref, nil))
 }
 
 func (f *Frontend) Line(v any) {

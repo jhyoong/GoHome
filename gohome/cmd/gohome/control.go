@@ -42,7 +42,7 @@ type readyLine struct {
 	CWD           string       `json:"cwd"`
 	Model         string       `json:"model"`
 	ContextWindow int          `json:"context_window"`
-	Mode          string       `json:"mode"`
+	Mode          control.Mode `json:"mode"`
 	Resumed       bool         `json:"resumed"`
 	Parked        bool         `json:"parked"`
 	Skills        []readySkill `json:"skills"`
@@ -58,29 +58,29 @@ type warningLine struct {
 	Message string `json:"message"`
 }
 
-func controlMode(yolo, auto bool) string {
+func controlMode(yolo, auto bool) control.Mode {
 	switch {
 	case yolo:
-		return "yolo"
+		return control.ModeYolo
 	case auto:
-		return "auto"
+		return control.ModeAuto
 	}
-	return "ask"
+	return control.ModeAsk
 }
 
-func setMode(g *guard.Guard, mode string) {
+func setMode(g *guard.Guard, mode control.Mode) {
 	switch mode {
-	case "yolo":
+	case control.ModeYolo:
 		g.SetYolo(true)
-	case "auto":
+	case control.ModeAuto:
 		g.SetAuto(true)
-	default:
+	case control.ModeAsk:
 		g.SetYolo(false)
 		g.SetAuto(false)
 	}
 }
 
-func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stderr io.Writer) int {
+func runControl(a *app, mode control.Mode, sudoPassword string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// Caught and dropped, not ignored: child programs would inherit an
 	// ignored signal (ADR-032).
 	dropped := make(chan os.Signal, 1)
@@ -123,11 +123,8 @@ func runControl(a *app, mode, sudoPassword string, stdin io.Reader, stdout, stde
 		fe.Line(warningLine{Type: "warning", Message: w})
 	}
 	fe.Start(control.Hooks{
-		Cancel: loop.cancelRun,
-		SetMode: func(mode string) error {
-			setMode(g, mode)
-			return nil
-		},
+		Cancel:   loop.cancelRun,
+		SetMode:  func(mode control.Mode) { setMode(g, mode) },
 		Detached: func() { a.callerLeft(g) },
 	}, parked)
 	loop.run(ctx)
@@ -149,7 +146,7 @@ func (a *app) callerLeft(g *guard.Guard) {
 	slog.Info("the caller is gone, running in the background", "policy", policy)
 }
 
-func (a *app) ready(mode string, parked bool) readyLine {
+func (a *app) ready(mode control.Mode, parked bool) readyLine {
 	r := readyLine{
 		Type:          "ready",
 		Protocol:      controlProtocol,

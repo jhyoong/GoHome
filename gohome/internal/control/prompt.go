@@ -87,19 +87,10 @@ func (f *Frontend) answerPrompt(msg inputLine) (func(), *refusal) {
 }
 
 type approvalRequestLine struct {
-	Type              string          `json:"type"`
-	ID                string          `json:"id"`
-	SessionID         string          `json:"session_id"`
-	Tool              string          `json:"tool"`
-	Summary           string          `json:"summary"`
-	Input             json.RawMessage `json:"input"`
-	NeedsSudoPassword bool            `json:"needs_sudo_password"`
-	PasswordOnly      bool            `json:"password_only"`
-	AutoReason        string          `json:"auto_reason"`
-	AutoError         string          `json:"auto_error"`
-	Dir               string          `json:"dir"`
-	SuggestedPattern  string          `json:"suggested_pattern"`
-	CanAllowAlways    bool            `json:"can_allow_always"`
+	headless.ApprovalRequestLine
+	SuggestedPattern string `json:"suggested_pattern"`
+	PatternWarning   string `json:"pattern_warning"`
+	CanAllowAlways   bool   `json:"can_allow_always"`
 }
 
 func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
@@ -109,27 +100,15 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 	if req.PasswordOnly && f.sudoPassword != "" {
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: f.sudoPassword}, nil
 	}
-	input := req.Input
-	if len(input) == 0 {
-		input = json.RawMessage("null")
-	}
-	if !json.Valid(input) {
+	line := headless.NewApprovalRequestLine(req, f.asksPassword(req))
+	if !json.Valid(line.Input) {
 		return guard.ApprovalDecision{Outcome: guard.Deny}, errors.New("control: the input of the call is not valid JSON")
 	}
 	r := f.ask(ctx, &prompt{id: req.ToolUseID, approval: &req}, approvalRequestLine{
-		Type:              "approval_request",
-		ID:                req.ToolUseID,
-		SessionID:         req.SessionID,
-		Tool:              req.Tool,
-		Summary:           req.Summary,
-		Input:             input,
-		NeedsSudoPassword: f.asksPassword(req),
-		PasswordOnly:      req.PasswordOnly,
-		AutoReason:        req.AutoReason,
-		AutoError:         req.AutoError,
-		Dir:               req.Dir,
-		SuggestedPattern:  req.SuggestedPattern,
-		CanAllowAlways:    noRuleReason(req) == "",
+		ApprovalRequestLine: line,
+		SuggestedPattern:    req.SuggestedPattern,
+		PatternWarning:      req.PatternWarning,
+		CanAllowAlways:      noRuleReason(req) == "",
 	})
 	if r.err != nil {
 		return guard.ApprovalDecision{Outcome: guard.Deny}, r.err
@@ -211,20 +190,8 @@ func savedRule(req guard.ApprovalRequest, msg inputLine) (string, *refusal) {
 	return rule, nil
 }
 
-type questionRequestLine struct {
-	Type      string           `json:"type"`
-	ID        string           `json:"id"`
-	SessionID string           `json:"session_id"`
-	Questions []tools.Question `json:"questions"`
-}
-
 func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]tools.Answer, error) {
-	r := f.ask(ctx, &prompt{id: req.ToolUseID, question: req.Questions}, questionRequestLine{
-		Type:      "question_request",
-		ID:        req.ToolUseID,
-		SessionID: req.SessionID,
-		Questions: req.Questions,
-	})
+	r := f.ask(ctx, &prompt{id: req.ToolUseID, question: req.Questions}, headless.NewQuestionRequestLine(req))
 	return r.answers, r.err
 }
 

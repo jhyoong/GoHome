@@ -88,7 +88,7 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 	return f.askCaller(ctx, req)
 }
 
-type approvalRequestLine struct {
+type ApprovalRequestLine struct {
 	Type              string          `json:"type"`
 	ID                string          `json:"id"`
 	SessionID         string          `json:"session_id"`
@@ -102,28 +102,32 @@ type approvalRequestLine struct {
 	Dir               string          `json:"dir"`
 }
 
-func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-	if f.reader == nil {
-		return guard.ApprovalDecision{}, errors.New("headless: ask policy needs JSONL input")
-	}
-	pw := f.opts.SudoPassword
+func NewApprovalRequestLine(req guard.ApprovalRequest, needsPassword bool) ApprovalRequestLine {
 	input := req.Input
 	if len(input) == 0 {
 		input = json.RawMessage("null")
 	}
-	data, err := json.Marshal(approvalRequestLine{
+	return ApprovalRequestLine{
 		Type:              "approval_request",
 		ID:                req.ToolUseID,
 		SessionID:         req.SessionID,
 		Tool:              req.Tool,
 		Summary:           req.Summary,
 		Input:             input,
-		NeedsSudoPassword: req.NeedsSudoPassword && pw == "",
+		NeedsSudoPassword: needsPassword,
 		PasswordOnly:      req.PasswordOnly,
 		AutoReason:        req.AutoReason,
 		AutoError:         req.AutoError,
 		Dir:               req.Dir,
-	})
+	}
+}
+
+func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+	if f.reader == nil {
+		return guard.ApprovalDecision{}, errors.New("headless: ask policy needs JSONL input")
+	}
+	pw := f.opts.SudoPassword
+	data, err := json.Marshal(NewApprovalRequestLine(req, req.NeedsSudoPassword && pw == ""))
 	if err != nil {
 		return guard.ApprovalDecision{}, fmt.Errorf("headless: encode approval request: %w", err)
 	}

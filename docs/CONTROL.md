@@ -1,3 +1,4 @@
+| `pattern_warning` | Why `suggested_pattern` is broad, or `""`. Show it next to the pattern before the user picks `allow_always` |
 # Control mode
 
 `gohome --control` runs one session for another program. The program (the caller) starts gohome as a child process, writes JSON lines to its stdin and reads JSON lines from its stdout. There is no server and no listening socket. Four other flags list, show, stop and delete saved sessions.
@@ -125,7 +126,7 @@ The reply to a line comes before any line that it causes. After `run_end`, the n
 ## Approvals
 
 ```json
-{"type":"approval_request","id":"call_1","session_id":"li2mhd7h","tool":"shell","summary":"go version","input":{"command":"go version"},"needs_sudo_password":false,"password_only":false,"auto_reason":"","auto_error":"","dir":"","suggested_pattern":"^go version","can_allow_always":true}
+{"type":"approval_request","id":"call_1","session_id":"li2mhd7h","tool":"shell","summary":"go version","input":{"command":"go version"},"needs_sudo_password":false,"password_only":false,"auto_reason":"","auto_error":"","dir":"","suggested_pattern":"^go version","pattern_warning":"","can_allow_always":true}
 ```
 
 | Field | Meaning |
@@ -163,7 +164,7 @@ Rules for `allow_always`:
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
 - A caller cannot save a rule for every URL: an empty `pattern` for `web_fetch` means the suggested host, and without one the answer is refused as `invalid`. The TUI can save such a rule.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
-- A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.
+- A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A broad `suggested_pattern` that is sent back unchanged, or left out, is saved without `broad_pattern`, because `pattern_warning` already said so. A pattern that gohome never allows is refused as `invalid`.
 - Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. A pattern that is one whole command ending in `$` is not broad, except with `xargs`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
 - `can_allow_always` is `false` for a write to a gohome config or skill folder, for a password-only prompt, and for a sudo command without a suggested pattern.
 - The pattern of a sudo command cannot be changed.

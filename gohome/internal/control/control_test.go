@@ -32,7 +32,7 @@ type caller struct {
 	lines chan map[string]any
 
 	cancels, detached chan struct{}
-	modes             chan string
+	modes             chan Mode
 }
 
 func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
@@ -46,7 +46,7 @@ func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
 		lines:    make(chan map[string]any, 1000),
 		cancels:  make(chan struct{}, 10),
 		detached: make(chan struct{}, 10),
-		modes:    make(chan string, 10),
+		modes:    make(chan Mode, 10),
 	}
 	go func() {
 		defer close(c.lines)
@@ -68,14 +68,8 @@ func newCaller(t *testing.T, sudoPassword string, parked bool) *caller {
 		_ = outW.Close()
 	})
 	c.fe.Start(Hooks{
-		Cancel: func() { c.cancels <- struct{}{} },
-		SetMode: func(mode string) error {
-			if mode == "auto" {
-				return errors.New("no classifier")
-			}
-			c.modes <- mode
-			return nil
-		},
+		Cancel:   func() { c.cancels <- struct{}{} },
+		SetMode:  func(mode Mode) { c.modes <- mode },
 		Detached: func() { c.detached <- struct{}{} },
 	}, parked)
 	return c
@@ -227,7 +221,6 @@ func TestInputLines(t *testing.T) {
 		{"cancel when idle", idle, `"type":"cancel"`, "idle", "no run"},
 		{"mode when idle", idle, `"type":"set_mode","mode":"yolo"`, "", ""},
 		{"mode during a run", running, `"type":"set_mode","mode":"ask"`, "", ""},
-		{"mode that fails", idle, `"type":"set_mode","mode":"auto"`, "invalid", "no classifier"},
 		{"unknown mode", idle, `"type":"set_mode","mode":"fast"`, "invalid", "ask, auto or yolo"},
 		{"approval that is not open", running, `"type":"approval_response","id":"c1","decision":"allow"`, "stale", "not open"},
 		{"question that is not open", running, `"type":"question_response","id":"q1","answers":[]`, "stale", "not open"},
@@ -335,7 +328,7 @@ func TestModeAndCancelCallTheHooks(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.send(`{"ref":"1","type":"set_mode","mode":"yolo"}`)
 	c.wantOK("1")
-	if mode := recv(t, c.modes, "a mode"); mode != "yolo" {
+	if mode := recv(t, c.modes, "a mode"); mode != ModeYolo {
 		t.Errorf("mode = %q", mode)
 	}
 	c.send(`{"ref":"2","type":"user_message","content":"go"}`)
@@ -406,7 +399,7 @@ func TestOrder_SetMode(t *testing.T) {
 	fe := New(inR, outW, "main", "")
 	set := make(chan struct{}, 1)
 	fe.Start(Hooks{
-		SetMode: func(string) error {
+		SetMode: func(Mode) {
 			go func() {
 				fe.Emit("main", agent.Event{Kind: agent.EventToolStarted})
 				set <- struct{}{}
@@ -416,7 +409,6 @@ func TestOrder_SetMode(t *testing.T) {
 				t.Error("the event was written before the reply")
 			case <-time.After(20 * time.Millisecond):
 			}
-			return nil
 		},
 		Detached: func() {},
 	}, false)
@@ -590,6 +582,8 @@ func TestApproval_Request(t *testing.T) {
 	passwordOnly := shellReq("sudo ls", "")
 	passwordOnly.NeedsSudoPassword, passwordOnly.PasswordOnly = true, true
 	config := guard.ApprovalRequest{SessionID: "main", ToolUseID: "c1", Tool: "write", Summary: "x", ConfigWrite: true}
+	risky := shellReq("node build.js", "^node build\\.js$")
+	risky.PatternWarning = "runs code"
 	flagged := shellReq("rm x", "")
 	flagged.AutoReason, flagged.AutoError, flagged.Dir = "deletes", "bad", "/tmp"
 
@@ -602,7 +596,8 @@ func TestApproval_Request(t *testing.T) {
 		{"plain", "", shellReq("go test ./...", "^go test"), map[string]any{
 			"session_id": "main", "tool": "shell", "summary": "go test ./...", "input": map[string]any{"command": "go test ./..."},
 			"needs_sudo_password": false, "password_only": false, "auto_reason": "", "auto_error": "", "dir": "",
-			"suggested_pattern": "^go test", "can_allow_always": true}},
+			"suggested_pattern": "^go test", "pattern_warning": "", "can_allow_always": true}},
+		{"risky suggestion", "", risky, map[string]any{"suggested_pattern": risky.SuggestedPattern, "pattern_warning": risky.PatternWarning, "can_allow_always": true}},
 		{"flagged by auto mode", "", flagged, map[string]any{
 			"auto_reason": "deletes", "auto_error": "bad", "dir": "/tmp", "suggested_pattern": "", "can_allow_always": true}},
 		{"sudo", "", sudo, map[string]any{"needs_sudo_password": true, "can_allow_always": true}},
@@ -663,6 +658,7 @@ func TestApproval_Decisions(t *testing.T) {
 		{"always, interpreter pattern", "", plain, `"decision":"allow_always","pattern":"^bash","allow_broad":true`, "invalid", guard.ApprovalDecision{}},
 		{"always, broad pattern", "", plain, `"decision":"allow_always","pattern":"` + broad + `"`, "broad_pattern", guard.ApprovalDecision{}},
 		{"always, broad pattern allowed", "", plain, `"decision":"allow_always","pattern":"` + broad + `","allow_broad":true`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: `^node build\.js`}},
+		{"always, broad suggestion, shown with its warning", "", shellReq("node build.js", `^node build\.js`), `"decision":"allow_always"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: `^node build\.js`}},
 		{"always, config write", "", config, `"decision":"allow_always"`, "invalid", guard.ApprovalDecision{}},
 		{"always, password only", "", passwordOnly, `"decision":"allow_always","sudo_password":"x"`, "invalid", guard.ApprovalDecision{}},
 		{"always, sudo", "", sudo, `"decision":"allow_always","sudo_password":"x"`, "", guard.ApprovalDecision{Outcome: guard.AllowAlways, SavedPattern: "^sudo ls$", SudoPassword: "x"}},
