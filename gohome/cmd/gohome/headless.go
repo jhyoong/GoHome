@@ -99,10 +99,6 @@ func headlessExitCode(interrupted, hadErr bool, refused int) int {
 	}
 }
 
-func isRunError(err error) bool {
-	return err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, agent.ErrToolDenied)
-}
-
 type headlessRun struct {
 	*app
 
@@ -180,7 +176,7 @@ func runHeadless(r headlessRun) int {
 	hadErr := false
 	if jsonl {
 		loop := &inputLoop{a: a, fe: hfe, onRunEnd: func(err error) {
-			if isRunError(err) {
+			if outcome, _ := runOutcome(err); outcome == outcomeError {
 				hadErr = true
 			}
 		}}
@@ -197,9 +193,9 @@ func runHeadless(r headlessRun) int {
 				}
 			}
 		}
-		if isRunError(runErr) {
+		if outcome, text := runOutcome(runErr); outcome == outcomeError {
 			hadErr = true
-			_, _ = fmt.Fprintf(r.stderr, "gohome: agent error: %v\n", runErr)
+			_, _ = fmt.Fprintf(r.stderr, "gohome: agent error: %s\n", text)
 		}
 	}
 

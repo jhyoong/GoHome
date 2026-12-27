@@ -43,11 +43,11 @@ func (l *inputLoop) run(ctx context.Context) {
 			l.onRunEnd(runErr)
 		}
 
-		if runErr != nil && !errors.Is(runErr, agent.ErrToolDenied) && !errors.Is(runErr, tools.ErrParked) {
+		if outcome, _ := runOutcome(runErr); outcome == outcomeError {
 			slog.Error("agent run failed", "err", runErr)
-			if ctx.Err() != nil {
-				return
-			}
+		}
+		if ctx.Err() != nil {
+			return
 		}
 	}
 }
@@ -113,4 +113,20 @@ func (l *inputLoop) dropCancel() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cancelNext = false
+}
+
+const outcomeError = "error"
+
+func runOutcome(err error) (outcome, text string) {
+	switch {
+	case err == nil:
+		return "done", ""
+	case errors.Is(err, tools.ErrParked):
+		return "parked", ""
+	case errors.Is(err, agent.ErrToolDenied):
+		return "denied", ""
+	case errors.Is(err, context.Canceled):
+		return "cancelled", ""
+	}
+	return outcomeError, err.Error()
 }

@@ -11,11 +11,9 @@ import (
 	"slices"
 	"syscall"
 
-	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/control"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
 )
 
@@ -171,18 +169,4 @@ func (a *app) ready(mode string, parked bool) readyLine {
 		r.Skills = append(r.Skills, readySkill{Name: sk.Name, Description: sk.Description})
 	}
 	return r
-}
-
-func runOutcome(err error) (outcome, text string) {
-	switch {
-	case err == nil:
-		return "done", ""
-	case errors.Is(err, tools.ErrParked):
-		return "parked", ""
-	case errors.Is(err, agent.ErrToolDenied):
-		return "denied", ""
-	case errors.Is(err, context.Canceled):
-		return "cancelled", ""
-	}
-	return "error", err.Error()
 }

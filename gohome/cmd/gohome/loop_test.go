@@ -148,6 +148,25 @@ func TestInputLoop_ParkIsNotAFailure(t *testing.T) {
 	}
 }
 
+func TestInputLoop_CancelIsNotAFailure(t *testing.T) {
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	fe := &recorderFrontend{input: make(chan agent.UserInput, 1)}
+	l := startLoop(t, fe, blockingClient(t))
+	fe.input <- agent.UserInput{Text: "go"}
+	waitFor(t, "the first event", func() bool { return fe.total() > 0 })
+	l.loop.cancelRun()
+	waitFor(t, "the run to end", func() bool { return fe.count(agent.EventRunDone) == 1 })
+	l.stop(t)
+
+	if strings.Contains(logs.String(), "agent run failed") {
+		t.Errorf("the cancel was logged as a failure: %s", logs.String())
+	}
+}
+
 func TestInputLoop_UnsavedApprovalKeepsTheCallWaiting(t *testing.T) {
 	client := &llmtest.Client{}
 	fe := &answerFrontend{
