@@ -254,3 +254,28 @@ func TestDeleteSession(t *testing.T) {
 		t.Errorf("the session file is still there (err %v)", err)
 	}
 }
+
+func TestShowSession_SubagentLeftOut(t *testing.T) {
+	for _, mode := range []session.LockMode{"", session.LockBackground} {
+		w := watchSession(t, mode)
+		w.child(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "task"}}})
+		broken := session.SessionPath(w.home, w.cwd, "old1-sub-2", time.Now().UTC())
+		if err := os.WriteFile(broken, []byte("{broken\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		code, stdout, stderr := w.command("show-session", "old1")
+		var out struct {
+			Subagents []struct{ ID string }
+			Warnings  []string
+		}
+		if err := json.Unmarshal([]byte(stdout), &out); err != nil || code != exitOK {
+			t.Fatalf("lock %q: code %d, %v, stdout %q, stderr %q", mode, code, err, stdout, stderr)
+		}
+		if len(out.Subagents) != 1 || out.Subagents[0].ID != "old1-sub-1" {
+			t.Errorf("lock %q: subagents = %v, want old1-sub-1", mode, out.Subagents)
+		}
+		if len(out.Warnings) != 1 || !strings.Contains(out.Warnings[0], "old1-sub-2") || stderr != "gohome: "+out.Warnings[0]+"\n" {
+			t.Errorf("lock %q: warnings = %q, stderr %q; want old1-sub-2 in both", mode, out.Warnings, stderr)
+		}
+	}
+}

@@ -11,23 +11,27 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-type questionRequestLine struct {
+type QuestionRequestLine struct {
 	Type      string           `json:"type"`
 	ID        string           `json:"id"`
 	SessionID string           `json:"session_id"`
 	Questions []tools.Question `json:"questions"`
 }
 
-func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]tools.Answer, error) {
-	if f.reader == nil {
-		return nil, errors.New("headless: questions need JSONL input")
-	}
-	data, err := json.Marshal(questionRequestLine{
+func NewQuestionRequestLine(req tools.QuestionRequest) QuestionRequestLine {
+	return QuestionRequestLine{
 		Type:      "question_request",
 		ID:        req.ToolUseID,
 		SessionID: req.SessionID,
 		Questions: req.Questions,
-	})
+	}
+}
+
+func (f *Frontend) AskUser(ctx context.Context, req tools.QuestionRequest) ([]tools.Answer, error) {
+	if f.reader == nil {
+		return nil, errors.New("headless: questions need JSONL input")
+	}
+	data, err := json.Marshal(NewQuestionRequestLine(req))
 	if err != nil {
 		return nil, fmt.Errorf("headless: encode question request: %w", err)
 	}

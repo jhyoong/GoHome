@@ -10,7 +10,7 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_events", Area: "headless", Label: "Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices (retries, compaction) go to stderr unless --silent", Anchor: "internal/headless.(*Frontend).Emit"},
 		{ID: "hl_approval", Area: "headless", Label: "Approval request from the guard", Anchor: "internal/headless.(*Frontend).RequestApproval"},
 		{ID: "hl_config", Area: "headless", Label: "Config write and policy is not ask: refuse", Anchor: "internal/headless.(*Frontend).RequestApproval"},
-		{ID: "hl_sudo", Area: "headless", Label: "Password-only: use GOHOME_SUDO_PASSWORD, else refuse (ask asks the caller)", Anchor: "cmd/gohome.takeSudoPasswordEnv"},
+		{ID: "hl_sudo", Area: "headless", Label: "Password-only: use GOHOME_SUDO_PASSWORD, else refuse (ask asks the caller). A password that sudo rejected is forgotten", Anchor: "cmd/gohome.takeSudoPasswordEnv"},
 		{ID: "hl_deny", Area: "headless", Label: "deny: refuse every call that needs approval", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:deny"}},
 		{ID: "hl_yolo", Area: "headless", Label: "yolo: allow (sudo without a password is refused)", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:yolo"}},
 		{ID: "hl_auto", Area: "headless", Label: "auto: classifier allows safe calls; flagged calls refused with the reason", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:auto"}},
@@ -31,10 +31,10 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "ctl_question", Area: "headless", Label: "question tool (every mode): write question_request and wait for answers or deny_stop", Anchor: "internal/control.(*Frontend).AskUser"},
 		{ID: "ctl_gone", Area: "headless", Label: "Caller gone (exit, closed stdin or crash): what runs now?", Anchor: "internal/control.(*Frontend).callerGone"},
 		{ID: "ctl_detach", Area: "headless", Label: "Run active: it goes on without a caller, the session lock says background; the first approval or question parks", Anchor: "cmd/gohome.(*app).callerLeft"},
-		{ID: "ctl_sigterm", Area: "headless", Label: "SIGTERM: a prompt open? Park it. A call already parking? Leave the run alone. Else cancel", Anchor: "internal/control.(*Frontend).Terminate"},
+		{ID: "ctl_sigterm", Area: "headless", Label: "SIGTERM: a prompt open? Park it. A call already parking? Leave the run alone. The call of a reopened session has not started? It stays parked. Else cancel", Anchor: "internal/control.(*Frontend).Terminate"},
 		{ID: "ctl_sigint", Area: "headless", Label: "SIGINT cancels the run, also at an open prompt. SIGHUP and SIGPIPE are dropped", Anchor: "cmd/gohome.runControl"},
 		{ID: "ctl_run_end", Area: "headless", Label: "run_end after the session file holds the run: done, cancelled, denied, parked or error; unread steers are returned first", Anchor: "internal/control.(*Frontend).RunEnded"},
-		{ID: "ctl_exit", Area: "headless", Label: "Exit code: 130 after SIGINT, or SIGTERM with no call parked or parking; else 0", Anchor: "cmd/gohome.runControl"},
+		{ID: "ctl_exit", Area: "headless", Label: "Exit code: 130 after SIGINT, or SIGTERM with no call parked, parking or kept parked; else 0", Anchor: "cmd/gohome.runControl"},
 		{ID: "ctl_session_cmd", Area: "headless", Label: "--list-sessions, --show-session, --stop-session, --delete-session: take only --cwd, read no settings, write no log, print and exit", Anchor: "cmd/gohome.runSessionCommand"},
 	}
 	edges := []fcEdge{

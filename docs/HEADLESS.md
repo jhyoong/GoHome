@@ -49,7 +49,7 @@ The caller answers with one entry per question, in the same order:
 
 `selected` holds option labels and `text` a typed answer. Use one of them, or several labels and text when `multiple` is true. Leave both empty for no answer. An answer that does not fit gets a `warning` line, and gohome keeps waiting. `"decision":"deny_stop"` instead of `answers` ends the run. The other policies do not have the `question` tool.
 
-**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). The TUI ignores this variable.
+**Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). If sudo rejects the password, gohome forgets it, and later sudo calls of the run are handled as if it was not set. The TUI ignores this variable.
 
 **Warning:** removing the variable does not hide the value. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (for example `ps eww -p <pid>` on macOS or `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. Safer options: add `NOPASSWD` sudoers rules for only the commands the run needs, or use `--approve=ask` and let the caller supply the password.
 

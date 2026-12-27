@@ -113,7 +113,7 @@ Scripts and other agents call gohome headless. They expect the work done and a f
 - **A refusal does not end the run.** The model gets an error that tells it to try another way, so the caller still gets a reply.
 - **Exit code 3 means that the run finished, but calls were refused by policy.** It is not a failure. In `ask`, the caller's own denials do not count, because the caller knows about them.
 - **An agent error does not end JSONL mode.** gohome reports it, reads the next message, and exits with 1 at the end.
-- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it.
+- **The sudo password comes from `GOHOME_SUDO_PASSWORD`.** gohome removes it from its environment at startup, so child processes do not inherit it. A password that sudo rejects is forgotten: `ask` and `--control` then ask the caller, and the other policies refuse later sudo calls.
 
 ### Consequences
 
@@ -631,7 +631,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 - **The agent decides, not the frontend.** Only the agent knows for sure whether a tool started.
 - **The history and the session file are cut back** to where they were before the message. There is no session event for it, so loading a session needs no extra rule. A model switch made during the run stays: its line is written again after the cut.
 - **The agent sends `rewound` with the text of the message.** The TUI removes the message and all that follows from the chat, and puts the text back into the editor.
-- **A cancel belongs to one input, not to the run that happens to be active.** An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
+- **A cancel belongs to one input, not to the run that happens to be active.** The TUI and control mode both set a cancel flag on the input they sent last, and cancel the run if it has started. An input that is cancelled before the input loop takes it never sends a request. A cancel just after the end of a run does not reach the next message. A cancel that comes when the run is already finished or denied changes nothing, so the message is never removed from a run that ended in another way.
 - **The TUI is idle, running or stopping, and sends one input at a time.** A message sent while a cancelled run is still stopping waits in the queue.
 - **Subagents are not affected.** Their parent already ran the `subagent` tool.
 
@@ -740,7 +740,7 @@ Another program needs to run a full session without the TUI: send, steer, stop, 
 - **When the caller goes away, the run goes on and parks at the first prompt** (ADR-031). An open prompt parks at once. So a caller can restart without losing work.
 - **It parks in yolo mode too,** at the prompts that yolo keeps (ADR-034). A background run of the TUI refuses these calls. Here there is one rule for all modes, and the user can still answer later.
 - **A steer that was not read goes back to the caller** as `steer_returned`, and starts no new run.
-- **SIGTERM parks an open prompt,** and otherwise cancels the run. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
+- **SIGTERM parks an open prompt,** and otherwise cancels the run. The call of a reopened session stays parked until it starts, also when no prompt is open yet, so that a quick restart does not lose it. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
 - **Settings cannot be changed through control mode.** That would put API keys and safety rules on the network path of the caller.
 
 ### Why this is not the split that ADR-014 rejects
@@ -843,7 +843,7 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 - **A match ends at a word boundary.** `^git status` does not allow `git statusx`, and `^ba` is accepted because it does not allow `bash`.
 - **A command that bash can read another way never matches a rule** (`neverMatches`): shell operators, expansions, globs and unbalanced quotes, `find` and `git` flags that write a file or run a program, `git` subcommands that run a program or change the configuration, and unknown `git` flags before the subcommand.
 - **Suggest and match ask the same function.** A command that no rule can allow gets no suggested rule, because the saved rule would be wider than the command and the command would still prompt. A suggested rule is tried on its own command first.
-- **A rule that lets a program run code from its arguments carries a warning.** The TUI shows it before the user saves the rule. Control mode does not send it yet (follow-up 149).
+- **A rule that lets a program run code from its arguments carries a warning.** The TUI shows it before the user saves the rule. Control mode sends it in `pattern_warning`.
 - **The rule checks, the denylist and the sudo check share one list of wrappers and one of shell keywords** (`wrappers.go`). The denylist lets any wrapper flag take a value, so that no value hides a command. The price is that the harmless `sudo -n echo rm -rf /` is denied.
 
 ### Consequences

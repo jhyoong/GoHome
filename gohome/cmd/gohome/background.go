@@ -65,12 +65,12 @@ func waitInBackground(msg, logPath string, wg *sync.WaitGroup, state *agent.Sess
 		slog.Error("cannot let go of the terminal", "err", err)
 	}
 	wg.Wait()
-	return endReason(state, "background_done")
+	return endReason(state, session.EndBackgroundDone)
 }
 
 func endReason(state *agent.SessionState, reason string) string {
 	if state.Session().Parked != nil {
-		return "parked"
+		return session.EndParked
 	}
 	return reason
 }

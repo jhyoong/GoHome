@@ -23,11 +23,10 @@ const (
 var ErrBackgroundDone = errors.New("background run done")
 
 type background struct {
-	policy       BackgroundPolicy
-	sudoPassword string
-	sudoCall     string
-	queued       []agent.UserInput
-	parked       bool
+	policy BackgroundPolicy
+	sudo   *headless.SudoPassword
+	queued []agent.UserInput
+	parked bool
 }
 
 func (f *Frontend) Detach(p BackgroundPolicy, queued []agent.UserInput, sudoPassword string) {
@@ -36,7 +35,7 @@ func (f *Frontend) Detach(p BackgroundPolicy, queued []agent.UserInput, sudoPass
 	if f.isDetached() {
 		return
 	}
-	f.bg = background{policy: p, sudoPassword: sudoPassword, queued: slices.Clone(queued)}
+	f.bg = background{policy: p, sudo: headless.NewSudoPassword(sudoPassword), queued: slices.Clone(queued)}
 	f.pending = nil
 	close(f.detached)
 }
@@ -59,10 +58,7 @@ func (f *Frontend) isDetached() bool {
 func (f *Frontend) decideBackground(req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	pw := f.bg.sudoPassword
-	if pw != "" && req.NeedsSudoPassword {
-		f.bg.sudoCall = req.ToolUseID
-	}
+	pw := f.bg.sudo.For(req)
 	if f.bg.policy != BackgroundPark {
 		return headless.Decide(headless.Policy(f.bg.policy), req, pw), nil
 	}
@@ -71,17 +67,6 @@ func (f *Frontend) decideBackground(req guard.ApprovalRequest) (guard.ApprovalDe
 	}
 	f.bg.parked = true
 	return guard.ApprovalDecision{}, tools.ErrParked
-}
-
-func (f *Frontend) dropRejectedPassword(ev agent.Event) {
-	if ev.Kind != agent.EventToolResult || ev.Result == nil {
-		return
-	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if id := f.bg.sudoCall; id != "" && id == ev.Result.ToolUseID && sudoRejected(ev.Result.Content) {
-		f.bg.sudoPassword = ""
-	}
 }
 
 func (f *Frontend) decideQuestion() error {

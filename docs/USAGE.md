@@ -9,7 +9,7 @@
 
 ## CLI flags
 
-gohome takes flags only. An extra argument prints the usage and exits with code 2. When the TUI cannot start, for example without a terminal, gohome prints the error and exits with code 1; scripts use `--prompt`.
+gohome takes flags only. An extra argument prints the usage and exits with code 2. An empty value, for example from `--session "$ID"` with an unset variable, is an error (exit 2) for `--cwd`, `--model`, `--prompt`, `--session`, `--show-session`, `--stop-session` and `--delete-session`. When the TUI cannot start, for example without a terminal, gohome prints the error and exits with code 1; scripts use `--prompt`.
 
 | Flag | Description |
 |---|---|
@@ -19,7 +19,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `--approve <policy>` | Headless approval policy: `deny` (default), `auto`, `ask` or `yolo`. Requires `--prompt`. See [Headless mode](HEADLESS.md) |
 | `--resume` | Resume the most recent session for the current working directory. If the session cannot be loaded, gohome exits with an error. With no sessions yet, it starts a new one. A session with no messages that another gohome has open is skipped |
 | `--session <id>` | Resume the session of the current folder (or of `--cwd`) with this ID, or with its file name without `.jsonl`. The ID is also in the `gohome: resuming session <id>` line and the `Resumed: <id>` status. Works in the TUI, with `--prompt` and with `--control`. An unknown ID is an error. Cannot be combined with `--resume`. A session that a background run still uses opens a viewer (see [Background runs](BACKGROUND.md)) |
-| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2) |
+| `--cwd <dir>` | Run as if gohome was started in `<dir>`: it sets the working directory first, before settings, sessions and relative paths are resolved. A missing folder is an error (exit 2), except with the four session flags below: they then look for the sessions of that folder |
 | `--prompt <text>` | Run a single prompt headlessly and exit. No `--yolo` needed: calls that are not whitelisted are refused unless `--approve` says otherwise. Use `--prompt -` for interactive JSONL-over-stdin/stdout mode (requires `--verbose`) |
 | `--image <path>` | Attach an image to the `--prompt` message. Can be given more than once. Requires `--prompt <text>`; not allowed with `--prompt -` (use the JSONL `images` field). See [Images](#images) |
 | `--control` | Run one session for another program, over JSON lines on stdin and stdout. Not on Windows. Takes only `--cwd`, `--session`, `--resume`, `--model`, `--auto` and `--yolo`. See [Control mode](CONTROL.md) |

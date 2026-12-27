@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -19,7 +20,7 @@ func TestE2EWebSearchSearXNG(t *testing.T) {
 		t.Skip("GOHOME_E2E_SEARXNG not set")
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 
 	hits, err := tools.NewSearXNG(base, "gohome/e2e", 30*time.Second).Search(ctx, "golang", 3)
@@ -39,18 +40,24 @@ func TestE2EWebSearchSearXNG(t *testing.T) {
 	}
 
 	fetch := tools.WebFetchTool{MaxBytes: 50000, UserAgent: "gohome/e2e", Timeout: 30 * time.Second}
-	input, err := json.Marshal(map[string]string{"url": hits[0].URL})
-	if err != nil {
-		t.Fatal(err)
+	var failures []string
+	for _, h := range hits {
+		input, err := json.Marshal(map[string]string{"url": h.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := fetch.Execute(ctx, input)
+		switch {
+		case err != nil:
+			failures = append(failures, h.URL+": "+err.Error())
+		case res.IsError:
+			failures = append(failures, fmt.Sprintf("%s: %.200s", h.URL, res.Content))
+		default:
+			if !strings.HasPrefix(res.Content, "URL: ") {
+				t.Errorf("fetch content should start with %q, got %.80q", "URL: ", res.Content)
+			}
+			return
+		}
 	}
-	res, err := fetch.Execute(ctx, input)
-	if err != nil {
-		t.Fatalf("web_fetch %s: %v", hits[0].URL, err)
-	}
-	if res.IsError {
-		t.Fatalf("web_fetch %s returned an error result: %.200s", hits[0].URL, res.Content)
-	}
-	if !strings.HasPrefix(res.Content, "URL: ") {
-		t.Errorf("fetch content should start with %q, got %.80q", "URL: ", res.Content)
-	}
+	t.Fatalf("web_fetch could not get any hit:\n%s", strings.Join(failures, "\n"))
 }

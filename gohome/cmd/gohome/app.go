@@ -120,7 +120,7 @@ func (a *app) open(o openOptions, stderr io.Writer) error {
 		return err
 	}
 	if err := a.startState(); err != nil {
-		a.finish("error", stderr)
+		a.finish(session.EndError, stderr)
 		return err
 	}
 	return nil

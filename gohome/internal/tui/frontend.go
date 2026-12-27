@@ -68,7 +68,7 @@ func (f *Frontend) SetProgram(p *tea.Program) {
 
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	if f.isDetached() {
-		f.dropRejectedPassword(ev)
+		f.bg.sudo.DropRejected(ev)
 		return
 	}
 	if f.prog == nil {

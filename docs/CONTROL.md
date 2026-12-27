@@ -1,3 +1,4 @@
+| `pattern_warning` | Why `suggested_pattern` is broad, or `""`. Show it next to the pattern before the user picks `allow_always` |
 # Control mode
 
 `gohome --control` runs one session for another program. The program (the caller) starts gohome as a child process, writes JSON lines to its stdin and reads JSON lines from its stdout. There is no server and no listening socket. Four other flags list, show, stop and delete saved sessions.
@@ -24,7 +25,7 @@ gohome --control --cwd <dir> [--session <id> | --resume] [--model <name>] [--aut
 | `--model <name>` | A model config name from the settings. Without it, `defaultModel` |
 | `--auto`, `--yolo` | Start in that approval mode. Without them, `ask` |
 
-- Any other flag together with `--control` is a usage error (exit 2).
+- Any other flag together with `--control` is a usage error (exit 2). So is an empty value for `--cwd`, `--session` or `--model`.
 - A new session, a resume, or a change of model, project or settings needs a new process.
 - A resumed session uses `--model` or `defaultModel`, not the model it last ran on. A caller that wants the old model passes it.
 - The settings, whitelist and denylist files are read as usual. Control mode cannot change the settings.
@@ -61,7 +62,7 @@ The run that starts with `parked: true` takes up the call that was waiting.
 - The call is checked again with the approval mode and whitelist of the new process. With `--yolo`, `--auto` or a new whitelist rule it can run with no `approval_request`. A client that wants the user to be asked opens the session without `--yolo` and `--auto`.
 - A question is always asked again.
 - `tool_call_done` is not repeated. For a question or a subagent, `tool_started` comes again with the same id, and `session_started` comes again for the subagent.
-- Wait for the `approval_request` or `question_request` before you send SIGTERM. Until the call is asked again, SIGTERM cancels the run, and the parked call is lost.
+- SIGTERM before the call has started, for example while the auto mode classifier checks it, leaves it parked and exits 0. A `run_end` with `parked` can be missing then, when the run had not begun. Once the call runs, which needs no `approval_request` with `--yolo`, `--auto` or a whitelist rule, SIGTERM cancels it.
 - When the call is allowed, its approval is saved to disk before the call runs. If that fails, for example on a full disk, the call does not run and still waits, and the run ends with `outcome` `error`. After that, every `user_message` and `compact` of this process ends with `error` too, and nothing is sent to the model. A `user_message` also gives a `rewound` event with its text. Fix the cause, send `exit`, and open the session again.
 
 ## The pipes
@@ -125,7 +126,7 @@ The reply to a line comes before any line that it causes. After `run_end`, the n
 ## Approvals
 
 ```json
-{"type":"approval_request","id":"call_1","session_id":"li2mhd7h","tool":"shell","summary":"go version","input":{"command":"go version"},"needs_sudo_password":false,"password_only":false,"auto_reason":"","auto_error":"","dir":"","suggested_pattern":"^go version","can_allow_always":true}
+{"type":"approval_request","id":"call_1","session_id":"li2mhd7h","tool":"shell","summary":"go version","input":{"command":"go version"},"needs_sudo_password":false,"password_only":false,"auto_reason":"","auto_error":"","dir":"","suggested_pattern":"^go version","pattern_warning":"","can_allow_always":true}
 ```
 
 | Field | Meaning |
@@ -163,7 +164,7 @@ Rules for `allow_always`:
 - For `shell` and `web_fetch`, when `suggested_pattern` is `""`, the caller must send a `pattern`, else the answer is refused as `invalid`. `can_allow_always` stays `true` there.
 - A caller cannot save a rule for every URL: an empty `pattern` for `web_fetch` means the suggested host, and without one the answer is refused as `invalid`. The TUI can save such a rule.
 - For other tools the rule allows every call of the tool, and `pattern` must be left out.
-- A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A pattern that gohome never allows is refused as `invalid`.
+- A pattern that the caller changed and that is broad is refused as `broad_pattern`, unless `allow_broad` is `true`. A broad `suggested_pattern` that is sent back unchanged, or left out, is saved without `broad_pattern`, because `pattern_warning` already said so. A pattern that gohome never allows is refused as `invalid`.
 - Broad means only that the pattern lets a program run code from its arguments, for example `^node build\.js`. A pattern that is one whole command ending in `$` is not broad, except with `xargs`. Other wide patterns, such as `^rm`, `^git` or `r`, are saved without `broad_pattern`. Show the user the pattern that is saved.
 - `can_allow_always` is `false` for a write to a gohome config or skill folder, for a password-only prompt, and for a sudo command without a suggested pattern.
 - The pattern of a sudo command cannot be changed.
@@ -174,7 +175,7 @@ A call whose input has a known key in the wrong case (`Command`), or the same kn
 
 Send each answer once. A prompt id is the tool call id of the model server. A server that repeats ids could make a resent answer fit the next prompt.
 
-With `GOHOME_SUDO_PASSWORD` set, `needs_sudo_password` is `false`, and there is no password-only prompt. The sudo password is never written to stdout, the log or the session file.
+With `GOHOME_SUDO_PASSWORD` set, `needs_sudo_password` is `false`, and there is no password-only prompt. If sudo rejects that password, gohome forgets it: the call fails with an error in its `tool_result`, and from the next sudo call on, `needs_sudo_password` is `true` and the `sudo_password` of the answer is used. A `sudo_password` from an answer is used for that call only. The sudo password is never written to stdout, the log or the session file.
 
 ## Questions
 
@@ -280,7 +281,7 @@ There is no event for a normal user message, because the caller sent it. `run_do
 
 | Signal | Effect |
 |---|---|
-| SIGTERM | Parks an open prompt, and exits 0. It leaves a run that is already parking alone (also exit 0), for example when stdin was closed just before. Otherwise it cancels the run, if there is one |
+| SIGTERM | Parks an open prompt, and exits 0. It leaves a run that is already parking alone (also exit 0), for example when stdin was closed just before. The call of a [parked session](#parked-sessions) that has not started yet stays parked (exit 0). Otherwise it cancels the run, if there is one |
 | SIGINT | Cancels the run, also at an open prompt. The viewer's stop key and `--stop-session` send it |
 | SIGHUP, SIGPIPE | Caught and dropped. The closed stdin already says that the caller is gone |
 
@@ -289,11 +290,11 @@ There is no event for a normal user message, because the caller sent it. `run_do
 | `0` | After `exit` or a closed stdin, after a park, or at the end of a detached run |
 | `1` | gohome cannot start |
 | `2` | Usage error |
-| `130` | After SIGINT or SIGTERM, also while idle. The exception is a SIGTERM that parks a call or finds one parking (0). SIGTERM right after stdin was closed while idle can also give 130; nothing is lost |
+| `130` | After SIGINT or SIGTERM, also while idle. The exception is a SIGTERM that parks a call, leaves one parked or finds one parking (0). SIGTERM right after stdin was closed while idle can also give 130; nothing is lost |
 
 ## Session commands
 
-One-shot flags that print and exit. Each one takes only `--cwd` besides its own flag, and only one can be given (else exit 2). They read no settings and write no log. `--show-session`, `--stop-session` and `--delete-session` look in the folder of `--cwd` (without it, the current folder). An unknown id gives exit 1, the reason on stderr and nothing on stdout.
+One-shot flags that print and exit. Each one takes only `--cwd` besides its own flag, and only one can be given (else exit 2). An empty id or an empty `--cwd` is a usage error too. They read no settings and write no log. `--show-session`, `--stop-session` and `--delete-session` look in the folder of `--cwd` (without it, the current folder). An unknown id gives exit 1, the reason on stderr and nothing on stdout.
 
 They do not take the session lock to read, so list and show work while a run is active.
 
@@ -315,7 +316,7 @@ One line per top-level session of **all** projects, newest activity first:
 | `live` | A gohome process holds the session |
 | `lockMode` | `foreground` or `background`. Only when `live` is `true` |
 
-A session whose project folder is gone is listed, but cannot be shown or deleted, because `--cwd` must exist.
+A session whose project folder is gone is listed too. To show or delete it, give that folder as `--cwd`: only these flags accept a `--cwd` that does not exist. When the project folder itself was a symlink, give the real path.
 
 ### `--show-session <id>`
 
@@ -334,6 +335,7 @@ One object on one line:
 | `usage` | Token use of the last request |
 | `messages` | The history. After a compaction it holds the summary, not the replaced messages |
 | `subagents` | Array of {`id`, `parentToolUseIDs`, `messages`} |
+| `warnings` | Array of texts, only when there are any: one for each subagent that is left out because its session file cannot be read. The same texts go to stderr, and the exit code is still 0 |
 
 A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `stopReason` is the value of the model server (`server_cancelled` or `server_error` when the server sends one of these two words), or `cancelled` or `error` from gohome. A block of `content` has a `kind`:
 

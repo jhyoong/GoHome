@@ -92,6 +92,9 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 		var steerText string
 		for i := first; i < len(toolUseBlocks); i++ {
 			block := toolUseBlocks[i]
+			if staysParked(ctx, sess) {
+				return a.park(sess, resultBlocks, block.ToolUseID, &ParkedError{ChildID: sess.Parked.ChildID})
+			}
 			if i > first && steerText == "" && firstDenied == nil && ctx.Err() == nil {
 				steerText = a.drainSteer()
 			}
@@ -123,7 +126,7 @@ func (a *Agent) run(ctx context.Context, sess *session.Session, resume *session.
 				switch {
 				case !callStillWaits(err):
 					errors.As(err, &firstDenied)
-				case ctx.Err() == nil:
+				case ctx.Err() == nil || staysParked(ctx, sess):
 					return a.park(sess, resultBlocks, block.ToolUseID, err)
 				default:
 					res = skippedResult(common.SkipCancelled, cancelSkipMsg)
@@ -232,6 +235,10 @@ func (a *Agent) park(sess *session.Session, results []common.Block, id string, e
 	a.save(ev)
 	sess.Parked = &ev
 	return &ParkedError{ToolUseID: id, ChildID: ev.ChildID}
+}
+
+func staysParked(ctx context.Context, sess *session.Session) bool {
+	return sess.Parked != nil && errors.Is(context.Cause(ctx), ErrStopAndPark)
 }
 
 func (a *Agent) markRunFailed(sess *session.Session, err error) {
@@ -426,6 +433,9 @@ func (a *Agent) dispatchTool(
 	ctx = tools.WithSkillTextShown(ctx, skillTextShown(sess.History))
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
+	if staysParked(ctx, sess) {
+		err = tools.ErrParked
+	}
 	if errors.Is(err, tools.ErrParked) {
 		return tools.Result{}, 0, err
 	}
@@ -484,6 +494,9 @@ func (a *Agent) dispatchTool(
 
 	a.mark.blocked = true
 	res, elapsed, err := a.executeCall(sess, block, func() (tools.Result, error) { return tool.Execute(ctx, input) })
+	if block.ToolName == "question" && res.IsError && staysParked(ctx, sess) {
+		return res, elapsed, tools.ErrParked
+	}
 	if errors.Is(err, tools.ErrStopRun) {
 		err = &DeniedError{Tool: block.ToolName, Summary: dec.Summary}
 	}

@@ -47,7 +47,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 	}
 
 	nodes := []fcNode{
-		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2)", Anchor: "cmd/gohome.main"},
+		{ID: "st_flags", Area: "startup", Label: "Parse flags; --version and --config print and exit; an extra argument or an empty value is a usage error (exit 2); --cwd enters the folder first (a missing folder exits 2, but not for the session commands)", Anchor: "cmd/gohome.main"},
 		{ID: "st_modes", Area: "startup", Label: "--auto with --yolo, or --resume with --session: usage error", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_approve", Area: "startup", Label: "--approve only with --prompt; pick the headless policy", Anchor: "cmd/gohome.resolveApprove"},
 		{ID: "st_settings", Area: "startup", Label: "Load settings: global, then project on top; check each value that is set, and the models in use (the one to start and autoMode.model); an error names the file that set the key", Anchor: "internal/config.DiagnoseStartup"},
