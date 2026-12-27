@@ -14,20 +14,45 @@ func CheckModel(s Settings, name string) error {
 	}
 	mc, ok := s.ModelConfig[name]
 	if !ok {
-		return fmt.Errorf("model config %q not found: check ~/.gohome/settings.json", name)
+		err := fmt.Errorf("model config %q not found", name)
+		if name == s.DefaultModel {
+			return s.nameFile(atKey(err, "defaultModel"))
+		}
+		return s.nameFile(atKey(err, "modelConfig", name))
 	}
 	_, err := ResolveModel(name, mc)
-	return err
+	return s.nameFile(err)
+}
+
+func CheckUsedModels(s Settings, name string) error {
+	if err := CheckModel(s, name); err != nil {
+		return err
+	}
+	return checkClassifierModel(s)
+}
+
+func checkOwnModels(s Settings) error {
+	if s.DefaultModel == "" {
+		return checkClassifierModel(s)
+	}
+	return CheckUsedModels(s, s.DefaultModel)
+}
+
+func checkClassifierModel(s Settings) error {
+	if s.AutoMode == nil || s.AutoMode.Model == "" {
+		return nil
+	}
+	return CheckModel(s, s.AutoMode.Model)
 }
 
 func DiagnoseStartup(globalPath, projectPath, modelFlag string) (s Settings, broken bool, err error) {
 	s, err = Load(globalPath, projectPath)
 	if err == nil {
-		name := modelFlag
-		if name == "" {
-			name = s.DefaultModel
+		if modelFlag == "" {
+			err = CheckUsedModels(s, s.DefaultModel)
+		} else if err = CheckUsedModels(s, modelFlag); err != nil && checkOwnModels(s) == nil {
+			return s, false, err
 		}
-		err = CheckModel(s, name)
 	}
 	if err == nil {
 		return s, false, nil
@@ -37,8 +62,8 @@ func DiagnoseStartup(globalPath, projectPath, modelFlag string) (s Settings, bro
 
 func globalBroken(globalPath, projectPath string) bool {
 	gs, err := Load(globalPath, "")
-	if err == nil && gs.DefaultModel != "" {
-		err = CheckModel(gs, gs.DefaultModel)
+	if err == nil {
+		err = checkOwnModels(gs)
 	}
 	if err == nil {
 		return false
@@ -52,7 +77,7 @@ func globalBroken(globalPath, projectPath string) bool {
 		return false
 	}
 	for name, mc := range ps.ModelConfig {
-		if _, err := ResolveModel(name, mc); err != nil {
+		if _, err := ResolveModel(name, mc); err != nil && !errors.Is(err, errRequired) {
 			return false
 		}
 	}

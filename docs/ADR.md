@@ -65,7 +65,7 @@ The global and project settings were merged field by field in Go code. A project
 ### Consequences
 
 - One merge rule for all keys. New settings fields need no merge code.
-- A value of the wrong type is an error that names the file.
+- A value of the wrong type is an error that names the file. A check of the merged settings looks up which file set the key and names that file.
 
 ## ADR-005: Auto-compaction is on by default, and uses the context window of the active model
 
@@ -376,8 +376,8 @@ Merged into ADR-024.
 ### Decision
 
 - **Merge, not replace.** The wizard sets the keys it asks about and keeps every other key, also keys it does not know. Two exceptions: it removes model fields that the chosen wire does not use, and all of `webSearch` when web search is off. The denylist step only adds missing built-in patterns.
-- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored.
-- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file.
+- **Broken means that it stops the start.** There is no version number in the file. A file that loads is used as it is, and unknown keys are ignored. `wire`, `baseURL` and `modelName` are required only in the model configs that are used (the default model or `--model`, and `autoMode.model`), so an unfinished second config does not stop the start.
+- **The global file is repaired only when it is at fault.** The merged settings must fail, the global file must fail on its own, and the project file must be fine on its own. So a global file that is complete only with the project file never starts a repair. A wrong `--model` is not a broken file, also when it names an unfinished config: the wizard sets the default model, so it would not repair that one.
 - **A project file is never changed.** When it is at fault, an interactive start skips it for that run, so an old project file cannot lock the user out.
 - **A repair keeps what still works.** gohome makes a backup and writes the wizard's values. Then it adds the other old settings one at a time, and keeps each one only if the file still loads. Leaving without a save exits with the original error.
 - **The wizard never saves a file that would not load** together with the project file of the current folder.

@@ -57,6 +57,8 @@ The caller answers with one entry per question, in the same order:
 
 **Notices.** Plain-text mode also prints each notice on stderr, for example `gohome: Retry 2/3 in 4s: <error>`, an empty or cut off reply of the model, or a compaction failure, so a long retry loop does not look like a hang. Notices from a subagent start with `gohome: subagent <id>:`. JSONL mode emits them as events with `"kind":"notice"`. `--silent` turns off both the notice and denied lines; errors are still printed. Warnings at the start, for example about a skipped whitelist rule, denylist entry or skill, go to stderr in both modes, also with `--silent`. Control characters in the text on stderr are written as escapes, such as `\x1b`, because the text can come from a server or from a settings file. This holds for errors before the run starts too. The reply on stdout is not changed.
 
+**Long runs.** For a slow server or a run that may take all night, raise the timeouts and the retries first. See [Slow servers and overnight runs](CONFIGURATION.md#slow-servers-and-overnight-runs).
+
 **Exit codes:**
 
 | Code | Meaning |

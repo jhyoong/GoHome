@@ -139,7 +139,7 @@ func (w *ConfigWizard) check(obj map[string]json.RawMessage) error {
 	if err != nil {
 		return err
 	}
-	return config.CheckModel(s, w.configName)
+	return config.CheckUsedModels(s, w.configName)
 }
 
 func editObject(obj map[string]json.RawMessage, key string, fn func(map[string]json.RawMessage)) {

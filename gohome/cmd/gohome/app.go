@@ -285,7 +285,7 @@ func buildRegistry(s config.Settings, set *skills.Set) (*tools.Registry, error) 
 		AllowCdOutsideProject: s.ShellAllowCdOutsideProject,
 	})
 	if ws := s.WebSearch; ws != nil {
-		if err := ws.Validate(); err != nil {
+		if err := s.CheckWebSearch(); err != nil {
 			return nil, fmt.Errorf("webSearch config error: %w", err)
 		}
 		ua := "gohome/" + version
@@ -299,13 +299,13 @@ func buildRegistry(s config.Settings, set *skills.Set) (*tools.Registry, error) 
 }
 
 func newClient(s config.Settings, name string) (common.Client, config.ModelConfig, error) {
-	mc, ok := s.ModelConfig[name]
-	if !ok {
-		return nil, mc, fmt.Errorf("model config %q not found", name)
+	mc := s.ModelConfig[name]
+	if err := config.CheckModel(s, name); err != nil {
+		return nil, mc, err
 	}
-	key, err := config.ResolveAPIKey(mc)
+	key, err := s.ModelAPIKey(name)
 	if err != nil {
-		return nil, mc, fmt.Errorf("model config %q: %w", name, err)
+		return nil, mc, err
 	}
 	client, err := llm.New(mc, key, s.Retry)
 	if err != nil {
