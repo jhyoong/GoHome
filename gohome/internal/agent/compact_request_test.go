@@ -11,9 +11,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 )
 
-func userText(text string) common.Message {
-	return common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: text}}}
-}
+func userText(text string) common.Message { return textMsg(common.RoleUser, text) }
 
 func toolSteps(n int) []common.Message {
 	var out []common.Message
@@ -27,10 +25,7 @@ func toolSteps(n int) []common.Message {
 
 func compactHistory(t *testing.T, hist []common.Message) ([]common.Message, *llmtest.Client, error) {
 	t.Helper()
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
-		{Kind: common.EventTextDelta, TextDelta: "the summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}}}
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("the summary")}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = hist
 	err := a.compact(context.Background(), sess, true)

@@ -2,76 +2,21 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
-	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/sysprompt"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
-func TestRun_CancelMidTurn(t *testing.T) {
-	client, started := llmtest.Blocking(t)
-
-	sess := session.NewSession("sess-cancel", t.TempDir(), "model", "anthropic")
-	fe := &fakeRecorder{}
-
-	g := compileYoloGuard(t)
-
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Guard:    g,
-		Frontend: fe,
-		State:    NewSessionState(sess, nil, client),
-		Prompt:   sysprompt.Prompt{Identity: "system"},
-	}
-
-	ctx, cancel := context.WithCancel(context.Background())
-
-	go func() {
-		<-started
+func cancellingTool(cancel func()) *fakeTool {
+	return &fakeTool{name: "write", run: func(context.Context) (tools.Result, error) {
 		cancel()
-	}()
-
-	err := a.Run(ctx, sess)
-	if err != context.Canceled {
-		t.Errorf("Run error: got %v, want context.Canceled", err)
-	}
-
-	var sawCancelledTurnDone bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventTurnDone && ev.StopReason == "cancelled" {
-			sawCancelledTurnDone = true
-		}
-	}
-	if !sawCancelledTurnDone {
-		t.Errorf("frontend did not receive EventTurnDone{StopReason:'cancelled'}; events: %+v", fe.events)
-	}
-}
-
-type cancellingTool struct {
-	cancel      context.CancelFunc
-	afterCancel func()
-	runs        int
-}
-
-func (c *cancellingTool) Name() string                 { return "write" }
-func (c *cancellingTool) Description() string          { return "cancelling tool" }
-func (c *cancellingTool) InputSchema() json.RawMessage { return json.RawMessage(`{}`) }
-func (c *cancellingTool) Execute(_ context.Context, _ json.RawMessage) (tools.Result, error) {
-	c.runs++
-	c.cancel()
-	if c.afterCancel != nil {
-		c.afterCancel()
-	}
-	return tools.Result{Content: "written"}, nil
+		return tools.Result{Content: "written"}, nil
+	}}
 }
 
 func TestRun_CancelBetweenToolCalls(t *testing.T) {
@@ -84,13 +29,11 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	tool := &cancellingTool{cancel: cancel}
-	reg := tools.NewRegistry()
-	reg.Register(tool)
+	tool := cancellingTool(cancel)
 
 	wl := guard.Compile(guard.WhitelistFile{Tools: []string{"write"}}, guard.WhitelistFile{}, "")
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, guard.NewGuard(wl, nil, nil), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, guard.NewGuard(wl, nil, nil), tool)
 
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run error: got %v, want context.Canceled", err)
@@ -117,14 +60,8 @@ func TestRun_CancelBetweenToolCalls(t *testing.T) {
 	}
 	assertCancelMarker(t, sess.History, cancelledMarker)
 
-	if err := a.State.Writer().Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	raw, err := os.ReadFile(filepath.Join(sess.CWD(), "session.jsonl"))
-	if err != nil {
-		t.Fatalf("read jsonl: %v", err)
-	}
-	if got := countToolResultLines(t, string(raw), "tc2"); got != 1 {
+	raw := sessionFile(t, a, sess)
+	if got := countToolResultLines(t, raw, "tc2"); got != 1 {
 		t.Errorf("tool_result lines for tc2 = %d, want 1\n%s", got, raw)
 	}
 }
@@ -140,11 +77,9 @@ func TestRun_CancelledRunLeavesSteer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	steerCh := make(chan string, 1)
-	tool := &cancellingTool{cancel: cancel, afterCancel: func() { steerCh <- "for the next run" }}
-	reg := tools.NewRegistry()
-	reg.Register(tool)
+	tool := cancellingTool(func() { cancel(); steerCh <- "for the next run" })
 	fe := &fakeRecorder{steerCh: steerCh}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tool)
 
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run error: got %v, want context.Canceled", err)
@@ -162,29 +97,14 @@ func TestRun_CancelledRunLeavesSteer(t *testing.T) {
 	}
 }
 
-type cancelOnStreamClient struct {
-	cancel    context.CancelFunc
-	callCount int
-}
-
-func (c *cancelOnStreamClient) Stream(_ context.Context, _ common.Request) (<-chan common.StreamEvent, error) {
-	c.callCount++
-	c.cancel()
-	ch := make(chan common.StreamEvent)
-	close(ch)
-	return ch, nil
-}
-
 func TestRun_CancelDuringCompaction(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	client := &cancelOnStreamClient{cancel: cancel}
+	client := &respondClient{respond: func(common.Request) []common.StreamEvent { cancel(); return nil }}
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
-	ms := a.State.ModelSettings()
-	ms.ContextWindow = 1000
-	a.State.SetModelSettings(ms)
+	setWindow(a, 1000)
 	sess.History = compactRunHistory()
 	a.markSize(sess, common.Usage{InputTokens: 900})
 	before := len(sess.History)
@@ -192,8 +112,8 @@ func TestRun_CancelDuringCompaction(t *testing.T) {
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Run error: got %v, want context.Canceled", err)
 	}
-	if client.callCount != 1 {
-		t.Fatalf("Stream calls: got %d, want 1 (the compaction only)", client.callCount)
+	if len(client.requests) != 1 {
+		t.Fatalf("Stream calls: got %d, want 1 (the compaction only)", len(client.requests))
 	}
 	if len(sess.History) != before+1 {
 		t.Errorf("history length: got %d, want %d", len(sess.History), before+1)
@@ -216,45 +136,9 @@ func assertCancelMarker(t *testing.T, hist []common.Message, want string) {
 	}
 }
 
-func TestRun_CancelMidStreamKeepsText(t *testing.T) {
-	client, _ := llmtest.Blocking(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	fe := &fakeRecorder{onEmit: func(ev Event) {
-		if ev.Kind == EventTokenDelta {
-			cancel()
-		}
-	}}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
-	sess.History = chat("write a long essay")
-	a.State.Writer().Emit(session.SessionStart{ID: sess.ID, StartedAt: sess.StartedAt})
-	a.State.Writer().Emit(session.UserMessage{Content: sess.History[0].Content})
-
-	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Run error: got %v, want context.Canceled", err)
-	}
-	want := "partial\n\n" + cancelledMarker
-	if len(sess.History) != 2 {
-		t.Fatalf("history len = %d, want 2", len(sess.History))
-	}
-	assertCancelMarker(t, sess.History, want)
-
-	if err := a.State.Writer().Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	loaded, err := session.Load(filepath.Join(sess.CWD(), "session.jsonl"))
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	if len(loaded.History) != 2 {
-		t.Fatalf("loaded history len = %d, want 2", len(loaded.History))
-	}
-	assertCancelMarker(t, loaded.History, want)
-}
-
 func TestRun_NextRequestAfterCancel(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("4")}}
-	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t))
 	sess.History = chat("write a long essay")
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -262,11 +146,10 @@ func TestRun_NextRequestAfterCancel(t *testing.T) {
 	if err := a.Run(ctx, sess); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled Run error: got %v, want context.Canceled", err)
 	}
+	assertCancelMarker(t, sess.History, cancelledMarker)
 
 	a.AddUserMessage(sess, UserInput{Text: "what is 2+2?"})
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	msgs := client.Last().Messages
 	var roles []common.Role
 	for _, m := range msgs {

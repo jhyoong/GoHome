@@ -26,9 +26,7 @@ func TestModelSwitchDuringTurn_NoRace(t *testing.T) {
 		}
 	}()
 	for i := 0; i < 100; i++ {
-		if _, err := a.Turn(context.Background(), sess); err != nil {
-			t.Fatalf("Turn: %v", err)
-		}
+		mustTurn(t, a, sess)
 	}
 	<-done
 }
@@ -62,9 +60,7 @@ func TestSpawn_ChildUsesActiveModelSettings(t *testing.T) {
 	want := ModelSettings{Name: "switched", ConfigName: "cfg2", MaxTokens: 777, Thinking: common.ThinkingModeBudget, ThinkingBudget: 55, ReasoningEffort: "low"}
 	a.State.SetModelSettings(want)
 
-	if _, _, err := a.Spawn(context.Background(), "task", "", ""); err != nil {
-		t.Fatalf("Spawn: %v", err)
-	}
+	mustSpawn(t, a, context.Background(), "task", "", "")
 	req := client.Last()
 	if req.Model != want.Name || req.MaxTokens != want.MaxTokens ||
 		req.Thinking != want.Thinking || req.ThinkingBudget != want.ThinkingBudget || req.ReasoningEffort != want.ReasoningEffort {
@@ -99,16 +95,12 @@ func TestSpawn_ModelSwitchKeepsPair(t *testing.T) {
 			a.State.SetModelSettings(ModelSettings{Name: "model-a"})
 			resumeID := ""
 			if resume {
-				if _, _, err := a.Spawn(context.Background(), "first", "", ""); err != nil {
-					t.Fatalf("Spawn: %v", err)
-				}
+				mustSpawn(t, a, context.Background(), "first", "", "")
 				resumeID = "parent-sess-sub-1"
 			}
 
 			fe.switchModel = func() { a.State.SetClientAndModel(clientB, ModelSettings{Name: "model-b"}) }
-			if _, _, err := a.Spawn(context.Background(), "task", "", resumeID); err != nil {
-				t.Fatalf("Spawn: %v", err)
-			}
+			mustSpawn(t, a, context.Background(), "task", "", resumeID)
 			for _, req := range clientB.Requests() {
 				t.Errorf("client of model-b got a request for %q", req.Model)
 			}
@@ -120,10 +112,7 @@ func TestSpawn_ModelSwitchKeepsPair(t *testing.T) {
 }
 
 func TestCompact_ModelSwitchKeepsPair(t *testing.T) {
-	summary := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	summary := finalTurn("summary")
 	clientA := &llmtest.Client{Events: summary}
 	clientB := &llmtest.Client{Events: summary}
 	sess := session.NewSession("s1", t.TempDir(), "a", "cfg")

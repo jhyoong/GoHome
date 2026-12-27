@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"testing"
 
@@ -59,23 +58,14 @@ func TestResumeParked_StopBeforeTheCallStartsParksAgain(t *testing.T) {
 	}
 }
 
-type runFuncTool struct {
-	fakeTool
-	run func() tools.Result
-}
-
-func (f *runFuncTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
-	return f.run(), nil
-}
-
 func TestResumeParked_StopAfterTheCallStartedCancels(t *testing.T) {
 	r := newParkRig(t)
 	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
 	p := r.start(&approver{})
 	ctx, stop := context.WithCancelCause(context.Background())
-	p.a.Tools.Register(&runFuncTool{fakeTool{name: "fake"}, func() tools.Result {
+	p.a.Tools.Register(&fakeTool{name: "fake", run: func(context.Context) (tools.Result, error) {
 		stop(ErrStopAndPark)
-		return tools.Result{Content: "half done", IsError: true}
+		return tools.Result{Content: "half done", IsError: true}, nil
 	}})
 	if err := p.a.ResumeParked(ctx, p.sess); !errors.Is(err, context.Canceled) {
 		t.Errorf("ResumeParked = %v, want Canceled", err)
@@ -93,7 +83,7 @@ func TestResumeParked_StopAfterTheCallStartedCancels(t *testing.T) {
 func TestResumeParked_StopAtAQuestionParksAgain(t *testing.T) {
 	r := newParkRig(t)
 	p := r.start(&approver{}, toolUseTurn("q1", "question", dbQuestion))
-	p.a.Tools.Register(tools.QuestionTool{Asker: &parkAsker{}})
+	p.a.Tools.Register(tools.QuestionTool{Asker: parkAsker{}})
 	if err := p.a.Run(context.Background(), p.sess); !errors.Is(err, tools.ErrParked) {
 		t.Fatalf("Run = %v, want ErrParked", err)
 	}

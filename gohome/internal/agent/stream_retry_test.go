@@ -19,25 +19,23 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/openai"
 )
 
-var okEvents = []common.StreamEvent{
-	{Kind: common.EventTextDelta, TextDelta: "ok"},
-	{Kind: common.EventTurnDone, StopReason: "end_turn"},
-}
-
 var errOverloadedBusy = fmt.Errorf("%w: busy", common.ErrOverloaded)
 
-func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
+func TestTurn_FailedStream(t *testing.T) {
+	partial := common.StreamEvent{Kind: common.EventTextDelta, TextDelta: "partial"}
 	cases := []struct {
 		name    string
 		first   []common.StreamEvent
 		wantErr error
 	}{
+		{"closed after text", []common.StreamEvent{partial}, common.ErrStreamEndedEarly},
+		{"error after text", []common.StreamEvent{partial, {Kind: common.EventError, Err: context.DeadlineExceeded}}, context.DeadlineExceeded},
 		{"closed with no events", []common.StreamEvent{}, common.ErrStreamEndedEarly},
 		{"overloaded", []common.StreamEvent{{Kind: common.EventError, Err: errOverloadedBusy}}, common.ErrOverloaded},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, okEvents}}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{tc.first, finalTurn("ok")}}
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, client, fe)
 
@@ -46,6 +44,9 @@ func TestTurn_LeavesStreamRetriesToClient(t *testing.T) {
 			}
 			if n := fe.count(EventError); n != 1 {
 				t.Errorf("error events = %d, want 1", n)
+			}
+			if len(sess.History) != 0 || fe.count(EventTurnDone) != 0 {
+				t.Errorf("history = %+v, %d turn_done events; want none", sess.History, fe.count(EventTurnDone))
 			}
 		})
 	}
@@ -79,9 +80,7 @@ func TestCompact_EarlyStreamFailureRetried(t *testing.T) {
 	a, sess, _ := newTestAgent(t, anthropic.New(config.ModelConfig{BaseURL: srv.URL, ModelName: "m"}, "k", policy), fe)
 	sess.History = chat("first", "reply", strings.Repeat("s", 40), strings.Repeat("r", 40), "third", "reply3", "fourth", "reply4")
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
+	compactOnce(t, a, sess)
 	if n := atomic.LoadInt32(&count); n != 2 {
 		t.Errorf("requests = %d, want 2", n)
 	}
@@ -140,9 +139,7 @@ func TestTurn_EarlyStreamFailureRetriedOnBothWires(t *testing.T) {
 			fe := &fakeRecorder{}
 			a, sess, _ := newTestAgent(t, c.client(srv.URL), fe)
 
-			if _, err := a.Turn(context.Background(), sess); err != nil {
-				t.Fatalf("Turn: %v", err)
-			}
+			mustTurn(t, a, sess)
 			if n := atomic.LoadInt32(&count); n != 2 {
 				t.Errorf("requests = %d, want 2", n)
 			}

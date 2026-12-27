@@ -54,17 +54,12 @@ func TestRun_WrongKeyIsNotRun(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			reg := tools.NewRegistry()
-			reg.Register(tools.ShellTool{})
-			reg.Register(tools.WriteTool{})
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("t1", tc.tool, tc.input), finalTurn("ok")}}
 			ap := &approver{}
 			fe := &fakeRecorder{approvalFunc: ap.approve}
-			a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
+			a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), tools.ShellTool{}, tools.WriteTool{})
 
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			checkNotRun(t, sess.History, "t1", tc.key, tc.want, marker)
 			if len(ap.asked) != 0 {
 				t.Errorf("asked for %v, want no prompt", ap.asked)
@@ -83,9 +78,7 @@ func TestRun_WrongKeyInSubagentIsNotRun(t *testing.T) {
 	ap := &approver{}
 	p := r.start(ap, toolTurn("", "subagent:s1"), toolUseTurn("c1", "shell", in), finalTurn("child"), finalTurn("parent"))
 	p.a.Tools.Register(tools.ShellTool{})
-	if err := p.a.Run(context.Background(), p.sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, p.a, p.sess)
 	r.stop(p)
 	checkNotRun(t, r.load(r.childPath()).History, "c1", "Command", "command", marker)
 	if !slices.Equal(ap.asked, []string{"s1"}) {

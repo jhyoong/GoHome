@@ -14,7 +14,6 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 type fakeStateClient struct {
@@ -73,14 +72,6 @@ func (f swapFixture) checkSwapped(t *testing.T) {
 	}
 }
 
-func TestSwapWhileIdle(t *testing.T) {
-	f := newSwapFixture(t)
-	if err := f.st.Swap(f.target); err != nil {
-		t.Fatalf("Swap: %v", err)
-	}
-	f.checkSwapped(t)
-}
-
 func TestSwapRefusedDuringARun(t *testing.T) {
 	f := newLockedSwapFixture(t)
 	writer, lock := f.st.Writer(), f.st.SessionLock()
@@ -114,7 +105,8 @@ func TestSwapRefusedDuringARun(t *testing.T) {
 }
 
 func TestSwapError(t *testing.T) {
-	f := newSwapFixture(t)
+	f := newLockedSwapFixture(t)
+	old, targetPath := f.st.SessionLock(), f.target.Path
 	blocker := filepath.Join(t.TempDir(), "blocker")
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -126,6 +118,11 @@ func TestSwapError(t *testing.T) {
 	}
 	if got := f.st.Session().ID; got != "s1" {
 		t.Errorf("session = %q, want s1 after a failed swap", got)
+	}
+	sessiontest.CheckLive(t, targetPath, false)
+	sessiontest.CheckLive(t, f.oldPath, true)
+	if f.st.SessionLock() != old {
+		t.Error("SessionLock changed after a failed swap")
 	}
 	f.st.Writer().Emit(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "still saved"}}})
 	if err := f.st.Writer().Close(); err != nil {
@@ -240,7 +237,7 @@ func TestIdleBeforeRunDone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{finalTurn("done")}}
 			fe := &fakeRecorder{}
-			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+			a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 			sess.History = chat("hello")
 			dir := t.TempDir()
 			target := SwapTarget{Session: session.NewSession("next", dir, "m", "ep"), Path: filepath.Join(dir, "next.jsonl"), New: true}
@@ -291,23 +288,4 @@ func TestSwapMovesLock(t *testing.T) {
 		t.Error("SessionLock is not the lock of the new session")
 	}
 	f.checkSwapped(t)
-}
-
-func TestSwapErrorReleasesTargetLock(t *testing.T) {
-	f := newLockedSwapFixture(t)
-	old, targetPath := f.st.SessionLock(), f.target.Path
-	blocker := filepath.Join(t.TempDir(), "blocker")
-	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	f.target.Path = filepath.Join(blocker, "s2.jsonl")
-
-	if err := f.st.Swap(f.target); err == nil {
-		t.Fatal("Swap: want an error for a bad path")
-	}
-	sessiontest.CheckLive(t, targetPath, false)
-	sessiontest.CheckLive(t, f.oldPath, true)
-	if f.st.SessionLock() != old {
-		t.Error("SessionLock changed after a failed swap")
-	}
 }

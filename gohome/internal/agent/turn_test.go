@@ -52,18 +52,7 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 
-	dir := t.TempDir()
-	path := filepath.Join(dir, "session.jsonl")
-	w := sessiontest.OpenWriter(t, path)
-
-	sess := session.NewSession("sess-test", dir, "claude-3-5-haiku", "anthropic")
-	a := &Agent{
-		Tools:    tools.NewRegistry(),
-		Frontend: fe,
-		State:    NewSessionState(sess, w, client),
-		Prompt:   sysprompt.Prompt{Identity: "system prompt"},
-	}
-
+	a, sess, w := newTestAgent(t, client, fe)
 	_, err := a.Turn(context.Background(), sess)
 	if err != nil {
 		t.Fatalf("Turn: %v", err)
@@ -111,7 +100,7 @@ func TestTurn_TextDeltaAndTurnDone(t *testing.T) {
 		t.Errorf("turn_done StopReason: got %q, want %q", fe.events[3].StopReason, "end_turn")
 	}
 
-	lines := readJSONLEvents(t, w, path)
+	lines := readJSONLEvents(t, w, filepath.Join(sess.CWD(), "session.jsonl"))
 	var foundAssistant bool
 	for _, m := range lines {
 		var typStr string
@@ -171,45 +160,9 @@ func TestTurn_ToolUseBlock(t *testing.T) {
 		t.Errorf("ToolName: got %q, want read", blocks[1].ToolName)
 	}
 
-	var sawToolDone bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventToolCallDone {
-			sawToolDone = true
-			if ev.ToolCallID != "tc1" {
-				t.Errorf("ToolCallID: got %q, want tc1", ev.ToolCallID)
-			}
-		}
+	if ev, ok := fe.first(EventToolCallDone); !ok || ev.ToolCallID != "tc1" {
+		t.Errorf("tool_call_done event = %+v", ev)
 	}
-	if !sawToolDone {
-		t.Errorf("no EventToolCallDone in frontend events")
-	}
-}
-
-func TestTurn_StreamError(t *testing.T) {
-	streamErr := context.DeadlineExceeded
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "partial"},
-		{Kind: common.EventError, Err: streamErr},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	_, err := a.Turn(context.Background(), sess)
-	if err == nil {
-		t.Fatal("expected error from Turn, got nil")
-	}
-
-	var sawErr bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventError {
-			sawErr = true
-		}
-	}
-	if !sawErr {
-		t.Errorf("frontend did not receive EventError")
-	}
-	_ = sess
 }
 
 func TestTurn_ThinkingThenText(t *testing.T) {
@@ -324,9 +277,7 @@ func TestTurn_BlocksInArrivalOrder(t *testing.T) {
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 
-	if _, err := a.Turn(context.Background(), sess); err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
+	mustTurn(t, a, sess)
 
 	want := []common.Block{
 		{Kind: common.BlockThinking, Text: "first thought", Signature: "sig-1"},
@@ -360,9 +311,7 @@ func TestTurn_EmptyThinkingWithoutSignatureSkipped(t *testing.T) {
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 
-	if _, err := a.Turn(context.Background(), sess); err != nil {
-		t.Fatalf("Turn: %v", err)
-	}
+	mustTurn(t, a, sess)
 	got := sess.History[0].Content
 	if len(got) != 1 || got[0].Kind != common.BlockText {
 		t.Fatalf("blocks = %+v, want only the text block", got)

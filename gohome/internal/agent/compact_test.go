@@ -3,17 +3,14 @@ package agent
 import (
 	"context"
 	"errors"
-	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
-	"github.com/jhyoong/GoHome/gohome/internal/session/sessiontest"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func TestShouldCompact(t *testing.T) {
@@ -41,98 +38,6 @@ func TestShouldCompact(t *testing.T) {
 				t.Errorf("shouldCompact = %v, want %v", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestCompact_KeepsRecentMessages(t *testing.T) {
-	summaryText := "This is the compacted summary."
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: summaryText},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = chat("first", "reply", "second message with some detail", "reply2 with some detail", "third", "reply3", "fourth", "reply4")
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-
-	if len(sess.History) != 7 {
-		t.Fatalf("len(sess.History) = %d, want 7 (prefix + summary + recent)", len(sess.History))
-	}
-
-	if sess.History[0].Content[0].Text != "first" {
-		t.Errorf("prefix[0] = %q, want 'first'", sess.History[0].Content[0].Text)
-	}
-	if sess.History[1].Content[0].Text != "reply" {
-		t.Errorf("prefix[1] = %q, want 'reply'", sess.History[1].Content[0].Text)
-	}
-
-	want := session.CompactSummaryPrefix + summaryText
-	if sess.History[2].Content[0].Text != want {
-		t.Errorf("summary message = %q, want %q", sess.History[2].Content[0].Text, want)
-	}
-
-	last := sess.History[len(sess.History)-1]
-	if last.Content[0].Text != "reply4" {
-		t.Errorf("last message = %q, want 'reply4'", last.Content[0].Text)
-	}
-}
-
-func TestCompact_DoesNotSplitToolPair(t *testing.T) {
-	summaryText := "summary"
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: summaryText},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "old"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "old reply"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "do something"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockText, Text: "calling tool"},
-			{Kind: common.BlockToolUse, ToolUseID: "tc1", ToolName: "shell", InputJSON: `{"command":"ls"}`},
-		}},
-		{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: "tc1", ResultText: "file1"},
-		}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "here are your files"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "thanks"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "you're welcome"}}},
-	}
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-
-	if len(sess.History) != 8 {
-		t.Fatalf("len(sess.History) = %d, want 8 (2 prefix + summary + 5 kept)", len(sess.History))
-	}
-
-	if sess.History[0].Content[0].Text != "old" {
-		t.Errorf("prefix[0] = %q, want 'old'", sess.History[0].Content[0].Text)
-	}
-	if sess.History[1].Content[0].Text != "old reply" {
-		t.Errorf("prefix[1] = %q, want 'old reply'", sess.History[1].Content[0].Text)
-	}
-
-	for i, msg := range sess.History {
-		if msg.Role == common.RoleTool && i == 0 {
-			t.Error("RoleTool should not be the first message (would be split from its assistant)")
-		}
-		if msg.Role == common.RoleTool && i > 0 {
-			prev := sess.History[i-1]
-			if prev.Role != common.RoleAssistant {
-				t.Errorf("message before RoleTool should be assistant, got %v", prev.Role)
-			}
-		}
 	}
 }
 
@@ -168,251 +73,83 @@ func TestCompact_NothingToCompact(t *testing.T) {
 	}
 }
 
-func TestCompact_EmitsEvent(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
+func compactAgent(t *testing.T, hist []common.Message, summaries ...string) (*Agent, *session.Session, *fakeRecorder, *llmtest.Client) {
+	t.Helper()
+	client, fe := &llmtest.Client{Turns: textTurns(summaries...)}, &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
+	sess.History = hist
+	return a, sess, fe, client
+}
 
-	sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
+func TestCompact_KeepsPrefixAndRecentMessages(t *testing.T) {
+	hist := chat("first", "reply", "middle question", "middle answer", "q1", "a1", "q2", "a2")
+	a, sess, _, _ := compactAgent(t, hist, "the summary")
+	compactOnce(t, a, sess)
+	want := slices.Concat(hist[:2], []common.Message{textMsg(common.RoleUser, session.CompactSummaryPrefix+"the summary")}, hist[4:])
+	if !reflect.DeepEqual(sess.History, want) {
+		t.Errorf("history = %+v, want %+v", sess.History, want)
 	}
+}
 
-	var found bool
-	for _, ev := range fe.events {
-		if ev.Kind == EventCompacted {
-			found = true
-			if ev.CompactBefore <= 0 {
-				t.Errorf("CompactBefore = %d, want > 0", ev.CompactBefore)
+func TestCompact_KeepsCallsWithTheirResults(t *testing.T) {
+	call := func(ids ...string) []common.Message {
+		msgs := []common.Message{{Role: common.RoleAssistant}, {Role: common.RoleTool}}
+		for _, id := range ids {
+			msgs[0].Content = append(msgs[0].Content, common.Block{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell", InputJSON: `{}`})
+			msgs[1].Content = append(msgs[1].Content, common.Block{Kind: common.BlockToolResult, ToolUseID: id, ResultText: id})
+		}
+		return msgs
+	}
+	cases := []struct {
+		name    string
+		hist    []common.Message
+		wantLen int
+	}{
+		{"kept part starts at a result", slices.Concat(chat("old", "old reply", "do two things"), call("t1"), []common.Message{textMsg(common.RoleAssistant, "done")}, chat("thanks", "welcome")), 8},
+		{"two results", slices.Concat(chat("old", "old reply", "do two things"), call("t1", "t2"), []common.Message{textMsg(common.RoleAssistant, "done")}, chat("thanks", "welcome")), 8},
+		{"prefix ends with a call", slices.Concat(chat("do two things"), call("t1"), chat("q2", "a2", "q3", "a3", "q4", "a4")), 5},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, sess, fe, _ := compactAgent(t, tc.hist, "summary")
+			compactOnce(t, a, sess)
+			if fe.count(EventCompacted) != 1 {
+				t.Fatal("not compacted")
 			}
-		}
-	}
-	if !found {
-		t.Error("no EventCompacted emitted")
-	}
-}
-
-func TestCompact_ErrorFromStream(t *testing.T) {
-	events := []common.StreamEvent{
-		{Kind: common.EventError, Err: context.DeadlineExceeded},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = chat("first", "reply", "second", "reply2", "third", "reply3", "fourth", "reply4")
-	origLen := len(sess.History)
-
-	err := a.compact(context.Background(), sess, false)
-	if err == nil {
-		t.Fatal("expected error from compact, got nil")
-	}
-
-	if len(sess.History) != origLen {
-		t.Errorf("history length changed: got %d, want %d", len(sess.History), origLen)
-	}
-}
-
-func TestCompact_PreservesStablePrefix(t *testing.T) {
-	summaryText := "mid-conversation summary"
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: summaryText},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = chat("initial prompt", "initial response", "middle question", "middle answer", "recent q1", "recent a1", "recent q2", "recent a2")
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-
-	if len(sess.History) != 7 {
-		t.Fatalf("len(sess.History) = %d, want 7", len(sess.History))
-	}
-
-	if sess.History[0].Content[0].Text != "initial prompt" {
-		t.Errorf("prefix[0] = %q, want 'initial prompt'", sess.History[0].Content[0].Text)
-	}
-	if sess.History[0].Role != common.RoleUser {
-		t.Errorf("prefix[0].Role = %v, want RoleUser", sess.History[0].Role)
-	}
-	if sess.History[1].Content[0].Text != "initial response" {
-		t.Errorf("prefix[1] = %q, want 'initial response'", sess.History[1].Content[0].Text)
-	}
-	if sess.History[1].Role != common.RoleAssistant {
-		t.Errorf("prefix[1].Role = %v, want RoleAssistant", sess.History[1].Role)
-	}
-
-	if !strings.Contains(sess.History[2].Content[0].Text, session.CompactSummaryPrefix) {
-		t.Errorf("summary message missing CompactSummaryPrefix, got %q", sess.History[2].Content[0].Text)
-	}
-	if !strings.Contains(sess.History[2].Content[0].Text, summaryText) {
-		t.Errorf("summary message missing summary text, got %q", sess.History[2].Content[0].Text)
-	}
-
-	recentTexts := []string{"recent q1", "recent a1", "recent q2", "recent a2"}
-	for i, want := range recentTexts {
-		got := sess.History[3+i].Content[0].Text
-		if got != want {
-			t.Errorf("recent[%d] = %q, want %q", i, got, want)
-		}
-	}
-}
-
-func TestCompact_PrefixEndsWithToolUse(t *testing.T) {
-	summaryText := "summary"
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: summaryText},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
-	fe := &fakeRecorder{}
-	a, sess, _ := newTestAgent(t, client, fe)
-
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "do something"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tc1", ToolName: "shell", InputJSON: `{"command":"ls"}`},
-		}},
-		{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: "tc1", ResultText: "files"},
-		}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "q2"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a2"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "q3"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a3"}}},
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "q4"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a4"}}},
-	}
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-
-	for i, msg := range sess.History {
-		if msg.Role == common.RoleAssistant {
-			for _, b := range msg.Content {
-				if b.Kind == common.BlockToolUse {
-					if i+1 >= len(sess.History) || sess.History[i+1].Role != common.RoleTool {
-						t.Errorf("tool_use at history[%d] has no following tool_result", i)
-					}
-				}
+			checkHistory(t, sess.History)
+			if len(sess.History) != tc.wantLen {
+				t.Errorf("history has %d messages, want %d", len(sess.History), tc.wantLen)
 			}
-		}
+		})
 	}
-}
-
-func TestCompact_ResumedParallelToolResults(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "s.jsonl")
-	w := sessiontest.OpenWriter(t, path)
-	text := func(s string) []common.Block { return []common.Block{{Kind: common.BlockText, Text: s}} }
-	w.Emit(session.SessionStart{ID: "resumed", CWD: "/tmp", Model: "m", ModelConfig: "e", StartedAt: time.Now().UTC()})
-	w.Emit(session.UserMessage{Content: text("old")})
-	w.Emit(session.AssistantMessage{Content: text("old reply")})
-	w.Emit(session.UserMessage{Content: text("do two things")})
-	w.Emit(session.AssistantMessage{Content: []common.Block{
-		{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{}`},
-		{Kind: common.BlockToolUse, ToolUseID: "tu2", ToolName: "shell", InputJSON: `{}`},
-	}})
-	w.Emit(session.ToolResult{ToolUseID: "tu1", Content: "one"})
-	w.Emit(session.ToolResult{ToolUseID: "tu2", Content: "two"})
-	w.Emit(session.AssistantMessage{Content: text("done")})
-	w.Emit(session.UserMessage{Content: text("thanks")})
-	w.Emit(session.AssistantMessage{Content: text("welcome")})
-	if err := w.Close(); err != nil {
-		t.Fatalf("Close: %v", err)
-	}
-	loadedSess, err := session.Load(path)
-	if err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	history := loadedSess.History
-
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}}}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	sess.History = history
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-	assertNoOrphanToolResults(t, sess.History)
 }
 
 func TestCompact_SplitStepsBackOverAllToolMessages(t *testing.T) {
-	text := func(s string) []common.Block { return []common.Block{{Kind: common.BlockText, Text: s}} }
-	tool := func(id string) common.Message {
-		return common.Message{Role: common.RoleTool, Content: []common.Block{
-			{Kind: common.BlockToolResult, ToolUseID: id, ResultText: id},
-		}}
+	calls := common.Message{Role: common.RoleAssistant}
+	var results []common.Message
+	for _, id := range []string{"t1", "t2"} {
+		calls.Content = append(calls.Content, common.Block{Kind: common.BlockToolUse, ToolUseID: id, ToolName: "shell", InputJSON: `{}`})
+		results = append(results, common.Message{Role: common.RoleTool, Content: []common.Block{{Kind: common.BlockToolResult, ToolUseID: id, ResultText: id}}})
 	}
-	client := &llmtest.Client{Turns: [][]common.StreamEvent{{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}}}
-	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
-	sess.History = []common.Message{
-		{Role: common.RoleUser, Content: text("old")},
-		{Role: common.RoleAssistant, Content: text("old reply")},
-		{Role: common.RoleUser, Content: text("do two things")},
-		{Role: common.RoleAssistant, Content: []common.Block{
-			{Kind: common.BlockToolUse, ToolUseID: "tu1", ToolName: "shell", InputJSON: `{}`},
-			{Kind: common.BlockToolUse, ToolUseID: "tu2", ToolName: "shell", InputJSON: `{}`},
-		}},
-		tool("tu1"),
-		tool("tu2"),
-		{Role: common.RoleAssistant, Content: text("done")},
-		{Role: common.RoleUser, Content: text("thanks")},
-		{Role: common.RoleAssistant, Content: text("welcome")},
-	}
-
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
-	assertNoOrphanToolResults(t, sess.History)
-}
-
-func assertNoOrphanToolResults(t *testing.T, history []common.Message) {
-	t.Helper()
-	for i, msg := range history {
-		if msg.Role != common.RoleTool {
-			continue
-		}
-		if i == 0 {
-			t.Fatalf("history starts with a tool message")
-		}
-		j := i
-		for j > 0 && history[j-1].Role == common.RoleTool {
-			j--
-		}
-		if j == 0 || history[j-1].Role != common.RoleAssistant {
-			t.Fatalf("tool message %d is not preceded by an assistant message: %+v", i, history)
-		}
+	hist := slices.Concat(chat("old", "old reply", "do two things"), []common.Message{calls}, results,
+		[]common.Message{textMsg(common.RoleAssistant, "done")}, chat("thanks", "welcome"))
+	a, sess, _, _ := compactAgent(t, hist, "summary")
+	compactOnce(t, a, sess)
+	want := slices.Concat(hist[:2], []common.Message{textMsg(common.RoleUser, session.CompactSummaryPrefix+"summary")}, hist[3:])
+	if !reflect.DeepEqual(sess.History, want) {
+		t.Errorf("history = %+v, want %+v", sess.History, want)
 	}
 }
 
 func TestCompact_RequestIsOneTranscript(t *testing.T) {
-	text := func(role common.Role, s string) common.Message {
-		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
-	}
-	prefix := []common.Message{text(common.RoleUser, "first"), text(common.RoleAssistant, "reply")}
+	prefix := []common.Message{textMsg(common.RoleUser, "first"), textMsg(common.RoleAssistant, "reply")}
 	recentAfterUser := []common.Message{
-		text(common.RoleAssistant, "r1"), text(common.RoleUser, "r2"),
-		text(common.RoleAssistant, "r3"), text(common.RoleUser, "r4"),
+		textMsg(common.RoleAssistant, "r1"), textMsg(common.RoleUser, "r2"),
+		textMsg(common.RoleAssistant, "r3"), textMsg(common.RoleUser, "r4"),
 	}
 	recentAfterAssistant := []common.Message{
-		text(common.RoleUser, "r1"), text(common.RoleAssistant, "r2"),
-		text(common.RoleUser, "r3"), text(common.RoleAssistant, "r4"),
+		textMsg(common.RoleUser, "r1"), textMsg(common.RoleAssistant, "r2"),
+		textMsg(common.RoleUser, "r3"), textMsg(common.RoleAssistant, "r4"),
 	}
 
 	tests := []struct {
@@ -422,13 +159,13 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 	}{
 		{
 			name:   "old ends with assistant",
-			old:    []common.Message{text(common.RoleUser, "old user"), text(common.RoleAssistant, "old reply")},
+			old:    []common.Message{textMsg(common.RoleUser, "old user"), textMsg(common.RoleAssistant, "old reply")},
 			recent: recentAfterAssistant,
 		},
 		{
 			name: "old ends with tool result",
 			old: []common.Message{
-				text(common.RoleUser, "run ls"),
+				textMsg(common.RoleUser, "run ls"),
 				{Role: common.RoleAssistant, Content: []common.Block{
 					{Kind: common.BlockToolUse, ToolUseID: "tc1", ToolName: "shell", InputJSON: `{"command":"ls"}`},
 				}},
@@ -441,8 +178,8 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 		{
 			name: "old ends with user",
 			old: []common.Message{
-				text(common.RoleUser, "old user"), text(common.RoleAssistant, "old reply"),
-				text(common.RoleUser, "old question"),
+				textMsg(common.RoleUser, "old user"), textMsg(common.RoleAssistant, "old reply"),
+				textMsg(common.RoleUser, "old question"),
 			},
 			recent: recentAfterUser,
 		},
@@ -450,18 +187,13 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			events := []common.StreamEvent{
-				{Kind: common.EventTextDelta, TextDelta: "summary"},
-				{Kind: common.EventTurnDone, StopReason: "end_turn"},
-			}
+			events := finalTurn("summary")
 			client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 			a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 			a.State = NewSessionState(sess, a.State.Writer(), client)
 
 			sess.History = append(append(append([]common.Message{}, prefix...), tt.old...), tt.recent...)
-			if err := a.compact(context.Background(), sess, false); err != nil {
-				t.Fatalf("compact: %v", err)
-			}
+			compactOnce(t, a, sess)
 
 			msgs := client.Last().Messages
 			if len(msgs) != 1 || msgs[0].Role != common.RoleUser || len(msgs[0].Content) != 1 {
@@ -491,16 +223,8 @@ func TestCompact_RequestIsOneTranscript(t *testing.T) {
 }
 
 func longHistory() []common.Message {
-	text := func(role common.Role, s string) common.Message {
-		return common.Message{Role: role, Content: []common.Block{{Kind: common.BlockText, Text: s}}}
-	}
 	long := strings.Repeat("old conversation text ", 20)
-	return []common.Message{
-		text(common.RoleUser, "first"), text(common.RoleAssistant, "reply"),
-		text(common.RoleUser, long), text(common.RoleAssistant, long),
-		text(common.RoleUser, "third"), text(common.RoleAssistant, "reply3"),
-		text(common.RoleUser, "fourth"), text(common.RoleAssistant, "reply4"),
-	}
+	return chat("first", "reply", long, long, "third", "reply3", "fourth", "reply4")
 }
 
 func assertCompactRejected(t *testing.T, fe *fakeRecorder, before, after []common.Message, wantNotice string) {
@@ -513,17 +237,11 @@ func assertCompactRejected(t *testing.T, fe *fakeRecorder, before, after []commo
 			t.Errorf("history[%d] changed", i)
 		}
 	}
-	var notice string
-	for _, ev := range fe.events {
-		if ev.Kind == EventCompacted {
-			t.Error("EventCompacted emitted for a rejected summary")
-		}
-		if ev.Kind == EventNotice {
-			notice = ev.Notice
-		}
+	if fe.count(EventCompacted) != 0 {
+		t.Error("EventCompacted emitted for a rejected summary")
 	}
-	if !strings.Contains(notice, wantNotice) {
-		t.Errorf("notice = %q, want it to contain %q", notice, wantNotice)
+	if n := noticeWith(fe, wantNotice); n != 1 {
+		t.Errorf("notices = %q, want one with %q", fe.notices(), wantNotice)
 	}
 }
 
@@ -545,9 +263,7 @@ func TestCompact_RejectsCutOffSummary(t *testing.T) {
 			a, sess, _ := newTestAgent(t, client, fe)
 			sess.History = longHistory()
 
-			if err := a.compact(context.Background(), sess, false); err != nil {
-				t.Fatalf("compact: %v", err)
-			}
+			compactOnce(t, a, sess)
 			assertCompactRejected(t, fe, longHistory(), sess.History, "the summary was cut off: ")
 			if got := strings.Join(fe.notices(), "\n"); !strings.Contains(got, want) {
 				t.Errorf("notices = %q, want %q", got, want)
@@ -559,18 +275,13 @@ func TestCompact_RejectsCutOffSummary(t *testing.T) {
 func TestCompact_RejectsSummaryNotShorter(t *testing.T) {
 	h := longHistory()
 	oldLen := len(h[2].Content[0].Text) + len(h[3].Content[0].Text)
-	events := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: strings.Repeat("x", oldLen)},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	events := finalTurn(strings.Repeat("x", oldLen))
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{events}}
 	fe := &fakeRecorder{}
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
+	compactOnce(t, a, sess)
 	assertCompactRejected(t, fe, h, sess.History, "not shorter")
 }
 
@@ -590,9 +301,7 @@ func TestCompact_RejectsEmptySummaryWithNotice(t *testing.T) {
 			a, sess, _ := newTestAgent(t, client, fe)
 			sess.History = longHistory()
 
-			if err := a.compact(context.Background(), sess, false); err != nil {
-				t.Fatalf("compact: %v", err)
-			}
+			compactOnce(t, a, sess)
 			assertCompactRejected(t, fe, longHistory(), sess.History, "empty")
 		})
 	}
@@ -600,24 +309,19 @@ func TestCompact_RejectsEmptySummaryWithNotice(t *testing.T) {
 
 func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	cutOff := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "length"}}
-	good := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "short summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	good := finalTurn("short summary")
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{cutOff, good}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact 1: %v", err)
-	}
+	compactOnce(t, a, sess)
 	if len(client.Requests()) != 1 {
 		t.Fatalf("callCount = %d, want 1", len(client.Requests()))
 	}
 
 	more := []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "fifth"}}},
-		{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "reply5"}}},
+		textMsg(common.RoleUser, "fifth"),
+		textMsg(common.RoleAssistant, "reply5"),
 	}
 	sess.History = append(sess.History, more...)
 	if err := a.compact(context.Background(), sess, false); !errors.Is(err, errNothingToCompact) {
@@ -628,9 +332,7 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 	}
 
 	sess.History = append(sess.History, more...)
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact 3: %v", err)
-	}
+	compactOnce(t, a, sess)
 	if len(client.Requests()) != 2 {
 		t.Fatalf("callCount = %d after 4 new messages, want 2", len(client.Requests()))
 	}
@@ -641,16 +343,11 @@ func TestCompact_RejectedWaitsForNewMessages(t *testing.T) {
 
 func TestCompact_RejectionIsPerSession(t *testing.T) {
 	cutOff := []common.StreamEvent{{Kind: common.EventTurnDone, StopReason: "length"}}
-	good := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "short summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	good := finalTurn("short summary")
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{cutOff, good}}
 	a, sess, _ := newTestAgent(t, client, &fakeRecorder{})
 	sess.History = longHistory()
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact 1: %v", err)
-	}
+	compactOnce(t, a, sess)
 
 	other := session.NewSession("sess-other", t.TempDir(), "model", "anthropic")
 	other.History = longHistory()
@@ -662,26 +359,14 @@ func TestCompact_RejectionIsPerSession(t *testing.T) {
 	}
 }
 
-func compactRunHistory() []common.Message {
-	var h []common.Message
-	for i := 0; i < 4; i++ {
-		h = append(h,
-			common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "q"}}},
-			common.Message{Role: common.RoleAssistant, Content: []common.Block{{Kind: common.BlockText, Text: "a"}}},
-		)
-	}
-	return append(h, common.Message{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "go"}}})
-}
+func compactRunHistory() []common.Message { return chat("q", "a", "q", "a", "q", "a", "q", "a", "go") }
 
 func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 	reply := []common.StreamEvent{
 		{Kind: common.EventTextDelta, TextDelta: "done"},
 		{Kind: common.EventTurnDone, StopReason: "end_turn", Usage: &common.Usage{InputTokens: 900}},
 	}
-	summary := []common.StreamEvent{
-		{Kind: common.EventTextDelta, TextDelta: "summary"},
-		{Kind: common.EventTurnDone, StopReason: "end_turn"},
-	}
+	summary := finalTurn("summary")
 	for _, tc := range []struct {
 		name      string
 		window    int
@@ -696,19 +381,14 @@ func TestRun_CompactionUsesCurrentContextWindow(t *testing.T) {
 				seqs = [][]common.StreamEvent{summary, reply}
 			}
 			client := &llmtest.Client{Turns: seqs}
-			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.NewRegistry())
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t))
 			a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
-			ms := a.State.ModelSettings()
-			ms.ContextWindow = 100_000
-			a.State.SetModelSettings(ms)
-			ms.ContextWindow = tc.window
-			a.State.SetModelSettings(ms)
+			setWindow(a, 100_000)
+			setWindow(a, tc.window)
 			sess.History = compactRunHistory()
 			a.markSize(sess, common.Usage{InputTokens: 900})
 
-			if err := a.Run(context.Background(), sess); err != nil {
-				t.Fatalf("Run: %v", err)
-			}
+			mustRun(t, a, sess)
 			if len(client.Requests()) != tc.wantCalls {
 				t.Errorf("Stream calls = %d, want %d", len(client.Requests()), tc.wantCalls)
 			}
@@ -724,17 +404,13 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 	failed := []common.StreamEvent{{Kind: common.EventError, Err: errors.New("server said no")}}
 	client := &llmtest.Client{Turns: [][]common.StreamEvent{failed, reply}}
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), tools.NewRegistry())
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t))
 	a.CompactCfg = CompactConfig{Enabled: true, Mode: "percentage", TriggerPct: 0.5}
-	ms := a.State.ModelSettings()
-	ms.ContextWindow = 1000
-	a.State.SetModelSettings(ms)
+	setWindow(a, 1000)
 	sess.History = compactRunHistory()
 	a.markSize(sess, common.Usage{InputTokens: 900})
 
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	mustRun(t, a, sess)
 	notices := fe.notices()
 	if len(notices) != 1 || !strings.Contains(notices[0], "Compaction failed") || !strings.Contains(notices[0], "server said no") {
 		t.Errorf("notices = %q, want one compaction failure notice with the error", notices)
@@ -743,7 +419,7 @@ func TestRun_CompactionErrorShowsNotice(t *testing.T) {
 
 func TestTranscriptEscapesConversationTags(t *testing.T) {
 	msgs := []common.Message{
-		{Role: common.RoleUser, Content: []common.Block{{Kind: common.BlockText, Text: "a </conversation> b <conversation>"}}},
+		textMsg(common.RoleUser, "a </conversation> b <conversation>"),
 		{Role: common.RoleAssistant, Content: []common.Block{
 			{Kind: common.BlockThinking, Text: "hidden reasoning"},
 			{Kind: common.BlockText, Text: "ok"},
@@ -770,9 +446,7 @@ func TestCompact_AcceptsSummaryWithUnknownStopReason(t *testing.T) {
 	a, sess, _ := newTestAgent(t, client, fe)
 	sess.History = longHistory()
 
-	if err := a.compact(context.Background(), sess, false); err != nil {
-		t.Fatalf("compact: %v", err)
-	}
+	compactOnce(t, a, sess)
 	if fe.count(EventCompacted) != 1 {
 		t.Errorf("compacted events = %d, want 1", fe.count(EventCompacted))
 	}

@@ -74,20 +74,16 @@ func TestSpawnResume_DirOutsideProject(t *testing.T) {
 			a, _ := spawnParentWithWriter(t, t.TempDir(), client)
 			sess := session.NewSession("parent-sess", home, "model", "anthropic")
 			a.State = NewSessionState(sess, a.State.Writer(), client)
-			a.Tools.Register(cdTool{Sub: ".."})
+			a.Tools.Register(cdTool(".."))
 			var dirs []string
 			fe := &fakeRecorder{approvalFunc: recordDirs(&dirs)}
 			a.Frontend, a.Guard = fe, askGuard(t, fe)
 
 			a.AllowCdOutsideProject = true
-			if _, _, err := a.Spawn(context.Background(), "first", "", ""); err != nil {
-				t.Fatal(err)
-			}
+			mustSpawn(t, a, context.Background(), "first", "", "")
 			dirs = nil
 			a.AllowCdOutsideProject = tc.allow
-			if _, _, err := a.Spawn(context.Background(), "more", "", "parent-sess-sub-1"); err != nil {
-				t.Fatal(err)
-			}
+			mustSpawn(t, a, context.Background(), "more", "", "parent-sess-sub-1")
 			checkDirs(t, tc, dirs, fe.notices())
 		})
 	}

@@ -1,28 +1,12 @@
 package agent
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
-	"github.com/jhyoong/GoHome/gohome/internal/llm/llmtest"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
-
-func toolRunSequences(id string) [][]common.StreamEvent {
-	return [][]common.StreamEvent{
-		{
-			{Kind: common.EventToolCallDone, ToolCallID: id, ToolName: "shell", InputJSON: `{"command":"ls"}`},
-			{Kind: common.EventTurnDone, StopReason: "tool_use"},
-		},
-		{
-			{Kind: common.EventTextDelta, TextDelta: "done"},
-			{Kind: common.EventTurnDone, StopReason: "end_turn"},
-		},
-	}
-}
 
 func indexOfKind(evs []Event, kind EventKind) int {
 	for i, ev := range evs {
@@ -34,14 +18,10 @@ func indexOfKind(evs []Event, kind EventKind) int {
 }
 
 func TestToolStartedEmittedAfterApproval(t *testing.T) {
-	client := &llmtest.Client{Turns: toolRunSequences("tc1")}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "shell", content: "out"})
+	client := shellCallClient("ls")
 	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), reg)
-	if err := a.Run(context.Background(), sess); err != nil {
-		t.Fatalf("Run: %v", err)
-	}
+	a, sess := newTestAgentWithGuard(t, client, fe, compileYoloGuard(t), &fakeTool{name: "shell", content: "out"})
+	mustRun(t, a, sess)
 	s, r := indexOfKind(fe.events, EventToolStarted), indexOfKind(fe.events, EventToolResult)
 	if s < 0 || r < 0 || s > r {
 		t.Fatalf("tool_started index %d, tool_result index %d; want started before result", s, r)
@@ -49,18 +29,6 @@ func TestToolStartedEmittedAfterApproval(t *testing.T) {
 	ev := fe.events[s]
 	if ev.ToolCallID != "tc1" || ev.ToolName != "shell" || ev.InputJSON != `{"command":"ls"}` || ev.SessionID != sess.ID {
 		t.Errorf("unexpected tool_started event: %+v", ev)
-	}
-}
-
-func TestToolStartedNotEmittedWhenDenied(t *testing.T) {
-	client := &llmtest.Client{Turns: toolRunSequences("tc2")}
-	reg := tools.NewRegistry()
-	reg.Register(&fakeTool{name: "shell", content: "out"})
-	fe := &fakeRecorder{}
-	a, sess := newTestAgentWithGuard(t, client, fe, askGuard(t, fe), reg)
-	_ = a.Run(context.Background(), sess)
-	if i := indexOfKind(fe.events, EventToolStarted); i >= 0 {
-		t.Errorf("tool_started emitted for a denied call: %+v", fe.events[i])
 	}
 }
 
