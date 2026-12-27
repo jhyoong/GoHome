@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,30 +82,6 @@ func TestWrapText(t *testing.T) {
 		{"short mark", strings.Repeat(" ", 200) + "abcd ef", 12, []string{"[200] abcd", "ef"}},
 		{"mark wider than the line", strings.Repeat(" ", 200) + "日", 3, []string{"[20", "0]", "日"}},
 		{"only spaces", "     ", 3, []string{""}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := WrapText(tt.input, tt.width)
-			if len(got) != len(tt.want) {
-				t.Fatalf("WrapText(%q, %d) returned %d lines, want %d:\n  got:  %q\n  want: %q",
-					tt.input, tt.width, len(got), len(tt.want), got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Errorf("line %d: got %q, want %q", i, got[i], tt.want[i])
-				}
-			}
-		})
-	}
-}
-
-func TestWrapTextSGRState(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-		width int
-		want  []string
-	}{
 		{"combined state", "\x1b[1m\x1b[36mhello world\x1b[0m", 5,
 			[]string{"\x1b[1m\x1b[36mhello\x1b[0m", "\x1b[1;36mworld\x1b[0m"}},
 		{"partial off", "\x1b[1;4mhello\x1b[24m world\x1b[0m", 5,
@@ -121,13 +98,8 @@ func TestWrapTextSGRState(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := WrapText(tt.input, tt.width)
-			if len(got) != len(tt.want) {
-				t.Fatalf("WrapText(%q, %d) = %q, want %q", tt.input, tt.width, got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Errorf("line %d: got %q, want %q", i, got[i], tt.want[i])
-				}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("WrapText(%q, %d)\ngot  %q\nwant %q", tt.input, tt.width, got, tt.want)
 			}
 		})
 	}
@@ -150,13 +122,8 @@ func TestHardWrapText(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := HardWrapText(tt.input, tt.width)
-			if len(got) != len(tt.want) {
-				t.Fatalf("HardWrapText(%q, %d) = %q, want %q", tt.input, tt.width, got, tt.want)
-			}
-			for i := range got {
-				if got[i] != tt.want[i] {
-					t.Errorf("line %d: got %q, want %q", i, got[i], tt.want[i])
-				}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("HardWrapText(%q, %d)\ngot  %q\nwant %q", tt.input, tt.width, got, tt.want)
 			}
 		})
 	}

@@ -19,8 +19,9 @@ func TestTokensOverlayShowsUsage(t *testing.T) {
 	}})
 
 	m = typeAndEnter(m, "/tokens")
-	requireView(t, m, "Input tokens")
-	requireView(t, m, "1900")
+	for _, want := range []string{"Input tokens", "1234", "567", "1900"} {
+		requireView(t, m, want)
+	}
 
 	m = apply(m, tea.KeyPressMsg{Code: tea.KeyEsc})
 	requireNoView(t, m, "Input tokens")

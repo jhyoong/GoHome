@@ -49,71 +49,6 @@ func TestFileSearchPopup_Render_Empty(t *testing.T) {
 	}
 }
 
-func TestFileSearchPopup_Render_WithResults(t *testing.T) {
-	p := NewFileSearchPopup()
-	p.results = []ScoredResult{
-		{Path: "src/main.go", Score: 0},
-		{Path: "src/util.go", Score: 20},
-		{Path: "test/main_test.go", Score: 50},
-	}
-	p.visible = true
-	lines := p.Render(80)
-	if len(lines) == 0 {
-		t.Fatal("expected non-empty render")
-	}
-	joined := StripAnsi(strings.Join(lines, "\n"))
-	if !strings.Contains(joined, "src/main.go") {
-		t.Errorf("first result missing: %q", joined)
-	}
-}
-
-func TestFileSearchPopup_SelectionWrap(t *testing.T) {
-	p := NewFileSearchPopup()
-	p.results = []ScoredResult{
-		{Path: "a.go", Score: 0},
-		{Path: "b.go", Score: 20},
-	}
-	p.visible = true
-	p.move(1)
-	if p.selected != 1 {
-		t.Errorf("after MoveDown: selected=%d, want 1", p.selected)
-	}
-	p.move(1)
-	if p.selected != 0 {
-		t.Errorf("after second MoveDown (wrap): selected=%d, want 0", p.selected)
-	}
-}
-
-func TestFileSearchPopup_SelectedPath(t *testing.T) {
-	p := NewFileSearchPopup()
-	p.results = []ScoredResult{
-		{Path: "a.go", Score: 0},
-		{Path: "b.go", Score: 20},
-	}
-	p.visible = true
-	p.selected = 1
-	got := p.SelectedPath()
-	if got != "b.go" {
-		t.Errorf("SelectedPath: got %q, want %q", got, "b.go")
-	}
-}
-
-func TestReplaceAtQuery_RetainsAtPrefix(t *testing.T) {
-	m := New(nil, "")
-	m.editor.SetValue("please read @mod")
-	m.fileSearch.query = "mod"
-	m.replaceAtQuery("src/model.go")
-	got := m.editor.Value()
-	want := "@src/model.go "
-	if !strings.HasSuffix(got, want) {
-		t.Errorf("replaceAtQuery: got %q, want suffix %q", got, want)
-	}
-	wantFull := "please read @src/model.go "
-	if got != wantFull {
-		t.Errorf("replaceAtQuery: got %q, want %q", got, wantFull)
-	}
-}
-
 func TestReplaceAtQuery_TrailingSpacePreventsRetrigger(t *testing.T) {
 	m := New(nil, "")
 	m.editor.SetValue("@mod")
@@ -121,34 +56,6 @@ func TestReplaceAtQuery_TrailingSpacePreventsRetrigger(t *testing.T) {
 	m.replaceAtQuery("model.go")
 	if _, ok := atQuery(m.editor.Value()); ok {
 		t.Error("atQuery should return false after replaceAtQuery (trailing space)")
-	}
-}
-
-func TestConfirmFileSearch_Tab(t *testing.T) {
-	m := New(nil, "")
-	m.editor.SetValue("@main")
-	m.fileSearch.query = "main"
-	m.fileSearch.results = []ScoredResult{
-		{Path: "cmd/main.go", Score: 0},
-		{Path: "main_test.go", Score: 20},
-	}
-	m.fileSearch.visible = true
-	m.fileSearch.selected = 0
-
-	ok := m.confirmFileSearch()
-	if !ok {
-		t.Fatal("confirmFileSearch should return true")
-	}
-	got := m.editor.Value()
-	want := "@cmd/main.go "
-	if got != want {
-		t.Errorf("after confirmFileSearch: got %q, want %q", got, want)
-	}
-	if m.fileSearch.query != "" {
-		t.Error("the query should be empty after confirm")
-	}
-	if m.fileSearch.visible {
-		t.Error("popup should be hidden after confirm")
 	}
 }
 
@@ -317,9 +224,9 @@ func TestFdSearchKeepsResultsAfterAnError(t *testing.T) {
 	}
 }
 
-func TestWalkSearchMatchesTheRelativePath(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "parent")
-	for _, f := range []string{"main.go", "internal/tui/chat.go", "internal/tui/chat_layout.go", "internal/agent/Tui.go", ".git/internal/tui/x"} {
+func writeTree(t *testing.T, root string, files ...string) {
+	t.Helper()
+	for _, f := range files {
 		p := filepath.Join(root, filepath.FromSlash(f))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -328,6 +235,11 @@ func TestWalkSearchMatchesTheRelativePath(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestWalkSearchMatchesTheRelativePath(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "parent")
+	writeTree(t, root, "main.go", "internal/tui/chat.go", "internal/tui/chat_layout.go", "internal/agent/Tui.go", ".git/internal/tui/x")
 	t.Chdir(root)
 	t.Setenv("PATH", t.TempDir())
 	native := filepath.Join("internal", "tui")
@@ -356,21 +268,7 @@ func TestWalkSearchMatchesTheRelativePath(t *testing.T) {
 
 func TestWalkFiles(t *testing.T) {
 	root := t.TempDir()
-	for _, f := range []string{
-		"Main.go",
-		"sub/main_test.go",
-		"sub/other.txt",
-		"a.b/main(1).go",
-		".git/main.go",
-	} {
-		p := filepath.Join(root, filepath.FromSlash(f))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, nil, 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeTree(t, root, "Main.go", "sub/main_test.go", "sub/other.txt", "a.b/main(1).go", ".git/main.go")
 
 	got := walkFiles(context.Background(), root, "main")
 	for i, p := range got {

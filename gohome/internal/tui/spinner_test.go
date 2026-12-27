@@ -24,8 +24,8 @@ func TestSpinnerRenderActive(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("active spinner should render 1 line, got %d", len(lines))
 	}
-	if plain := StripAnsi(lines[0]); plain == "" {
-		t.Error("spinner line should not be empty")
+	if plain := StripAnsi(lines[0]); !strings.Contains(plain, "Thinking...") || !strings.Contains(plain, "(Esc Esc to cancel)") {
+		t.Errorf("spinner line = %q", plain)
 	}
 
 	s.SetMessage("Running bash...")
@@ -42,18 +42,6 @@ func TestSpinnerTick(t *testing.T) {
 	second := s.Render(80)[0]
 	if first == second {
 		t.Error("spinner should change after tick")
-	}
-}
-
-func TestSpinnerRenderCancelHint(t *testing.T) {
-	s := NewSpinner()
-	s.Start("Working...")
-	lines := s.Render(80)
-	if len(lines) != 1 {
-		t.Fatalf("expected 1 line, got %d", len(lines))
-	}
-	if got := StripAnsi(lines[0]); !strings.Contains(got, "(Esc Esc to cancel)") {
-		t.Errorf("cancel hint missing in %q", got)
 	}
 }
 

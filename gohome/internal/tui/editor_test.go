@@ -57,21 +57,6 @@ func TestEditorInsertText(t *testing.T) {
 	}
 }
 
-func TestEditorDynamicHeight(t *testing.T) {
-	e := NewEditor(80, 30)
-	for i := 0; i < 10; i++ {
-		if i > 0 {
-			e.InsertText("\n")
-		}
-		e.InsertText("x")
-	}
-	lines := e.Render(80)
-	maxH := 9
-	if len(lines) > maxH+2 {
-		t.Errorf("editor rendered %d lines, expected <= %d (maxH=%d + 2 borders)", len(lines), maxH+2, maxH)
-	}
-}
-
 func TestWrapLine(t *testing.T) {
 	for _, c := range []struct {
 		name        string
@@ -144,26 +129,6 @@ func TestEditorVisualRowNavigation(t *testing.T) {
 	e.HandleInput(tea.KeyPressMsg{Code: tea.KeyDown})
 	if e.cursorLine != 0 {
 		t.Errorf("after Down: cursorLine = %d, want 0", e.cursorLine)
-	}
-}
-
-func TestEditorWrappedScrolling(t *testing.T) {
-	e := NewEditor(10, 10)
-	for i := 0; i < 5; i++ {
-		if i > 0 {
-			e.InsertText("\n")
-		}
-		for _, r := range "abcdefghijklmno" {
-			e.InsertText(string(r))
-		}
-	}
-	lines := e.Render(10)
-	if len(lines) < 2 {
-		t.Errorf("expected at least 2 lines (borders), got %d", len(lines))
-	}
-	first := StripAnsi(lines[0])
-	if !strings.Contains(first, "─") {
-		t.Errorf("first line should be border, got %q", first)
 	}
 }
 

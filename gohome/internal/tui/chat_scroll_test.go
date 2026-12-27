@@ -39,6 +39,9 @@ func TestScrollInfoFollowsViewport(t *testing.T) {
 	}
 	check("auto-scroll", total)
 	c.DisableAutoScroll(80)
+	if c.IsAutoScroll() {
+		t.Error("still auto-scrolling after DisableAutoScroll")
+	}
 	check("end", total)
 	c.Scroll(-7, 80)
 	check("seven up", total-7)

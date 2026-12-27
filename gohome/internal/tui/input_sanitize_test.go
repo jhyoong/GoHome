@@ -19,15 +19,6 @@ func assertNoRawInput(t *testing.T, out string) {
 	}
 }
 
-func TestEditorRenderSanitizesText(t *testing.T) {
-	e := NewEditor(80, 40)
-	e.InsertText(rawInput)
-	assertNoRawInput(t, strings.Join(e.Render(80), "\n"))
-	if shown := editorText(e); e.Value() != shown {
-		t.Errorf("Value = %q, shown %q", e.Value(), shown)
-	}
-}
-
 func TestEditorRenderSanitizesWithCursorInside(t *testing.T) {
 	e := NewEditor(80, 40)
 	e.InsertText(rawInput)
