@@ -404,6 +404,28 @@ func TestResumeParked_SteerWaitsForFirstCall(t *testing.T) {
 	}
 }
 
+func TestResumeParked_DenyStopLeavesSteer(t *testing.T) {
+	r := newParkRig(t)
+	r.park(&approver{park: []string{"t1"}}, toolTurn("", "fake:t1", "fake:t2"))
+
+	p := r.start(&approver{deny: []string{"t1"}})
+	p.fe.steerCh = make(chan string, 1)
+	p.fe.steerCh <- "do this instead"
+	if err := p.a.ResumeParked(context.Background(), p.sess); !errors.Is(err, ErrToolDenied) {
+		t.Fatalf("ResumeParked = %v, want ErrToolDenied", err)
+	}
+	if len(p.fe.steerCh) != 1 {
+		t.Error("the run read the steer, so it cannot go back to the user")
+	}
+	if ev, ok := p.fe.first(EventSteerDelivered); ok {
+		t.Errorf("steer delivered: %+v", ev)
+	}
+	r.stop(p)
+	if h := r.load(r.path).History; h[len(h)-1].Role != common.RoleTool {
+		t.Errorf("the saved session ends with %+v, want the tool results", h[len(h)-1])
+	}
+}
+
 func TestSpawn_ChildParkParksParent(t *testing.T) {
 	r := newParkRig(t)
 	p := r.park(&approver{park: []string{"c1"}}, toolTurn("", "subagent:s1"), toolTurn("looking", "fake:c1"))
