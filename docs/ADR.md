@@ -225,7 +225,7 @@ The model was not told its folder, platform or shell, so it guessed, and often r
 ## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
 
 - Date: 2026-12-06
-- Status: Implemented (PR #76). Changed in PR #92 (images) and PR #114 (missing counts, refused summaries, the wait)
+- Status: Implemented (PR #76). Changed in PR #92 (images), PR #114 (missing counts, refused summaries, the wait) and follow-up 165 (2.5 bytes per token for results, the 25% limit)
 - For the user: `docs/CONFIGURATION.md`, "Auto-compaction"
 
 ### Context
@@ -235,8 +235,13 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 ### Decision
 
 - **One check, before each request.** A run does not compact at its end, so a session that the user leaves is not compacted for nothing.
-- **The size is an estimate:** the tokens that the server reported for the last request and its reply, plus bytes / 4 for what was added since. After a compaction or a resume, or when the server never sent counts, the system prompt and the whole history count as bytes / 4. An image counts as `width * height / 750` tokens (ADR-022).
-- **Zeros mean "not known", not "empty".** The Anthropic wire has zeros when the server sent no usage. Such a reply does not replace an earlier real count, which is a better base than bytes / 4 for everything.
+- **The size is an estimate:** the tokens that the server reported for the last request and its reply, plus an estimate of what was added since. After a compaction or a resume, or when the server never sent counts, the system prompt and the whole history are estimated. Text of tool results counts as 2.5 bytes per token, other text as 4. An image counts as `width * height / 750` tokens (ADR-022).
+- **Zeros mean "not known", not "empty".** The Anthropic wire has zeros when the server sent no usage. Such a reply does not replace an earlier real count, which is a better base than an estimate of everything.
+- **All tool results of one reply together may use 25% of the context window** (estimated as above, images included). They are taken in order, and each gets what is left. A result that does not fit is cut before it is recorded, and a note in it says how much is shown and what to do. The reason for 25%: compaction keeps the last 4 messages, which hold at most two groups of results, so two full groups and a summary still fit.
+  - Each result may have 1,000 bytes even when nothing is left, so that short results and errors are never lost.
+  - `shell` and `subagent` keep the start and the end, because the end holds the error of a command, or the ID of the subagent. Other tools keep the start: a `read` can go on from the last line number shown.
+  - A cut skill says that it is incomplete and that the model must read the rest of `SKILL.md` first. Skills are not left out of the limit, because one of 100 KiB would not fit in a small window.
+  - Text that the user wrote (answers to a `question`, the message of a deny) is not cut.
 - **A bad summary is refused,** and the full history stays: when it is blank, cut off, or not shorter than the messages it replaces. A stop reason that gohome does not know is accepted with a notice. Otherwise a server with its own word for a normal end could never compact.
 - **After a refused summary or a failed request, automatic compaction waits** until there are as many new messages as it had kept, because each try costs a full summary request. There is no wait after a cancel, or after an error that can be retried (ADR-010). A switch to another model ends the wait, because that model may do better.
 - **`/compact` ignores the threshold and the wait.** The TUI and control mode have it, and only when no run is active. It has its own input field (`agent.UserInput.Compact`), so no message text can start a compaction.
@@ -244,8 +249,9 @@ Compaction was checked only after a turn, from the usage of that turn. Tool resu
 
 ### Consequences
 
-- A large tool result is caught before it is sent. The last 4 messages are always kept, so the request can still be too large.
-- bytes / 4 is rough (code is often closer to 3 bytes per token). With real counts it only covers what was added since.
+- A large tool result is caught before it is sent, and what a compaction keeps fits in the window by the estimate. A request can still be too large when the text has far fewer bytes per token than estimated, when a very small window meets many calls in one reply (the 1,000 bytes each) or re-attached skills, or when a compaction failed or was refused.
+- 2.5 is the average of large results in saved sessions; the lowest was 1.56, and random numbers have about 1. With real counts the estimate only covers what was added since.
+- With a window under about 164,000 tokens, one full `read` (100 KiB) is cut.
 
 ## ADR-014: gohome runs in one process, with no daemon
 

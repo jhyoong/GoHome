@@ -210,7 +210,7 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 		}
 
 		switch envelope.Type {
-		case "session_start":
+		case eventSessionStart:
 			var ev SessionStart
 			if err := json.Unmarshal(raw, &ev); err == nil {
 				listing.ID = ev.ID
@@ -220,7 +220,7 @@ func listingReader(r io.Reader, path string) (Listing, error) {
 				listing.StartedAt = ev.StartedAt
 			}
 
-		case "user_message":
+		case eventUserMessage:
 			if !foundTitle {
 				var ev UserMessage
 				if err := json.Unmarshal(raw, &ev); err == nil {
@@ -274,7 +274,7 @@ func blankReader(r io.Reader, live bool) (bool, error) {
 			damaged = true
 			return true
 		}
-		if envelope.Type == "user_message" {
+		if envelope.Type == eventUserMessage {
 			blank = false
 		}
 		return blank
