@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"context"
 	"regexp"
 	"strings"
 	"testing"
@@ -63,41 +62,25 @@ func TestSuggest_SudoDoesNotCoverExtraArgs(t *testing.T) {
 }
 
 func TestSuggest_ControlCharsGiveNoSuggestion(t *testing.T) {
-	for _, cmd := range []string{"\x1b.\x1b* foo", "ls\rfoo", "ls \x7f", "sudo ls\x07", "ls \u009b"} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
-			t.Errorf("%q: got %q, want no suggestion", cmd, got)
-		}
-	}
+	wantNoSuggestion(t, "\x1b.\x1b* foo", "ls\rfoo", "ls \x7f", "sudo ls\x07", "ls \u009b")
 	if got := suggestedPattern("shell", shellInput("ls\t-la")); got != "^ls -la" {
 		t.Errorf("tab command: got %q, want %q", got, "^ls -la")
 	}
 }
 
 func TestSuggest_BidiGivesNoSuggestion(t *testing.T) {
-	for _, cmd := range []string{"ls # \u202etxt.exe", "ls \u2066x", "ls \u200f", "ls \u061c"} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
-			t.Errorf("%q: got %q, want no suggestion", cmd, got)
-		}
-	}
+	wantNoSuggestion(t, "ls # \u202etxt.exe", "ls \u2066x", "ls \u200f", "ls \u061c")
 }
 
 func TestSuggest_ShellOperatorGivesNoSuggestion(t *testing.T) {
-	for _, cmd := range []string{"git status; echo x", "ls | wc", "echo $(id)", "ls > out", "sudo ls; id", "sudo ls && id"} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
-			t.Errorf("%q: got %q, want no suggestion", cmd, got)
-		}
-	}
+	wantNoSuggestion(t, "git status; echo x", "ls | wc", "echo $(id)", "ls > out", "sudo ls; id", "sudo ls && id")
 }
 
 func TestSuggest_UnmatchableCommandGivesNoSuggestion(t *testing.T) {
-	for _, cmd := range []string{
+	wantNoSuggestion(t,
 		"ls *.go", "ls file?.txt", "ls {a,b}", "ls [ab]", "echo ${HOME}", "git log ${X#a}",
 		"find . -name $'\\x2a'", "echo $'a b'",
-	} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
-			t.Errorf("%q: got %q, want no suggestion", cmd, got)
-		}
-	}
+	)
 	if got := suggestedPattern("shell", shellInput("ls 'file?.txt' x")); got != `^ls 'file\?\.txt'` {
 		t.Errorf("quoted ?: got %q", got)
 	}
@@ -128,11 +111,7 @@ func TestSuggest_Table(t *testing.T) {
 		"sudo apt install x":            "^sudo apt install x$",
 		"":                              "",
 	}
-	for cmd, want := range cases {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != want {
-			t.Errorf("%q: got %q, want %q", cmd, got, want)
-		}
-	}
+	wantSuggested(t, cases)
 }
 
 func TestSuggestNeverRefused(t *testing.T) {
@@ -165,11 +144,7 @@ func TestSuggest_Assignments(t *testing.T) {
 		"PYTHONPATH=. python -m pytest": `^PYTHONPATH=\. python -m pytest`,
 		"FOO='a b' go test ./...":       `^FOO='a b' go test \./\.\.\.$`,
 	}
-	for cmd, want := range cases {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != want {
-			t.Errorf("%q: got %q, want %q", cmd, got, want)
-		}
-	}
+	wantSuggested(t, cases)
 	wl := Compile(WhitelistFile{}, WhitelistFile{}, t.TempDir()+"/w.json")
 	for _, cmd := range []string{"PYTHONPATH=. python script.py", "FOO=1 bash run.sh"} {
 		if err := wl.AddProject("shell", suggestedPattern("shell", shellInput(cmd))); err != nil {
@@ -188,20 +163,12 @@ func TestSuggest_Assignments(t *testing.T) {
 
 func TestSuggest_UnsafeFormGivesNoSuggestion(t *testing.T) {
 	withGOOS(t, "linux")
-	for _, cmd := range []string{
+	wantNoSuggestion(t,
 		"find . -delete", "find . -exec rm {} +", "find . -name x -fprint out", "sudo find . -delete",
 		"git diff --output=x", "git -c a.b=c log", "git format-patch -o out HEAD", "timeout 5 git -p log",
 		"echo 'open", `echo \`, "FOO=1 find . -delete",
-	} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
-			t.Errorf("%q: got %q, want no suggestion", cmd, got)
-		}
-	}
-	for cmd, want := range map[string]string{"find . -name x": `^find \.`, "git diff --stat": "^git diff"} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != want {
-			t.Errorf("%q: got %q, want %q", cmd, got, want)
-		}
-	}
+	)
+	wantSuggested(t, map[string]string{"find . -name x": `^find \.`, "git diff --stat": "^git diff"})
 }
 
 func suggestedPattern(tool string, inputJSON []byte) string {
@@ -217,9 +184,7 @@ func TestCheck_PassesWarningOfSuggestedRule(t *testing.T) {
 		"find . -delete":      "",
 	} {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
-		if _, err := NewGuard(whitelistWith(t, nil, nil), fe, nil).Check(context.Background(), "s", "shell", shellInput(cmd)); err != nil {
-			t.Fatal(err)
-		}
+		check(t, NewGuard(shellRules(), fe, nil), "shell", shellInput(cmd))
 		if got := fe.lastReq.PatternWarning; got != want {
 			t.Errorf("%q: PatternWarning = %q, want %q", cmd, got, want)
 		}
@@ -287,7 +252,7 @@ func TestSuggest_AlwaysAllowsItsOwnCommand(t *testing.T) {
 					t.Errorf("%s: Suggest(%q): no rule", goos, cmd)
 					continue
 				}
-				wl := Compile(WhitelistFile{Shell: []string{pattern}}, WhitelistFile{}, "")
+				wl := shellRules(pattern)
 				if !wl.Allows("shell", shellInput(cmd)) {
 					t.Errorf("%s: Suggest(%q) = %q does not allow it", goos, cmd, pattern)
 				}
@@ -305,7 +270,7 @@ func FuzzSuggest_AllowsItsOwnCommand(f *testing.F) {
 		if pattern == "" {
 			return
 		}
-		wl := Compile(WhitelistFile{Shell: []string{pattern}}, WhitelistFile{}, "")
+		wl := shellRules(pattern)
 		if !wl.Allows("shell", shellInput(cmd)) {
 			t.Errorf("Suggest(%q) = %q does not allow it", cmd, pattern)
 		}
@@ -314,22 +279,18 @@ func FuzzSuggest_AllowsItsOwnCommand(f *testing.F) {
 
 func TestBlanksInsideQuotesStillCount(t *testing.T) {
 	withGOOS(t, "linux")
-	wl := Compile(WhitelistFile{Shell: []string{"^rm 'a b'$", `^rm c\\ d$`}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^rm 'a b'$", `^rm c\\ d$`)
+	wantAllows(t, wl, map[string]bool{
 		"rm   'a b' ": true,
 		"rm 'a  b'":   false,
 		"rm 'a\tb'":   false,
 		`rm  c\ d`:    true,
 		"rm c d":      false,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestSuggest_LeadingFlags(t *testing.T) {
-	for cmd, want := range map[string]string{
+	wantSuggested(t, map[string]string{
 		"git --no-pager log --oneline":               "^git --no-pager log",
 		"git -C sub status":                          "^git -C sub status",
 		"git -C sub status -sb":                      "^git -C sub status",
@@ -346,12 +307,8 @@ func TestSuggest_LeadingFlags(t *testing.T) {
 		"make -j4 all":                               "^make -j4",
 		"go -C dir test ./x":                         "^go -C dir test",
 		"go test ./x":                                "^go test",
-	} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != want {
-			t.Errorf("Suggest(%q) = %q, want %q", cmd, got, want)
-		}
-	}
-	wl := Compile(WhitelistFile{Shell: []string{suggestedPattern("shell", shellInput("git --no-pager log"))}}, WhitelistFile{}, "")
+	})
+	wl := shellRules(suggestedPattern("shell", shellInput("git --no-pager log")))
 	if wl.Allows("shell", shellInput("git --no-pager push --force")) {
 		t.Error("the rule of git --no-pager log allows a push")
 	}

@@ -1,13 +1,12 @@
 package guard
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
 
 func TestValidatePatternRefused(t *testing.T) {
-	for _, p := range []string{"^bash", "bash", "^bash ", "^python", "^python3?", "^env", "^(?:ba|z)sh", "^b.sh", "^.*",
+	wantRules(t, ruleRefused, "^bash", "bash", "^bash ", "^python", "^python3?", "^env", "^(?:ba|z)sh", "^b.sh", "^.*",
 		"^/bin/bash", "^/usr/bin/env", `^\\bash`, `^"bash"`, "^BASH", "^Bash", "^PowerShell", `^python3\.12`, `^python\.exe`, `^bash\.exe`, `^cmd\.exe`, "^python3.12",
 		"^bash -lc", "^bash --login -c", "^sh -x", "^python -u", "^bash -l", "^nice -n 5", "^timeout 5", "^/bin/bash -c",
 		"^bash -euc", "^bash -ic", "^sh -exc", "^python -Bc", "^bash -o pipefail -c", "^bash -O extglob -c", "^python -I -c",
@@ -15,11 +14,7 @@ func TestValidatePatternRefused(t *testing.T) {
 		"^timeout [0-9]+", `^timeout \d+`, "^timeout 5s?", "^(timeout) 5", "^nice -n [0-9]+", "^nice -n +5", "^env [A-Z]+=1", "^xargs -n ?1",
 		"^env sh", "^busybox sh", "^exec sh", "^timeout 5 sh", "^nohup python", "^env python3", "^xargs perl", "^nice node",
 		"^timeout -s KILL", "^env -u HOME", "^env -C /tmp", "^xargs -I {}", "^eval echo", "^time bash", "^sudo bash",
-		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest", "^python -m t.*", "^python -m py.*", "^bash scripts/.*", "^bash s.*", "^bash /.*", `^bash scripts/\S+`, "^timeout 5 s.*", "^timeout 5 go.*", "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand"} {
-		if _, _, err := ValidatePattern(p); err == nil {
-			t.Errorf("ValidatePattern(%q): want error", p)
-		}
-	}
+		"^(git|go) test", "^python3?", "^g.*", "^python3.12 -m pytest", "^python -m t.*", "^python -m py.*", "^bash scripts/.*", "^bash s.*", "^bash /.*", `^bash scripts/\S+`, "^timeout 5 s.*", "^timeout 5 go.*", "^bash -c", "^python -c", "^node -e", "^perl -e", "^pwsh -Command", "^pwsh -command", "^powershell -EncodedCommand")
 }
 
 func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
@@ -43,25 +38,15 @@ func TestValidatePatternPartialWordNamesAllMatches(t *testing.T) {
 }
 
 func TestValidatePatternWarns(t *testing.T) {
-	for _, p := range []string{"^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test", "^env FOO=1 go test", "^node scripts/x.js", "^time go test"} {
-		_, w, err := ValidatePattern(p)
-		if err != nil || w == "" {
-			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
-		}
-	}
+	wantRules(t, ruleWarned, "^python -m pytest", "^bash scripts/build.sh", "^timeout 5 go test", "^env FOO=1 go test", "^node scripts/x.js", "^time go test")
 }
 
 func TestValidatePatternPlain(t *testing.T) {
-	for _, p := range []string{"^git status", "^ls", "^go test", "^npm run build", "^make", "^cat", "^git", "^find", "^grep -r", "^sleep 5", "^envsubst", "^nodemon", "^printenv", "^ls.*", "^gi.*"} {
-		_, w, err := ValidatePattern(p)
-		if err != nil || w != "" {
-			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
-		}
-	}
+	wantRules(t, rulePlain, "^git status", "^ls", "^go test", "^npm run build", "^make", "^cat", "^git", "^find", "^grep -r", "^sleep 5", "^envsubst", "^nodemon", "^printenv", "^ls.*", "^gi.*")
 }
 
 func TestCompileSkipsRefused(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^bash", "^git status"}}, WhitelistFile{}, "")
+	wl := shellRules("^bash", "^git status")
 	if !wl.Allows("shell", shellInput("git status")) {
 		t.Error("git status should be allowed")
 	}
@@ -75,7 +60,7 @@ func TestCompileSkipsRefused(t *testing.T) {
 }
 
 func TestAddProjectRefusesInterpreter(t *testing.T) {
-	wl := Compile(WhitelistFile{}, WhitelistFile{}, "")
+	wl := shellRules()
 	if err := wl.AddProject("shell", "^bash"); err == nil {
 		t.Error("want error")
 	}
@@ -83,8 +68,8 @@ func TestAddProjectRefusesInterpreter(t *testing.T) {
 
 func TestAllowsMatchTimeChecks(t *testing.T) {
 	withGOOS(t, "linux")
-	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^/usr/bin/find", `^\\git`}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^find", "^git", "^/usr/bin/find", `^\\git`)
+	wantAllows(t, wl, map[string]bool{
 		"find . -name x":             true,
 		"find . -delete":             false,
 		"find . -exec rm {} +":       false,
@@ -115,15 +100,11 @@ func TestAllowsMatchTimeChecks(t *testing.T) {
 		`git \-c x log`:              false,
 		"/usr/bin/find . -delete":    false,
 		`\git -c x log`:              false,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestAllowsParenOnWindows(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^echo"}}, WhitelistFile{}, "")
+	wl := shellRules("^echo")
 	withGOOS(t, "windows")
 	if wl.Allows("shell", shellInput("echo (Remove-Item x)")) {
 		t.Error("paren should block on windows")
@@ -148,41 +129,26 @@ var boundedEscapes = []string{
 }
 
 func TestValidatePatternRefusesBoundedEscapes(t *testing.T) {
-	for _, p := range boundedEscapes {
-		if _, _, err := ValidatePattern(p); err == nil {
-			t.Errorf("ValidatePattern(%q): want error", p)
-		}
-	}
+	wantRules(t, ruleRefused, boundedEscapes...)
 }
 
 func TestValidatePatternPartialWordRules(t *testing.T) {
 	warn := []string{"^bash scripts/build.sh", "^python -m pytest", `^bash scripts/build\.sh .*`, "^bash scripts/b.ild.sh", "^timeout 5 go test"}
-	for _, p := range warn {
-		if _, w, err := ValidatePattern(p); err != nil || w == "" {
-			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
-		}
-	}
+	wantRules(t, ruleWarned, warn...)
 	plain := []string{"^git status", "^go test", "^ls", "^npm run build", "^make", "^go test.*", "^git .*", "^ls.*"}
-	for _, p := range plain {
-		if _, w, err := ValidatePattern(p); err != nil || w != "" {
-			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
-		}
-	}
+	wantRules(t, rulePlain, plain...)
 }
 
 func TestCheckBoundedEscapeNotWhitelisted(t *testing.T) {
 	const pat = "^bash scripts/.{0,500}"
-	wl := whitelistWith(t, nil, []string{pat})
+	wl := shellRules(pat)
 	w := wl.Warnings()
 	if len(w) != 1 || !strings.Contains(w[0], pat) || !strings.Contains(w[0], "skipped") {
 		t.Errorf("Warnings = %v; want one skipped entry for %q", w, pat)
 	}
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: Deny}}
 	g := NewGuard(wl, fe, nil)
-	dec, err := g.Check(context.Background(), "s", "shell", shellInput("bash scripts/../../tmp/evil.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	dec := check(t, g, "shell", shellInput("bash scripts/../../tmp/evil.sh"))
 	if dec.Allow || dec.Reason == "whitelisted" {
 		t.Errorf("Check = %+v; want not whitelisted", dec)
 	}
@@ -195,27 +161,15 @@ func TestValidatePatternAssignments(t *testing.T) {
 	refused := []string{"^FOO=1", "^FOO=1 ", "^FOO=1 BAR=2", `^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=.*", "^FOO=1 BAR=.*",
 		"^FOO=1 b.*", "^FOO=1 sh -c", `^env -i sh -c '\$@' x`, "^env -i sh -c '$@' x", "^env -0 sh -c", "^env --ignore-environment sh -c", "^env --null sh -c",
 		"^bash '-c'", `^bash "-c"`, "^FOO='a b' bash", "^FOO='a b' bash -c", "^FOO='a.*"}
-	for _, p := range refused {
-		if _, _, err := ValidatePattern(p); err == nil {
-			t.Errorf("ValidatePattern(%q): want error", p)
-		}
-	}
+	wantRules(t, ruleRefused, refused...)
 	warn := []string{`^PYTHONPATH=\. python script\.py`, `^FOO=1 bash run\.sh`, `^PYTHONPATH=\. python -m pytest`, "^FOO=1 env BAR=2 go test"}
-	for _, p := range warn {
-		if _, w, err := ValidatePattern(p); err != nil || w == "" {
-			t.Errorf("ValidatePattern(%q) = %q, %v; want warning, nil", p, w, err)
-		}
-	}
+	wantRules(t, ruleWarned, warn...)
 	plain := []string{"^GOFLAGS=-x go test", "^FOO=1 git status", "^FOO='a b' go test"}
-	for _, p := range plain {
-		if _, w, err := ValidatePattern(p); err != nil || w != "" {
-			t.Errorf("ValidatePattern(%q) = %q, %v; want empty, nil", p, w, err)
-		}
-	}
+	wantRules(t, rulePlain, plain...)
 }
 
 func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{`^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=1"}}, WhitelistFile{}, "")
+	wl := shellRules(`^PYTHONPATH=\. python`, "^FOO=1 bash", "^FOO=1")
 	for _, cmd := range []string{"PYTHONPATH=. python -c 'import os'", "FOO=1 bash -c 'id'", "FOO=1 rm -rf x"} {
 		if wl.Allows("shell", shellInput(cmd)) {
 			t.Errorf("Allows(%q) = true, want false", cmd)
@@ -224,8 +178,8 @@ func TestAssignmentRulesDoNotWhitelistCode(t *testing.T) {
 }
 
 func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^nice -n 5 find", "^timeout 60 git", "^GIT_PAGER=cat git", "^env FOO=1 find", "^GIT_PAGER='a b' git", "^xargs -0 find"}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^nice -n 5 find", "^timeout 60 git", "^GIT_PAGER=cat git", "^env FOO=1 find", "^GIT_PAGER='a b' git", "^xargs -0 find")
+	wantAllows(t, wl, map[string]bool{
 		"nice -n 5 find . -exec rm {} +":      false,
 		"nice -n 5 find . -name x":            true,
 		"timeout 60 git -c core.pager=id log": false,
@@ -238,19 +192,11 @@ func TestAllowsMatchTimeChecksAfterWrappers(t *testing.T) {
 		"xargs -0 find . -delete":             false,
 		"env FOO=1 find . $'-delete'":         false,
 		`timeout 60 git $"-c" x log`:          false,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestValidatePatternMoreInterpreters(t *testing.T) {
-	for _, p := range []string{"^osascript -e", "^osascript", "^Rscript -e", "^rscript -e", "^julia -e", "^tclsh", "^wish", "^env julia"} {
-		if _, _, err := ValidatePattern(p); err == nil {
-			t.Errorf("ValidatePattern(%q): want error", p)
-		}
-	}
+	wantRules(t, ruleRefused, "^osascript -e", "^osascript", "^Rscript -e", "^rscript -e", "^julia -e", "^tclsh", "^wish", "^env julia")
 	if _, w, err := ValidatePattern(`^Rscript analysis\.R`); err != nil || w == "" {
 		t.Errorf("Rscript script: got %q, %v; want warning, nil", w, err)
 	}
@@ -268,7 +214,7 @@ func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 		{`^PYTHONPATH=\. python script\.py$`, "PYTHONPATH=. python script.py", true},
 		{"^GIT_PAGER=cat git", "FOO=1 GIT_PAGER=cat git log", false},
 	} {
-		wl := Compile(WhitelistFile{Shell: []string{tc.rule}}, WhitelistFile{}, "")
+		wl := shellRules(tc.rule)
 		if got := wl.Allows("shell", shellInput(tc.cmd)); got != tc.want {
 			t.Errorf("rule %q: Allows(%q) = %v, want %v", tc.rule, tc.cmd, got, tc.want)
 		}
@@ -276,7 +222,7 @@ func TestAllowsLeadingAssignmentNeedsNamedRule(t *testing.T) {
 }
 
 func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^echo"}}, WhitelistFile{}, "")
+	wl := shellRules("^find", "^git", "^echo")
 	for _, cmd := range []string{
 		`find . $'\'' -delete`, `find sub $'\'' -exec bash -c id {} +`, `find . $'-\x64elete'`,
 		`find . $'\055delete'`, `git $'\'' -c x log`, `echo 'unterminated`, `echo $'hi'`,
@@ -291,11 +237,7 @@ func TestAllowsRefusesAnsiCQuotesAndOpenQuotes(t *testing.T) {
 }
 
 func TestOtherAssignmentSpellings(t *testing.T) {
-	for _, p := range []string{"^FOO+=1 bash", `^FOO\+=1 bash`, `^ls\[0\]=1 bash`, `^ls\[0\]\+=1 bash -c`, `^FOO\+=1`} {
-		if _, _, err := ValidatePattern(p); err == nil {
-			t.Errorf("ValidatePattern(%q): want error", p)
-		}
-	}
+	wantRules(t, ruleRefused, "^FOO+=1 bash", `^FOO\+=1 bash`, `^ls\[0\]=1 bash`, `^ls\[0\]\+=1 bash -c`, `^FOO\+=1`)
 	for cmd, want := range map[string]string{
 		"FOO+=1 bash run.sh": `^FOO\+=1 bash run\.sh$`,
 		"ls[0]=1 bash x":     `^ls\[0\]=1 bash x$`,
@@ -305,23 +247,19 @@ func TestOtherAssignmentSpellings(t *testing.T) {
 			t.Errorf("Suggest(%q) = %q, want %q or empty", cmd, got, want)
 		}
 	}
-	wl := Compile(WhitelistFile{Shell: []string{"^ls.*", `^FOO\+=1 go test`}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^ls.*", `^FOO\+=1 go test`)
+	wantAllows(t, wl, map[string]bool{
 		"ls+=1 bash -c 'id'":    false,
 		"ls[0]=1 bash -c 'id'":  false,
 		"ls[0]+=1 bash -c 'id'": false,
 		"FOO+=1 go test ./x":    true,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestUnquotedBracesAndBrackets(t *testing.T) {
 	withGOOS(t, "linux")
-	wl := Compile(WhitelistFile{Shell: []string{"^ls.*", "^find", "^git", "^echo"}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^ls.*", "^find", "^git", "^echo")
+	wantAllows(t, wl, map[string]bool{
 		"ls[0 ]=1 bash -c id":            false,
 		"ls[ 0]=1 bash -c id":            false,
 		"find . -{delete,true}":          false,
@@ -331,21 +269,9 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 		`echo "[x]"`:                     true,
 		`echo \[x\]`:                     true,
 		"git log --format=\"{%H} [%s]\"": true,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
-	for _, p := range []string{`^ls\[0 \]=1 bash`, `^ls\[ 0\]=1 bash`, "^FO[O]=1 bash"} {
-		if _, _, err := ValidatePattern(p); err == nil {
-			t.Errorf("ValidatePattern(%q): want error", p)
-		}
-	}
-	for _, cmd := range []string{"ls[0 ]=1 bash x", "find . -{delete,true}", "git {-c,core.pager=id} log", "ls [ab]"} {
-		if got := suggestedPattern("shell", shellInput(cmd)); got != "" {
-			t.Errorf("Suggest(%q) = %q, want empty", cmd, got)
-		}
-	}
+	})
+	wantRules(t, ruleRefused, `^ls\[0 \]=1 bash`, `^ls\[ 0\]=1 bash`, "^FO[O]=1 bash")
+	wantNoSuggestion(t, "ls[0 ]=1 bash x", "find . -{delete,true}", "git {-c,core.pager=id} log", "ls [ab]")
 	if got := suggestedPattern("shell", shellInput("git log --format='{%H}'")); got != "^git log" {
 		t.Errorf("quoted brace suggestion = %q, want ^git log", got)
 	}
@@ -353,8 +279,8 @@ func TestUnquotedBracesAndBrackets(t *testing.T) {
 
 func TestUnquotedGlobsRefused(t *testing.T) {
 	withGOOS(t, "linux")
-	wl := Compile(WhitelistFile{Shell: []string{"^find ", "^echo"}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^find ", "^echo")
+	wantAllows(t, wl, map[string]bool{
 		"find . -delet?":                            false,
 		"find . -del*":                              false,
 		"find . -name *.go":                         false,
@@ -367,11 +293,7 @@ func TestUnquotedGlobsRefused(t *testing.T) {
 		`find "${X#'"'}." -del* "${X#'"'}-print"`:   false,
 		`find "${X#'"'}." -delete "${X#'"'}-print"`: false,
 		`echo "${HOME}"`:                            false,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 	if got := suggestedPattern("shell", shellInput("find . -del*")); got != "" {
 		t.Errorf("Suggest for a glob = %q, want empty", got)
 	}
@@ -388,8 +310,8 @@ func TestValidatePattern_PartlyKnownNamesSorted(t *testing.T) {
 }
 
 func TestAllowsGitWriteAndRunFlags(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^git")
+	wantAllows(t, wl, map[string]bool{
 		"git format-patch -o out HEAD~1":             false,
 		"git format-patch -oout HEAD~1":              false,
 		"git format-patch -ko out HEAD~1":            false,
@@ -449,15 +371,11 @@ func TestAllowsGitWriteAndRunFlags(t *testing.T) {
 		"git diff --color --cached":                  true,
 		"git log --oneline --all -- a":               true,
 		"git show --pretty=format:%H --stat":         true,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
+	wl := shellRules("^git")
 	for flag := range gitGlobalFlags {
 		if cmd := "git " + flag + " log"; !wl.Allows("shell", shellInput(cmd)) {
 			t.Errorf("Allows(%q) = false", cmd)
@@ -481,7 +399,7 @@ func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
 			}
 		}
 	}
-	for cmd, want := range map[string]bool{
+	wantAllows(t, wl, map[string]bool{
 		"git":                                 true,
 		"git --version":                       true,
 		"git --no-pager -C a --git-dir=b log": true,
@@ -493,16 +411,12 @@ func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
 		"git -- log":                          false,
 		"git -Pp log":                         false,
 		"timeout 5 git --new-flag log":        false,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestAllowsGitSubcommandsThatRunAProgram(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
-	for cmd, want := range map[string]bool{
+	wl := shellRules("^git")
+	wantAllows(t, wl, map[string]bool{
 		"git bisect run make":                             false,
 		"git -C sub bisect run make":                      false,
 		"git bisect 'run' make":                           false,
@@ -549,17 +463,13 @@ func TestAllowsGitSubcommandsThatRunAProgram(t *testing.T) {
 		"git config get --all user.name":                  true,
 		"git config -f .gitmodules --get submodule.x.url": true,
 		"git config --file=.gitmodules --list":            true,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }
 
 func TestAllowsPowerShellQuoting(t *testing.T) {
-	wl := Compile(WhitelistFile{Shell: []string{"^find", "^git", "^cat", `^C:\\Git\\bin\\git\.exe`}}, WhitelistFile{}, "")
+	wl := shellRules("^find", "^git", "^cat", `^C:\\Git\\bin\\git\.exe`)
 	withGOOS(t, "windows")
-	for cmd, want := range map[string]bool{
+	wantAllows(t, wl, map[string]bool{
 		`find "a\" -del* "b\"`:                false,
 		`find "a\" -delete "b\"`:              false,
 		`find a\ -delete`:                     false,
@@ -576,23 +486,15 @@ func TestAllowsPowerShellQuoting(t *testing.T) {
 		`cat C:\src\a.txt 'C:\my dir\b.txt'`:  true,
 		`git log --format="%H %s" -- src\a`:   true,
 		`git commit -m "it's done"`:           true,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 	if _, _, err := ValidatePattern(`^C:\\msys\\bash\.exe -c`); err == nil {
 		t.Error("a Windows path hides the interpreter")
 	}
 	withGOOS(t, "linux")
-	for cmd, want := range map[string]bool{
+	wantAllows(t, wl, map[string]bool{
 		`find a\ -delete`:          true,
 		`find . 'a"b' "c\"d"`:      true,
 		`cat "a""b" --%`:           true,
 		"cat \u201cx\u201d \u2013": true,
-	} {
-		if got := wl.Allows("shell", shellInput(cmd)); got != want {
-			t.Errorf("linux: Allows(%q) = %v, want %v", cmd, got, want)
-		}
-	}
+	})
 }

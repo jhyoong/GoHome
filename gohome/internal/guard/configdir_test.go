@@ -29,7 +29,7 @@ func configDirs(t *testing.T) (proj, home string) {
 
 func resolvedDirs(t *testing.T, proj, home string) []string {
 	t.Helper()
-	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil, filepath.Join(home, ".gohome"), filepath.Join(proj, ".gohome"))
+	g := NewGuard(shellRules(), &fakeFrontend{}, nil, filepath.Join(home, ".gohome"), filepath.Join(proj, ".gohome"))
 	return g.configDirs
 }
 
@@ -111,10 +111,7 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 	for _, mode := range []string{"whitelisted", "yolo", "auto"} {
 		t.Run(mode, func(t *testing.T) {
 			g, fe, fc := setup(t, mode)
-			dec, err := g.Check(context.Background(), "s", "write", pathInput(target))
-			if err != nil {
-				t.Fatal(err)
-			}
+			dec := check(t, g, "write", pathInput(target))
 			if !fe.called {
 				t.Fatal("frontend was not asked")
 			}
@@ -133,12 +130,9 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 	t.Run("allow always adds no rule", func(t *testing.T) {
 		proj2, home2 := configDirs(t)
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "write"}}
-		g := NewGuard(emptyWhitelist(t), fe, nil, filepath.Join(home2, ".gohome"), filepath.Join(proj2, ".gohome"))
+		g := NewGuard(shellRules(), fe, nil, filepath.Join(home2, ".gohome"), filepath.Join(proj2, ".gohome"))
 		in := pathInput(filepath.Join(proj2, ".gohome", "a"))
-		dec, err := g.Check(context.Background(), "s", "write", in)
-		if err != nil {
-			t.Fatal(err)
-		}
+		dec := check(t, g, "write", in)
 		if !dec.Allow || dec.SavedPattern != "" {
 			t.Errorf("got allow=%v saved=%q", dec.Allow, dec.SavedPattern)
 		}
@@ -175,7 +169,7 @@ func TestIsConfigWriteSameFolderOtherSpelling(t *testing.T) {
 	if errA != nil || errB != nil || !os.SameFile(a, b) {
 		t.Skip("file system does not fold U+017F")
 	}
-	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil, filepath.Join(home, ".gohome"), skills)
+	g := NewGuard(shellRules(), &fakeFrontend{}, nil, filepath.Join(home, ".gohome"), skills)
 	for _, p := range []string{
 		filepath.Join(other, "x", "SKILL.md"),
 		filepath.Join(other, "SKILL.md"),

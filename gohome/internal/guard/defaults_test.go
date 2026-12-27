@@ -69,11 +69,7 @@ func TestDefaultDenyPatterns_DeniesBypassCases(t *testing.T) {
 		":(){ :|:& };:",
 		"echo x > /dev/sda",
 	}
-	for _, c := range cmds {
-		if ok, _ := dl.Denies("shell", shellInput(c)); !ok {
-			t.Errorf("expected %q to be denied", c)
-		}
-	}
+	wantDenied(t, dl, true, cmds...)
 }
 
 func TestDefaultDenyPatterns_AllowsSafeCases(t *testing.T) {
@@ -100,9 +96,5 @@ func TestDefaultDenyPatterns_AllowsSafeCases(t *testing.T) {
 		"man mkfs",
 		"ls /",
 	}
-	for _, c := range cmds {
-		if ok, p := dl.Denies("shell", shellInput(c)); ok {
-			t.Errorf("expected %q to be allowed, matched %q", c, p)
-		}
-	}
+	wantDenied(t, dl, false, cmds...)
 }

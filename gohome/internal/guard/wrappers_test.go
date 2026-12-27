@@ -92,11 +92,7 @@ func TestLeadingWhiteSpace(t *testing.T) {
 			t.Errorf("isSudoCommand(%q) = false", space+"sudo ls")
 		}
 	}
-	for _, cmd := range []string{" echo rm -rf /", " ls; echo mkfs"} {
-		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
-			t.Errorf("Denies(%q) = true", cmd)
-		}
-	}
+	wantDenied(t, dl, false, " echo rm -rf /", " ls; echo mkfs")
 }
 
 func TestWrapperNearMisses(t *testing.T) {
@@ -120,11 +116,7 @@ func TestWrapperNearMisses(t *testing.T) {
 		}
 	}
 	for _, name := range sortedKeys(wrappers) {
-		for _, cmd := range []string{"cat " + name, "grep " + name + " x", "ls " + name + " /", "rm -rf " + name, name + "x rm -rf /", "x" + name + " rm -rf /", "./my-" + name + " rm -rf /", "rm -rf ./" + name} {
-			if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
-				t.Errorf("Denies(%q) = true", cmd)
-			}
-		}
+		wantDenied(t, dl, false, "cat "+name, "grep "+name+" x", "ls "+name+" /", "rm -rf "+name, name+"x rm -rf /", "x"+name+" rm -rf /", "./my-"+name+" rm -rf /", "rm -rf ./"+name)
 		if name == "sudo" {
 			continue
 		}
@@ -139,11 +131,7 @@ func TestWrapperNearMisses(t *testing.T) {
 			t.Errorf("isSudoCommand(%q) = true", cmd)
 		}
 	}
-	for _, cmd := range []string{"iffy rm -rf /", "echo if rm -rf /", "timeout 5 ls /", "if test -d /; then rm -r x; fi"} {
-		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
-			t.Errorf("Denies(%q) = true", cmd)
-		}
-	}
+	wantDenied(t, dl, false, "iffy rm -rf /", "echo if rm -rf /", "timeout 5 ls /", "if test -d /; then rm -r x; fi")
 }
 
 func TestWrappersInRules(t *testing.T) {
@@ -179,29 +167,17 @@ func TestWrappersInRules(t *testing.T) {
 
 func TestEvalInQuotesIsDenied(t *testing.T) {
 	dl := defaultDenylist(t)
-	for _, cmd := range []string{
+	wantDenied(t, dl, true,
 		`eval "rm -rf /"`, `eval 'rm -rf /'`, `eval "rm -rf ~"; ls`, `eval " rm -rf /"`, `eval -- "rm -rf /"`, `eval $'rm -rf /'`,
 		`eval "mkfs.ext4 /dev/x"`, `ls; eval 'sudo -n rm -rf /'`, `if eval "rm -rf /"; then x; fi`, `sudo eval "rm -rf /"`,
 		`eval "if rm -rf /; then x; fi"`, `eval "/bin/rm -rf /"`,
-	} {
-		if ok, _ := dl.Denies("shell", shellInput(cmd)); !ok {
-			t.Errorf("Denies(%q) = false", cmd)
-		}
-	}
-	for _, cmd := range []string{`eval "echo rm -rf /"`, `echo eval "rm -rf /"`, `eval "rm -rf /tmp/x"`, `git commit -m "eval 'rm -rf /'"`, `eval "$(ssh-agent)"`} {
-		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
-			t.Errorf("Denies(%q) = true", cmd)
-		}
-	}
+	)
+	wantDenied(t, dl, false, `eval "echo rm -rf /"`, `echo eval "rm -rf /"`, `eval "rm -rf /tmp/x"`, `git commit -m "eval 'rm -rf /'"`, `eval "$(ssh-agent)"`)
 }
 
 func TestLookingForAProgramIsNotDenied(t *testing.T) {
 	dl := defaultDenylist(t)
-	for _, cmd := range []string{"command -v mkfs", "if command -v mkfs; then x; fi", "command -v mkfs.ext4 >/dev/null", "command -V mkfs", "command -pv mkfs"} {
-		if ok, _ := dl.Denies("shell", shellInput(cmd)); ok {
-			t.Errorf("Denies(%q) = true", cmd)
-		}
-	}
+	wantDenied(t, dl, false, "command -v mkfs", "if command -v mkfs; then x; fi", "command -v mkfs.ext4 >/dev/null", "command -V mkfs", "command -pv mkfs")
 }
 
 func TestHexMaskIsOnlyTheFirstArgumentOfTaskset(t *testing.T) {

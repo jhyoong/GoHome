@@ -1,7 +1,6 @@
 package guard
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -21,7 +20,7 @@ func TestCheck_AlwaysAllowed(t *testing.T) {
 					fe.response = ApprovalDecision{Outcome: Refuse, Message: "refused"}
 				}
 				fc := &fakeClassifier{verdict: Verdict{Safe: false, Reason: "dangerous"}}
-				g := NewGuard(emptyWhitelist(t), fe, nil)
+				g := NewGuard(shellRules(), fe, nil)
 				g.SetClassifier(fc)
 				switch mode {
 				case "auto":
@@ -29,10 +28,7 @@ func TestCheck_AlwaysAllowed(t *testing.T) {
 				case "yolo":
 					g.SetYolo(true)
 				}
-				dec, err := g.Check(context.Background(), "s", c.tool, json.RawMessage(c.in))
-				if err != nil {
-					t.Fatal(err)
-				}
+				dec := check(t, g, c.tool, json.RawMessage(c.in))
 				if !dec.Allow || dec.Reason != c.tool || dec.Summary != c.summary {
 					t.Errorf("got allow=%v reason=%q summary=%q", dec.Allow, dec.Reason, dec.Summary)
 				}
@@ -55,12 +51,10 @@ func TestNewGuard_MissingConfigDirUnderSymlink(t *testing.T) {
 		t.Skip("symlinks not supported:", err)
 	}
 	fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
-	g := NewGuard(emptyWhitelist(t), fe, nil, filepath.Join(link, ".agents", "skills"))
+	g := NewGuard(shellRules(), fe, nil, filepath.Join(link, ".agents", "skills"))
 	g.SetYolo(true)
 	in := pathInput(filepath.Join(link, ".agents", "skills", "x", "SKILL.md"))
-	if _, err := g.Check(context.Background(), "s", "write", in); err != nil {
-		t.Fatal(err)
-	}
+	check(t, g, "write", in)
 	if !fe.called || !fe.lastReq.ConfigWrite {
 		t.Errorf("frontend called %v, ConfigWrite %v; want a config-write prompt", fe.called, fe.lastReq.ConfigWrite)
 	}
