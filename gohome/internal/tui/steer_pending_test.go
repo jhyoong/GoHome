@@ -66,8 +66,8 @@ func TestSteerStaysPendingWhileStreaming(t *testing.T) {
 	if main.PendingSteer != "" {
 		t.Errorf("PendingSteer = %q after delivery", main.PendingSteer)
 	}
-	if m.statusMsg != "" {
-		t.Errorf("statusMsg = %q after delivery, want cleared", m.statusMsg)
+	if m.statusText() != "" {
+		t.Errorf("statusMsg = %q after delivery, want cleared", m.statusText())
 	}
 	if out := StripAnsi(m.View().Content); strings.Contains(out, "Pending:") {
 		t.Errorf("view still shows Pending after delivery:\n%s", out)

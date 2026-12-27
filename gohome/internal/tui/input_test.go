@@ -43,8 +43,8 @@ func TestDoubleEscCancelsRun(t *testing.T) {
 	if m.run != runRunning {
 		t.Fatal("single Esc cancelled the run")
 	}
-	if m.statusMsg != "Press Esc again to cancel" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Press Esc again to cancel" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -63,8 +63,8 @@ func TestSlowEscPressesDoNotCancel(t *testing.T) {
 	if m.run != runRunning {
 		t.Error("Esc presses 600ms apart cancelled the run")
 	}
-	if m.statusMsg != "Press Esc again to cancel" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Press Esc again to cancel" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 }
 
@@ -156,8 +156,8 @@ func TestCancelWhenIdle(t *testing.T) {
 	typeRunes(m, "/cancel")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.statusMsg != "Nothing to cancel" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Nothing to cancel" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 	if n := len(m.mainSession().Timeline); n != before {
 		t.Errorf("timeline grew from %d to %d", before, n)

@@ -193,6 +193,7 @@ type Model struct {
 	promptQueue    []queuedPrompt
 
 	statusMsg string
+	hint      statusHint
 
 	lastCtrlC time.Time
 
@@ -393,7 +394,7 @@ func (m *Model) cancelRunWith(statusMsg string) {
 	if m.run == runStopping {
 		m.dismissAllPrompts()
 		m.closeBackgroundMenu()
-		m.statusMsg = "Cancelled: " + stillStoppingMsg
+		m.showHint(hintStopping, "Cancelled: "+stillStoppingMsg)
 		if m.returnUnsent() {
 			m.statusMsg = unsentBackMsg
 		}
@@ -737,8 +738,8 @@ func (m *Model) belowChat(head []string) (below []string, inputRoom int) {
 	if pendingLines := renderPending(m.winW, steer, textsOf(m.pendingMessages)); len(pendingLines) > 0 {
 		below = append(below, strings.Join(pendingLines, "\n"))
 	}
-	if m.statusMsg != "" {
-		below = append(below, strings.Join(WrapText(showLine(m.statusMsg), m.winW), "\n"))
+	if status := m.statusText(); status != "" {
+		below = append(below, strings.Join(WrapText(showLine(status), m.winW), "\n"))
 	}
 	free := m.winH - countLines(head) - statusHeight - 1
 	_, dialog := m.activeModal.(heightLimited)

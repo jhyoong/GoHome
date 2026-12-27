@@ -30,12 +30,9 @@ func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.promptsDeaf() {
-			m.statusMsg = promptDeafMsg
-			return m, nil
+			return m, m.showBriefHint(promptDeafMsg)
 		}
-		if m.statusMsg == promptDeafMsg {
-			m.statusMsg = ""
-		}
+		m.dropHint(hintBrief)
 	} else {
 		m.lastInputAt = m.now()
 	}
@@ -80,8 +77,7 @@ func (m *Model) handleCtrlC() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	m.statusMsg = "Press Ctrl+C again to quit"
-	return m, nil
+	return m, m.showBriefHint("Press Ctrl+C again to quit")
 }
 
 func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
@@ -99,11 +95,10 @@ func (m *Model) handleNormalKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if now.Sub(m.lastEsc) < doublePressWindow {
 			m.lastEsc = time.Time{}
 			m.cancelRun()
-		} else {
-			m.lastEsc = now
-			m.statusMsg = "Press Esc again to cancel"
+			return m, nil
 		}
-		return m, nil
+		m.lastEsc = now
+		return m, m.showBriefHint("Press Esc again to cancel")
 	}
 
 	var cmd tea.Cmd

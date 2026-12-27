@@ -38,8 +38,8 @@ func TestEscPullsBackPendingAndQueued(t *testing.T) {
 	if m.run != runRunning {
 		t.Error("the run was cancelled")
 	}
-	if m.statusMsg != unsentBackMsg {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, unsentBackMsg)
+	if m.statusText() != unsentBackMsg {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), unsentBackMsg)
 	}
 	if out := StripAnsi(m.View().Content); strings.Contains(out, "Pending:") || strings.Contains(out, "Queued:") {
 		t.Errorf("view still lists unsent messages:\n%s", out)
@@ -58,8 +58,8 @@ func TestEscAfterPullBackArmsCancel(t *testing.T) {
 	if m.run != runRunning {
 		t.Fatal("the second Esc cancelled the run")
 	}
-	if m.statusMsg != "Press Esc again to cancel" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Press Esc again to cancel" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 
 	pressKey(m, escKey)
@@ -82,8 +82,8 @@ func TestEscSteerAlreadyTaken(t *testing.T) {
 	if got := m.sessions["main"].PendingSteer; got != "a" {
 		t.Errorf("PendingSteer = %q, want %q", got, "a")
 	}
-	if m.statusMsg != unsentBackSteerTakenMsg {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, unsentBackSteerTakenMsg)
+	if m.statusText() != unsentBackSteerTakenMsg {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), unsentBackSteerTakenMsg)
 	}
 }
 
@@ -101,8 +101,8 @@ func TestEscSteerTakenNothingElse(t *testing.T) {
 	if got := m.sessions["main"].PendingSteer; got != "a" {
 		t.Errorf("PendingSteer = %q, want %q", got, "a")
 	}
-	if m.statusMsg != "Press Esc again to cancel" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Press Esc again to cancel" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 }
 

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
@@ -38,9 +37,7 @@ func (m *Model) stopRun() {
 func (m *Model) endRun() {
 	m.run = runIdle
 	m.spinner.Stop()
-	if strings.HasSuffix(m.statusMsg, stillStoppingMsg) {
-		m.statusMsg = ""
-	}
+	m.hint = statusHint{}
 }
 
 func (m *Model) refusedByRun(cmd, whileRunning string) bool {
@@ -48,7 +45,7 @@ func (m *Model) refusedByRun(cmd, whileRunning string) bool {
 	case runRunning:
 		m.statusMsg = cmd + ": " + whileRunning
 	case runStopping:
-		m.statusMsg = cmd + ": " + stillStoppingMsg
+		m.showHint(hintStopping, cmd+": "+stillStoppingMsg)
 	}
 	return m.runActive()
 }
@@ -88,6 +85,7 @@ func (m *Model) takeBackSteer(sv *SessionView, agentDone bool) (steer unsentMsg,
 	}
 	steer = unsentMsg{sv.steerSeq, sv.PendingSteer}
 	sv.PendingSteer = ""
+	m.dropHint(hintSteer)
 	return steer, true
 }
 

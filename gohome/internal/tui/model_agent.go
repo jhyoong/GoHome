@@ -59,9 +59,7 @@ func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
 
 	case agent.EventSteerDelivered:
 		sv.PendingSteer = ""
-		if m.statusMsg == steerPendingMsg {
-			m.statusMsg = ""
-		}
+		m.dropHint(hintSteer)
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind:   KindUser,
 			Text:   ev.SteerText,
@@ -238,7 +236,7 @@ func (m *Model) onRunDone(sv *SessionView, sessionID string) tea.Cmd {
 
 func (m *Model) joinQueued() string { return strings.Join(textsOf(m.pendingMessages), "\n") }
 
-const rewoundMsg = "Cancelled. Your message is back in the editor"
+const rewoundMsg = "Your message is back in the editor"
 
 func (m *Model) onRewound(sv *SessionView, ev agent.Event) {
 	for i := len(sv.Timeline) - 1; i >= 0; i-- {

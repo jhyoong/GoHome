@@ -103,7 +103,7 @@ func (m *Model) steerOrQueue(sv *SessionView, text string) {
 	m.queueMessage(text)
 	m.editor.SetValue("")
 	if m.run == runStopping {
-		m.statusMsg = "Message queued: " + stillStoppingMsg
+		m.showHint(hintStopping, "Message queued: "+stillStoppingMsg)
 	}
 }
 
@@ -115,7 +115,7 @@ func (m *Model) trySteer(sv *SessionView, ch chan string, text string) bool {
 	case ch <- text:
 		sv.PendingSteer, sv.steerSeq = text, m.numberUnsent(text).seq
 		m.editor.SetValue("")
-		m.statusMsg = steerPendingMsg
+		m.showHint(hintSteer, steerPendingMsg)
 		return true
 	default:
 		return false

@@ -65,8 +65,8 @@ func TestEnterInRunningChildViewSteersChild(t *testing.T) {
 		t.Errorf("main steer channel got %q", got)
 	default:
 	}
-	if m.statusMsg != "Message pending: the model reads it after the current step" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "Message pending: the model reads it after the current step" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 	if got := m.editor.Value(); got != "" {
 		t.Errorf("editor = %q, want cleared", got)
@@ -101,8 +101,8 @@ func TestEnterInChildViewSteerPending(t *testing.T) {
 	typeRunes(m, "second")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if want := "A message is already waiting for the subagent"; m.statusMsg != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	if want := "A message is already waiting for the subagent"; m.statusText() != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 	}
 	if got := m.editor.Value(); got != "second" {
 		t.Errorf("editor = %q, want text kept", got)
@@ -119,8 +119,8 @@ func TestEnterInChildViewIsRefused(t *testing.T) {
 	typeRunes(m, "hello child")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-	if m.statusMsg != "switch to the main session to send" {
-		t.Errorf("statusMsg = %q", m.statusMsg)
+	if m.statusText() != "switch to the main session to send" {
+		t.Errorf("statusMsg = %q", m.statusText())
 	}
 	if got := m.editor.Value(); got != "hello child" {
 		t.Errorf("editor = %q, want text kept", got)
@@ -257,8 +257,8 @@ func TestSessionSwitchRefusedWhileInFlight(t *testing.T) {
 		if m.focused != "main" {
 			t.Errorf("%s: focused = %q, want main", cmd, m.focused)
 		}
-		if want := cmd + ": cancel the run first"; m.statusMsg != want {
-			t.Errorf("%s: statusMsg = %q, want %q", cmd, m.statusMsg, want)
+		if want := cmd + ": cancel the run first"; m.statusText() != want {
+			t.Errorf("%s: statusMsg = %q, want %q", cmd, m.statusText(), want)
 		}
 		if m.activeModal != nil {
 			t.Errorf("%s: a modal was opened", cmd)
@@ -301,8 +301,8 @@ func TestFailedSessionSwitchShowsTheError(t *testing.T) {
 		if cmd == "/resume" {
 			pressKey(m, enterKey)
 		}
-		if want := cmd + ": a run is active"; m.statusMsg != want {
-			t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+		if want := cmd + ": a run is active"; m.statusText() != want {
+			t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 		}
 		if m.mainID != "main" || m.focused != "main" || m.activeModal != nil {
 			t.Errorf("%s: main %q, focused %q, modal open %v; want main, no modal", cmd, m.mainID, m.focused, m.activeModal != nil)
@@ -413,8 +413,8 @@ func TestCompactSlashCommand(t *testing.T) {
 	if cmd := m.handleSlashCommand("/compact"); cmd != nil {
 		t.Error("second /compact returned a command")
 	}
-	if want := "/compact: wait for the run to finish, or /cancel it"; m.statusMsg != want {
-		t.Errorf("statusMsg = %q, want %q", m.statusMsg, want)
+	if want := "/compact: wait for the run to finish, or /cancel it"; m.statusText() != want {
+		t.Errorf("statusMsg = %q, want %q", m.statusText(), want)
 	}
 	if m.run != runRunning {
 		t.Errorf("run state = %v, want running", m.run)

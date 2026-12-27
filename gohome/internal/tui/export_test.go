@@ -26,7 +26,7 @@ func (m *Model) MouseEnabled() bool { return m.mouseEnabled }
 
 func (m *Model) Yolo() bool { return m.yolo }
 
-func (m *Model) StatusMsg() string { return m.statusMsg }
+func (m *Model) StatusMsg() string { return m.statusText() }
 
 func (m *Model) OpenTokensOverlay() {
 	sv := m.sessions[m.focused]

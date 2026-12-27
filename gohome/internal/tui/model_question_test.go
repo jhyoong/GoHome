@@ -66,8 +66,8 @@ func TestQuestion_CtrlC(t *testing.T) {
 	if r := questionReply(t, ch); !r.Stop {
 		t.Errorf("reply = %+v, want Stop", r)
 	}
-	if m.statusMsg != "Question dismissed" {
-		t.Errorf("status = %q", m.statusMsg)
+	if m.statusText() != "Question dismissed" {
+		t.Errorf("status = %q", m.statusText())
 	}
 	_, cmd := m.Update(ctrlCKey)
 	if cmd == nil {
@@ -277,15 +277,15 @@ func TestPrompt_OpensWhileTyping(t *testing.T) {
 				return
 			}
 			requireNoReply(t, reply)
-			if m.statusMsg != promptDeafMsg {
-				t.Errorf("status = %q, want the reason", m.statusMsg)
+			if m.statusText() != promptDeafMsg {
+				t.Errorf("status = %q, want the reason", m.statusText())
 			}
 			*now = now.Add(time.Second)
 			m.Update(tuitest.Text("1"))
 			if d := requireReply(t, reply); d.Outcome != guard.AllowOnce {
 				t.Errorf("outcome = %v, want allow once", d.Outcome)
 			}
-			if m.statusMsg == promptDeafMsg {
+			if m.statusText() == promptDeafMsg {
 				t.Error("the reason is still shown")
 			}
 		})
