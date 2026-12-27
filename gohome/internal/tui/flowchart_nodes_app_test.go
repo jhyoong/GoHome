@@ -201,7 +201,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{ID: "ss_writer", Area: "session_state", Label: "Messages, approvals and results are written to the session JSONL", Anchor: "internal/session.(*Writer).Emit"},
 		{ID: "ss_write_fail", Area: "session_state", Label: "Write failed, or a cancelled message was not cut out because another process changed the file: 'session not saved' notice, once per session. A subagent file that was not saved gives a notice in the main session, and an old file that fails at a swap a notice in the new one", Anchor: "cmd/gohome.(*inputLoop).run"},
 		{ID: "ss_list", Area: "session_state", Label: "List sessions for this directory (subagents hidden)", Anchor: "internal/session.List"},
-		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
+		{ID: "ss_load", Area: "session_state", Label: "Load: replay the JSONL into history; lines it cannot read are skipped and tool results with no call are dropped, both with a log line; a reply with no user message before it gets a placeholder; the last tool result restores the shell folder", Anchor: "internal/session.Load"},
 		{ID: "ss_reload", Area: "session_state", Label: "Reload after save: live settings apply, active model client and classifier client rebuilt if changed (a classifier that cannot be built is removed, so calls go to the prompt), restart-only changes listed in a notice", Anchor: "cmd/gohome.reloadSettings"},
 		{ID: "ss_model", Area: "session_state", Label: "Model switch: new client and settings for the next turn", Anchor: "cmd/gohome.applyModelConfig"},
 	}

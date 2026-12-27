@@ -146,7 +146,7 @@ func TestShowSession_Messages(t *testing.T) {
 	}
 	w := watchSession(t, "", session.ModelChange{Model: "m-1", ModelConfig: "main"},
 		session.UserMessage{Content: skillText}, call)
-	w.child(session.AssistantMessage{Content: thought})
+	w.child(session.UserMessage{Content: []common.Block{{Kind: common.BlockText, Text: "task"}}}, session.AssistantMessage{Content: thought})
 	before := readText(t, w.path)
 
 	code, stdout, stderr := w.command("show-session", "old1")
@@ -188,7 +188,7 @@ func TestShowSession_Messages(t *testing.T) {
 	}
 	if len(out.Subagents) != 1 || out.Subagents[0].ID != "old1-sub-1" ||
 		!slices.Equal(out.Subagents[0].ParentToolUseIDs, []string{"s1"}) ||
-		!equalJSON(out.Subagents[0].Messages[0].Content, cleaned) {
+		!equalJSON(out.Subagents[0].Messages[1].Content, cleaned) {
 		t.Errorf("subagents = %+v", out.Subagents)
 	}
 	if readText(t, w.path) != before {
