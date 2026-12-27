@@ -22,6 +22,7 @@ func newTestVision(detect func(context.Context, config.ModelConfig, string) bool
 			}
 		},
 		detect: detect,
+		warned: map[string]bool{},
 	}, got
 }
 

@@ -150,12 +150,8 @@ func runViewer(a *app) (takeOver bool, code int) {
 	}
 
 	m := tui.New(nil, w.id)
-	m.SetSettings(a.settings)
-	m.SetTheme(a.settings.Theme)
+	a.setUpModel(m)
 	m.SetActiveModel(w.modelConfig, w.model, a.settings.ModelConfig[w.modelConfig].ContextWindow)
-	m.SetGitBranch(gitBranch(a.cwd))
-	m.SetCWD(a.cwd)
-	m.SetHomeDir(a.userHome)
 	m.StartViewer(w.id, tui.ViewerCallbacks{Poll: w.status, Stop: w.stop}, first)
 
 	slog.Info("watching a background run", "id", w.id, "pid", first.PID)

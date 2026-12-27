@@ -209,7 +209,7 @@ func deleteSession(home, cwd, id string) error {
 func findSession(home, cwd, id string) (string, error) {
 	path, err := session.Find(home, cwd, id)
 	if err == nil && path == "" {
-		err = noSessionError(id)
+		err = fmt.Errorf("no session %q for this folder (use the session ID or the file name in the sessions folder)", id)
 	}
 	return path, err
 }

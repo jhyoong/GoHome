@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
-	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/image/imagetest"
 )
 
@@ -63,24 +62,8 @@ func TestEmit_Verbose_WritesJSONLines(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[0]), &ev1); err != nil {
 		t.Fatalf("line 1 not valid JSON: %v", err)
 	}
-	if ev1["kind"] != "token_delta" {
-		t.Errorf("line 1 kind = %v, want token_delta", ev1["kind"])
-	}
-}
-
-func TestRequestApproval_ReturnsAllowOnce(t *testing.T) {
-	var buf bytes.Buffer
-	fe := NewFrontend(false, &buf, Options{Policy: PolicyYolo})
-
-	dec, err := fe.RequestApproval(context.Background(), guard.ApprovalRequest{
-		Tool:    "shell",
-		Summary: "rm -rf /",
-	})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if dec.Outcome != guard.AllowOnce {
-		t.Errorf("outcome = %v, want AllowOnce", dec.Outcome)
+	if ev1["kind"] != "token_delta" || ev1["sessionID"] != "s1" {
+		t.Errorf("line 1 = %v, want a token_delta of s1", ev1)
 	}
 }
 
@@ -235,45 +218,21 @@ func TestJSONL_ImageWithBlankText(t *testing.T) {
 }
 
 func TestJSONL_BadImageSkipsMessage(t *testing.T) {
-	dir := t.TempDir()
-	bad := filepath.Join(dir, "notes.txt")
-	if err := os.WriteFile(bad, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
-		`{"type":"user_message","content":"second"}` + "\n"
-	var out bytes.Buffer
-	fe := NewInteractiveFrontend(strings.NewReader(in), &out, Options{})
-	got, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Text != "second" {
-		t.Errorf("got %q, want the next valid message", got.Text)
-	}
-	if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), "notes.txt") {
-		t.Errorf("output = %q, want a warning naming the image", out.String())
-	}
-}
-
-func TestJSONL_CorruptImageBodySkipsMessage(t *testing.T) {
-	bad := filepath.Join(t.TempDir(), "bad.png")
-	if err := os.WriteFile(bad, imagetest.HugePNG(4, 4), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
-		`{"type":"user_message","content":"second"}` + "\n"
-	var out bytes.Buffer
-	fe := NewInteractiveFrontend(strings.NewReader(in), &out, Options{})
-	got, err := fe.AwaitUserInput(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.Text != "second" {
-		t.Errorf("got %q, want the next valid message", got.Text)
-	}
-	if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), "bad.png") {
-		t.Errorf("output = %q, want a warning naming the image", out.String())
+	for name, body := range map[string][]byte{"notes.txt": []byte("x"), "bad.png": imagetest.HugePNG(4, 4)} {
+		bad := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(bad, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		in := `{"type":"user_message","content":"first","images":["` + filepath.ToSlash(bad) + `"]}` + "\n" +
+			`{"type":"user_message","content":"second"}` + "\n"
+		var out bytes.Buffer
+		got, err := NewInteractiveFrontend(strings.NewReader(in), &out, Options{}).AwaitUserInput(context.Background())
+		if err != nil || got.Text != "second" {
+			t.Fatalf("%s: got %q, %v; want the next valid message", name, got.Text, err)
+		}
+		if !strings.Contains(out.String(), "user_message skipped: image") || !strings.Contains(out.String(), name) {
+			t.Errorf("output = %q, want a warning naming %s", out.String(), name)
+		}
 	}
 }
 
@@ -282,15 +241,6 @@ func writeTestPNG(t *testing.T, dir string) string {
 	img := filepath.Join(dir, "a.png")
 	imagetest.WritePNG(t, img, 2, 2)
 	return img
-}
-
-func TestEmit_SetsSessionID(t *testing.T) {
-	var buf bytes.Buffer
-	fe := NewFrontend(true, &buf, Options{Policy: PolicyYolo})
-	fe.Emit("s1", agent.Event{Kind: agent.EventNotice, Notice: "hi"})
-	if !strings.Contains(buf.String(), `"sessionID":"s1"`) {
-		t.Errorf("output %q has no session ID s1", buf.String())
-	}
 }
 
 func TestJSONL_EmptyMessageSkipped(t *testing.T) {

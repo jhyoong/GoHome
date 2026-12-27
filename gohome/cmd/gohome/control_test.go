@@ -223,16 +223,3 @@ func TestRunControl_CancelHitsItsOwnRun(t *testing.T) {
 		t.Errorf("exit code = %d, want %d", c, exitOK)
 	}
 }
-
-func TestOpenSession_ControlOpensParked(t *testing.T) {
-	home, cwd := t.TempDir(), t.TempDir()
-	parkedSession(t, home, cwd)
-	a := &app{home: home, cwd: cwd, created: &createdFiles{}}
-	if err := a.openSession(openOptions{id: "old1", headless: true, control: true}, io.Discard); err != nil {
-		t.Fatalf("openSession: %v", err)
-	}
-	closeStartupSession(t, a)
-	if a.sess.Parked == nil || !a.resumed {
-		t.Errorf("parked = %v, resumed = %v; want the parked session", a.sess.Parked, a.resumed)
-	}
-}

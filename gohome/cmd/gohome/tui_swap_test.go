@@ -16,6 +16,7 @@ import (
 )
 
 func TestTUISwap_RacesWithTheEndOfARun(t *testing.T) {
+	t.Parallel()
 	client := &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn")}}
 	l := startTUILoop(t, client)
 	home, cwd := t.TempDir(), t.TempDir()

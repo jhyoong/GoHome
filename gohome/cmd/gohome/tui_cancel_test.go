@@ -151,7 +151,7 @@ func TestTUICancel_BetweenTwoRuns(t *testing.T) {
 	client := stubbornClient()
 	l := startTUILoop(t, client, tool)
 	next := make(chan struct{})
-	l.loop.onRunEnd = func(error) { <-next }
+	l.loop.onRunEnd = func(_, _ string) { <-next }
 	releaseTool := sync.OnceFunc(func() { close(tool.release) })
 	releaseLoop := sync.OnceFunc(func() { close(next) })
 	t.Cleanup(func() { releaseTool(); releaseLoop() })
@@ -180,6 +180,7 @@ func TestTUICancel_BetweenTwoRuns(t *testing.T) {
 }
 
 func TestTUICancel_RacesWithTheEndOfARun(t *testing.T) {
+	t.Parallel()
 	client := &llmtest.Client{Events: []common.StreamEvent{{Kind: common.EventTextDelta, TextDelta: "ok"}, turnEnd("end_turn")}}
 	l := startTUILoop(t, client)
 

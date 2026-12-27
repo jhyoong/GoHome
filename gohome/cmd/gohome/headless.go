@@ -177,10 +177,8 @@ func runHeadless(r headlessRun) int {
 
 	hadErr := false
 	if jsonl {
-		loop := &inputLoop{a: a, fe: hfe, onRunEnd: func(err error) {
-			if outcome, _ := runOutcome(err); outcome == outcomeError {
-				hadErr = true
-			}
+		loop := &inputLoop{a: a, fe: hfe, onRunEnd: func(outcome, _ string) {
+			hadErr = hadErr || outcome == outcomeError
 		}}
 		loop.run(ctx)
 	} else {

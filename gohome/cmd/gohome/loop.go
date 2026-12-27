@@ -14,7 +14,7 @@ import (
 type inputLoop struct {
 	a        *agent.Agent
 	fe       agent.Frontend
-	onRunEnd func(error)
+	onRunEnd func(outcome, text string)
 
 	mu     sync.Mutex
 	cancel context.CancelCauseFunc
@@ -38,11 +38,12 @@ func (l *inputLoop) run(ctx context.Context) {
 				Notice: "session not saved: " + werr.Error(),
 			})
 		}
+		outcome, text := runOutcome(runErr)
 		if l.onRunEnd != nil {
-			l.onRunEnd(runErr)
+			l.onRunEnd(outcome, text)
 		}
 
-		if outcome, _ := runOutcome(runErr); outcome == outcomeError {
+		if outcome == outcomeError {
 			slog.Error("agent run failed", "err", runErr)
 		}
 		if ctx.Err() != nil {
