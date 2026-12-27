@@ -98,7 +98,8 @@ func TestRun_OrdinaryCallDoesNotWaitForTheFile(t *testing.T) {
 	if err := <-done; err != nil || errors.Is(err, tools.ErrParked) {
 		t.Errorf("Run = %v", err)
 	}
-	if err := w.Close(); err != nil {
+	// Linux cannot sync a FIFO.
+	if err := w.Close(); err != nil && !errors.Is(err, syscall.EINVAL) {
 		t.Error(err)
 	}
 }

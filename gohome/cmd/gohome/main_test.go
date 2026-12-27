@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -114,6 +115,15 @@ type testLoop struct {
 	done   chan struct{}
 }
 
+type fakeTool struct{}
+
+func (fakeTool) Name() string                 { return "fake" }
+func (fakeTool) Description() string          { return "" }
+func (fakeTool) InputSchema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (fakeTool) Execute(context.Context, json.RawMessage) (tools.Result, error) {
+	return tools.Result{Content: "ran"}, nil
+}
+
 func startLoop(t *testing.T, fe interface {
 	agent.Frontend
 	guard.Frontend
@@ -121,6 +131,7 @@ func startLoop(t *testing.T, fe interface {
 	t.Helper()
 	reg := tools.NewRegistry()
 	reg.Register(tools.ShellTool{})
+	reg.Register(fakeTool{})
 	wl := guard.Compile(guard.WhitelistFile{}, guard.WhitelistFile{}, "")
 	sess := session.NewSession("current", t.TempDir(), "model", "ep")
 	path := filepath.Join(t.TempDir(), "test.jsonl")
