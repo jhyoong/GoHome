@@ -93,6 +93,9 @@ Even with a matching rule, some commands are never auto-approved. They get no su
   - `--output`, `--output-directory`, `--exec`, `--upload-pack`, `--receive-pack`, `--ext-diff`, `--textconv`, `--open-files-in-pager` or `--config` (also shortened, as git allows), or `-O`.
   - The short form of one of them: `-o` for `format-patch` and `archive`, `-u` and `-c` for `clone`, `-x` for `rebase`.
   - `--template` for `clone` and `init`, because hooks from that folder run a program.
+  - `--authors-prog` for `svn` and `--access-hook` for `daemon`.
+- A `git` subcommand that runs a program: `bisect run`, `bisect view`, `bisect visualize`, `submodule foreach`, `difftool`, `mergetool`, `filter-branch`, `filter-repo`, `send-email`, `merge-index`, `instaweb`, `web--browse` and `remote-ext`.
+- A `git config` call that changes a setting, because settings such as `alias.*` and `core.pager` name programs. Reading stays possible, for example `git config --get user.name`, `git config user.name` and `git config --list`.
 - A command that starts with a shell keyword (`!`, `if`, `then`, `elif`, `else`, `while`, `until`, `do`), also after a wrapper.
 - A command that contains `$'...'`, a `${`, an unbalanced quote, or a `{`, `[`, `*` or `?` outside quotes (and not escaped with a backslash), because bash expands braces, globs and subscripts in ways that can hide flags.
 - On Windows, a command that contains `(`.

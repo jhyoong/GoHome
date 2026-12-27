@@ -372,24 +372,73 @@ func unsafeAt(words []string, i int) bool {
 }
 
 func gitUnsafe(args []string) bool {
+	args, known := skipFlags(args, gitGlobalFlags, gitGlobalValueFlags)
+	if !known {
+		return true
+	}
+	if len(args) == 0 {
+		return false
+	}
+	return gitRunsProgram(args[0], args[1:]) ||
+		slices.ContainsFunc(args[1:], func(arg string) bool { return gitUnsafeArg(args[0], arg) })
+}
+
+func skipFlags(args []string, flags, valueFlags map[string]struct{}) (rest []string, known bool) {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
-		if _, ok := gitGlobalFlags[args[0]]; ok {
+		if _, ok := flags[args[0]]; ok {
 			args = args[1:]
 			continue
 		}
 		flag, _, attached := strings.Cut(args[0], "=")
-		if _, ok := gitGlobalValueFlags[flag]; !ok {
-			return true
+		if _, ok := valueFlags[flag]; !ok {
+			return args, false
 		}
 		args = args[1:]
 		if !attached && len(args) > 0 {
 			args = args[1:]
 		}
 	}
-	if len(args) == 0 {
+	return args, true
+}
+
+var gitProgramRunners = wordSet("difftool mergetool filter-branch filter-repo send-email merge-index instaweb web--browse remote-ext")
+
+var gitProgramRunnersOf = map[string]map[string]struct{}{
+	"bisect":            wordSet("run view visualize"),
+	"submodule":         wordSet("foreach"),
+	"submodule--helper": wordSet("foreach"),
+}
+
+func gitRunsProgram(sub string, args []string) bool {
+	if _, ok := gitProgramRunners[sub]; ok {
+		return true
+	}
+	if sub == "config" {
+		return !gitConfigReads(args)
+	}
+	i := slices.IndexFunc(args, func(arg string) bool { return !strings.HasPrefix(arg, "-") })
+	if i < 0 {
 		return false
 	}
-	return slices.ContainsFunc(args[1:], func(arg string) bool { return gitUnsafeArg(args[0], arg) })
+	_, ok := gitProgramRunnersOf[sub][args[i]]
+	return ok
+}
+
+var gitConfigFlags = wordSet("--global --local --system --worktree --show-origin --show-scope --name-only --null -z --includes --no-includes --bool --int --path")
+
+var gitConfigValueFlags = wordSet("--file -f --blob --type")
+
+var gitConfigReaders = wordSet("--get --get-all --get-regexp --get-urlmatch --get-color --get-colorbool --list -l get list")
+
+func gitConfigReads(args []string) bool {
+	args, _ = skipFlags(args, gitConfigFlags, gitConfigValueFlags)
+	if len(args) == 0 {
+		return true
+	}
+	if _, ok := gitConfigReaders[args[0]]; ok {
+		return true
+	}
+	return len(args) == 1 && !strings.HasPrefix(args[0], "-") && strings.Contains(args[0], ".")
 }
 
 var gitGlobalFlags = wordSet("--no-pager -P --bare --no-replace-objects --no-lazy-fetch --no-optional-locks --no-advice --literal-pathspecs --glob-pathspecs --noglob-pathspecs --icase-pathspecs --version -v --help -h --html-path --man-path --info-path")
@@ -405,6 +454,8 @@ var gitUnsafeLongOf = map[string][]string{
 	"clone":   {"--template"},
 	"init":    {"--template"},
 	"init-db": {"--template"},
+	"svn":     {"--authors-prog"},
+	"daemon":  {"--access-hook"},
 }
 
 var gitUnsafeShort = map[string]string{

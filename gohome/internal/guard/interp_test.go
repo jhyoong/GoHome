@@ -496,3 +496,59 @@ func TestAllowsGitFlagsBeforeSubcommand(t *testing.T) {
 		}
 	}
 }
+
+func TestAllowsGitSubcommandsThatRunAProgram(t *testing.T) {
+	wl := Compile(WhitelistFile{Shell: []string{"^git"}}, WhitelistFile{}, "")
+	for cmd, want := range map[string]bool{
+		"git bisect run make":                             false,
+		"git -C sub bisect run make":                      false,
+		"git bisect 'run' make":                           false,
+		"git bisect view git log":                         false,
+		"git bisect visualize":                            false,
+		"git bisect start HEAD v1":                        true,
+		"git bisect good":                                 true,
+		"git submodule foreach 'rm x'":                    false,
+		"git submodule --quiet foreach --recursive ls":    false,
+		"git submodule update --init":                     true,
+		"git submodule status":                            true,
+		"git difftool -x rm HEAD":                         false,
+		"git difftool --extcmd=rm HEAD":                   false,
+		"git difftool HEAD":                               false,
+		"git mergetool":                                   false,
+		"git filter-branch --tree-filter 'rm x' HEAD":     false,
+		"git filter-repo --name-callback x":               false,
+		"git send-email --to-cmd=x a.patch":               false,
+		"git merge-index git-merge-one-file -a":           false,
+		"git remote-ext x 'sh -c id'":                     false,
+		"git svn fetch --authors-prog=x":                  false,
+		"git svn info":                                    true,
+		"git daemon --access-hook=x":                      false,
+		"git config alias.x '!id'":                        false,
+		"git config --global core.pager x":                false,
+		"git config --add core.pager x":                   false,
+		"git config set core.pager x":                     false,
+		"git config --edit":                               false,
+		"git config edit":                                 false,
+		"git config --unset core.pager":                   false,
+		"git config --comment --get alias.x '!id'":        false,
+		"git config alias.x '!id' -- --get":               false,
+		"git config --file list alias.x '!id'":            false,
+		"git config --file=x alias.x '!id'":               false,
+		"git config --new-flag --get a.b":                 false,
+		"git config":                                      true,
+		"git config user.name":                            true,
+		"git config --global user.name":                   true,
+		"git config --get user.name":                      true,
+		"git config --get-regexp '^alias'":                true,
+		"git config -l --show-origin":                     true,
+		"git config --global --list":                      true,
+		"git config list":                                 true,
+		"git config get --all user.name":                  true,
+		"git config -f .gitmodules --get submodule.x.url": true,
+		"git config --file=.gitmodules --list":            true,
+	} {
+		if got := wl.Allows("shell", shellInput(cmd)); got != want {
+			t.Errorf("Allows(%q) = %v, want %v", cmd, got, want)
+		}
+	}
+}
