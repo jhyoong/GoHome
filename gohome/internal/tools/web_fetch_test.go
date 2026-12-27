@@ -149,6 +149,29 @@ func TestWebFetch_LargeBodyCut(t *testing.T) {
 	}
 }
 
+func TestWebFetch_NoteWhenThePageIsCut(t *testing.T) {
+	const note = "\n\n[truncated: only the first 5 MiB of the page were read]"
+	page := func(size int) string {
+		const start, end = "<p>hello</p><script>", "</script>"
+		return start + strings.Repeat("x", size-len(start)-len(end)) + end
+	}
+	for name, c := range map[string]struct {
+		size int
+		want string
+	}{
+		"at the limit":  {fetchReadLimit, "hello"},
+		"one byte more": {fetchReadLimit + 1, "hello" + note},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := serve(t, "text/html", page(c.size))
+			res, _ := newFetch().Execute(context.Background(), fetchArgs(srv.URL))
+			if want := "URL: " + srv.URL + "\n\n" + c.want; res.IsError || res.Content != want {
+				t.Errorf("got error=%v %q, want %q", res.IsError, res.Content, want)
+			}
+		})
+	}
+}
+
 func TestWebFetch_DefaultMaxBytes(t *testing.T) {
 	srv := serve(t, "text/plain", strings.Repeat("x", 60000))
 	tool := newFetch()

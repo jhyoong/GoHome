@@ -986,7 +986,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click ctl_sigterm__from &quot;#area-headless&quot;
   class ctl_sigterm__from ext
   ctl_sigterm__from --&gt;|prompt open| d_park
-  x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read&quot;]
+  x_read__to[&quot;-#gt; Tools: read: returns file lines; marks the file as read; a note gives the next offset when lines are left; an offset past the end is an error result&quot;]
   click x_read__to &quot;#area-tools&quot;
   class x_read__to ext
   d_exec --&gt;|read| x_read__to
@@ -1006,7 +1006,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_web_search__to &quot;#area-tools&quot;
   class x_web_search__to ext
   d_exec --&gt;|web_search| x_web_search__to
-  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&quot;]
+  x_web_fetch__to[&quot;-#gt; Tools: web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit; a note says when the text or the page #40;5 MiB#41; was cut&quot;]
   click x_web_fetch__to &quot;#area-tools&quot;
   class x_web_fetch__to ext
   d_exec --&gt;|web_fetch| x_web_fetch__to
@@ -1014,7 +1014,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   click x_subagent__to &quot;#area-tools&quot;
   class x_subagent__to ext
   d_exec --&gt;|subagent| x_subagent__to
-  x_skill__to[&quot;-#gt; Tools: skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result&quot;]
+  x_skill__to[&quot;-#gt; Tools: skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history or an earlier result of the same reply already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result&quot;]
   click x_skill__to &quot;#area-tools&quot;
   class x_skill__to ext
   d_exec --&gt;|skill| x_skill__to
@@ -1411,7 +1411,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
 <pre class="mermaid">flowchart TD
   classDef hasScreen stroke:#5fafff,stroke-width:2px
   classDef ext stroke-dasharray:4 3,color:#999
-  x_read[&quot;read: returns file lines; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
+  x_read[&quot;read: returns file lines; marks the file as read; a note gives the next offset when lines are left; an offset past the end is an error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
   x_read_image[&quot;read on an image file: returns a resized copy as an image #40;offset and limit ignored#41;; error without a session or when the image is too large&lt;br/&gt;&lt;small&gt;internal/tools.#40;ReadTool#41;.Execute&lt;/small&gt;&quot;]
   x_write[&quot;write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read&lt;br/&gt;&lt;small&gt;internal/tools.#40;WriteTool#41;.Execute&lt;/small&gt;&quot;]
   x_edit[&quot;edit: diff preview shown while waiting for approval&lt;br/&gt;&lt;small&gt;internal/tools.#40;EditTool#41;.Execute&lt;/small&gt;&quot;]
@@ -1429,9 +1429,9 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   x_shell_sudo[&quot;sudo command: password checked first #40;sudo -v#41;; wrong password clears the cached one&lt;br/&gt;&lt;small&gt;internal/tools.wrapSudoPreauth&lt;/small&gt;&quot;]
   x_web[&quot;web_search and web_fetch are registered only when webSearch is configured&lt;br/&gt;&lt;small&gt;cmd/gohome.buildRegistry&lt;/small&gt;&quot;]
   x_web_search[&quot;web_search: SearXNG query&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebSearchTool#41;.Execute&lt;/small&gt;&quot;]
-  x_web_fetch[&quot;web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
+  x_web_fetch[&quot;web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit; a note says when the text or the page #40;5 MiB#41; was cut&lt;br/&gt;&lt;small&gt;internal/tools.#40;WebFetchTool#41;.Execute&lt;/small&gt;&quot;]
   x_subagent[&quot;subagent: task required; runs a child agent&lt;br/&gt;&lt;small&gt;internal/tools.#40;*subagentTool#41;.Execute&lt;/small&gt;&quot;]
-  x_skill[&quot;skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;SkillTool#41;.Execute&lt;/small&gt;&quot;]
+  x_skill[&quot;skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history or an earlier result of the same reply already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result&lt;br/&gt;&lt;small&gt;internal/tools.#40;SkillTool#41;.Execute&lt;/small&gt;&quot;]
   x_question[&quot;question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question&lt;br/&gt;&lt;small&gt;internal/tools.#40;QuestionTool#41;.Execute&lt;/small&gt;&quot;]
   q_show__to[&quot;-#gt; TUI approval handling: Question prompt shown in place of the editor, in any view and over the help and tokens overlays; one question has no tabs and no review&quot;]
   click q_show__to &quot;#area-tui_approval&quot;

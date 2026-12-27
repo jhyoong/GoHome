@@ -712,6 +712,23 @@ func TestSpawnResume(t *testing.T) {
 	}
 }
 
+func TestSpawn_SkipsTheNumberOfAnUnreadableChild(t *testing.T) {
+	home := t.TempDir()
+	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)
+	broken := session.SessionPath(home, home, "parent-sess-sub-1", time.Now())
+	if err := os.MkdirAll(filepath.Dir(broken), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(broken, []byte("not json\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mustSpawn(t, a, context.Background(), "task", "", "")
+	ev, _ := a.Frontend.(*fakeRecorder).first(EventSessionStarted)
+	if ev.SessionID != "parent-sess-sub-2" {
+		t.Errorf("child ID = %q, want parent-sess-sub-2", ev.SessionID)
+	}
+}
+
 func TestSpawnNewWithoutSystemPromptOmitsIt(t *testing.T) {
 	home := t.TempDir()
 	a := buildSpawnParent(t, oneTextTurnClient("ok"), home)

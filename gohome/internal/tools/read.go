@@ -31,7 +31,7 @@ func (ReadTool) Name() string { return "read" }
 func (ReadTool) Description() string {
 	return "Read a file and return its contents with 1-indexed line numbers. " +
 		"Use offset (1-indexed starting line) and limit (max lines, default 2000) to page through large files. " +
-		"Lines longer than 2000 characters are cut, and output stops at 100 KiB with a note giving the offset to continue from. " +
+		"Lines longer than 2000 characters are cut, and output stops at 100 KiB. A note gives the offset to continue from when lines are left. " +
 		"Image files (PNG, JPEG, GIF, WebP) are returned as images; offset and limit do not apply."
 }
 
@@ -108,6 +108,14 @@ func (rt ReadTool) Execute(ctx context.Context, in json.RawMessage) (Result, err
 		}
 		sb.WriteString(entry)
 		written++
+	}
+	if written == 0 && offset > 1 {
+		return failf("read: offset %d is past the end of %q (number of lines: %d)", offset, inp.Path, lineno)
+	}
+	if written == limit {
+		if _, err := r.Peek(1); err == nil {
+			fmt.Fprintf(&sb, "[line limit (%d) reached; use offset=%d to continue]\n", limit, lineno+1)
+		}
 	}
 
 	return Result{Content: sb.String()}, nil

@@ -311,7 +311,7 @@ search:
     - json
 ```
 
-Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` URLs. It refuses private, loopback, link-local, CGNAT and similar addresses; this is checked when the connection is made, so redirects are covered too. It ignores the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, reads at most 5 MiB of a page, and returns the page as plain text.
+Both tools time out after 30 seconds. `web_fetch` takes only `http` and `https` URLs. It refuses private, loopback, link-local, CGNAT and similar addresses; this is checked when the connection is made, so redirects are covered too. It ignores the `HTTP_PROXY` and `HTTPS_PROXY` environment variables, reads at most 5 MiB of a page, and returns the page as plain text. A note at the end says when the page or its text was cut.
 
 ## Auto mode settings (`autoMode`)
 

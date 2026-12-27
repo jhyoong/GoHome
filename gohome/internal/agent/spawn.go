@@ -29,9 +29,10 @@ func (a *Agent) Spawn(ctx context.Context, task, systemPrompt, resumeID string) 
 }
 
 func (a *Agent) spawnChild(ctx context.Context, parent *session.Session, task, systemPrompt string) (string, bool, error) {
-	if existing, err := session.ListChildren(a.Home, parent.CWD(), parent.ID); err == nil {
-		for _, l := range existing {
-			parent.NoteSubagentID(l.ID)
+	parentPath := session.SessionPath(a.Home, parent.CWD(), parent.ID, parent.StartedAt)
+	if existing, err := session.SubagentIDs(parentPath); err == nil {
+		for _, id := range existing {
+			parent.NoteSubagentID(id)
 		}
 	}
 	childID := parent.NextSubagentID()

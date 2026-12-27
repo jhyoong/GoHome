@@ -114,7 +114,7 @@ func (a *Agent) runCalls(ctx context.Context, sess *session.Session, calls, resu
 			if i == 0 && parkedChildID != "" {
 				res, elapsed, err = a.dispatchParkedChild(ctx, sess, block, parkedChildID)
 			} else {
-				res, elapsed, err = a.dispatchTool(ctx, sess, block)
+				res, elapsed, err = a.dispatchTool(ctx, sess, block, results)
 			}
 			switch {
 			case !callStillWaits(err):
@@ -429,6 +429,7 @@ func (a *Agent) dispatchTool(
 	ctx context.Context,
 	sess *session.Session,
 	block common.Block,
+	earlier []common.Block,
 ) (tools.Result, time.Duration, error) {
 	input := json.RawMessage(block.InputJSON)
 
@@ -438,7 +439,7 @@ func (a *Agent) dispatchTool(
 	}
 
 	ctx = tools.WithSessionID(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID)
-	ctx = tools.WithSkillTextShown(ctx, skillTextShown(sess.History))
+	ctx = tools.WithSkillTextShown(ctx, skillTextShown(sess.History, earlier))
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
 	if staysParked(ctx, sess) {

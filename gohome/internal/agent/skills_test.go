@@ -214,6 +214,25 @@ func TestRun_SkillTextIsNotRepeated(t *testing.T) {
 	}
 }
 
+func TestRun_SkillCalledTwiceInOneReply(t *testing.T) {
+	set, _ := testSkills(t)
+	full, err := set.Load("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := slices.Concat(toolUseTurn("s1", "skill", `{"name":"x"}`)[:1], toolUseTurn("s2", "skill", `{"name":"x"}`))
+	client := &llmtest.Client{Turns: [][]common.StreamEvent{reply, finalTurn("done")}}
+	a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), tools.SkillTool{Set: set})
+	sess.History = chat("hi", "ok", "go")
+	mustRun(t, a, sess)
+	if got := toolResultText(sess.History, "s1"); got != full {
+		t.Errorf("first result = %q, want the full text", got)
+	}
+	if got, want := toolResultText(sess.History, "s2"), tools.SkillAlreadyLoaded("x"); got != want {
+		t.Errorf("second result = %q, want %q", got, want)
+	}
+}
+
 func TestReattach_IgnoresTheAlreadyLoadedNote(t *testing.T) {
 	note := tools.SkillAlreadyLoaded("x")
 	old := slices.Concat(chat("hi"), skillLoad("s0", "x", "full text", false), skillLoad("s1", "x", note, false))

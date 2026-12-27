@@ -17,7 +17,7 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 	childApproval.SessionID = fcChild
 
 	nodes := []fcNode{
-		{ID: "x_read", Area: "tools", Label: "read: returns file lines; marks the file as read", Anchor: "internal/tools.(ReadTool).Execute", Covers: []string{"tool:read"}},
+		{ID: "x_read", Area: "tools", Label: "read: returns file lines; marks the file as read; a note gives the next offset when lines are left; an offset past the end is an error result", Anchor: "internal/tools.(ReadTool).Execute", Covers: []string{"tool:read"}},
 		{ID: "x_read_image", Area: "tools", Label: "read on an image file: returns a resized copy as an image (offset and limit ignored); error without a session or when the image is too large", Anchor: "internal/tools.(ReadTool).Execute"},
 		{ID: "x_write", Area: "tools", Label: "write: parent dir must exist; refuses a read-only or non-regular file; marks the file as read", Anchor: "internal/tools.(WriteTool).Execute", Covers: []string{"tool:write"}},
 		{ID: "x_edit", Area: "tools", Label: "edit: diff preview shown while waiting for approval", Anchor: "internal/tools.(EditTool).Execute", Covers: []string{"tool:edit"},
@@ -34,9 +34,9 @@ func fcSubagentNodes() ([]fcNode, []fcEdge) {
 		{ID: "x_shell_sudo", Area: "tools", Label: "sudo command: password checked first (sudo -v); wrong password clears the cached one", Anchor: "internal/tools.wrapSudoPreauth"},
 		{ID: "x_web", Area: "tools", Label: "web_search and web_fetch are registered only when webSearch is configured", Anchor: "cmd/gohome.buildRegistry"},
 		{ID: "x_web_search", Area: "tools", Label: "web_search: SearXNG query", Anchor: "internal/tools.(WebSearchTool).Execute", Covers: []string{"tool:web_search"}},
-		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
+		{ID: "x_web_fetch", Area: "tools", Label: "web_fetch: private addresses blocked; page decoded to UTF-8; text truncated at the byte limit; a note says when the text or the page (5 MiB) was cut", Anchor: "internal/tools.(WebFetchTool).Execute", Covers: []string{"tool:web_fetch"}},
 		{ID: "x_subagent", Area: "tools", Label: "subagent: task required; runs a child agent", Anchor: "internal/tools.(*subagentTool).Execute", Covers: []string{"tool:subagent"}},
-		{ID: "x_skill", Area: "tools", Label: "skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result", Anchor: "internal/tools.(SkillTool).Execute", Covers: []string{"tool:skill"}},
+		{ID: "x_skill", Area: "tools", Label: "skill: returns the SKILL.md body, the folder path and up to 20 file paths; when the history or an earlier result of the same reply already holds that text, only a note that it is loaded; unknown, disabled or over 100 KiB is an error result", Anchor: "internal/tools.(SkillTool).Execute", Covers: []string{"tool:skill"}},
 		{ID: "x_question", Area: "tools", Label: "question: 1 to 4 questions, each with up to 6 options or text only; input that breaks a rule is an error result and shows no prompt; one result line per question", Anchor: "internal/tools.(QuestionTool).Execute", Covers: []string{"tool:question"}},
 
 		{ID: "s_spawn", Area: "subagents", Label: "Spawn: a subagent cannot start another subagent", Anchor: "internal/agent.(*Agent).Spawn"},
