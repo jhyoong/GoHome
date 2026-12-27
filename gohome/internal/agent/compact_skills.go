@@ -48,8 +48,9 @@ func skillLoads(msgs []common.Message) []skillLoadText {
 	return out
 }
 
-func skillTextShown(msgs []common.Message) func(text string) bool {
+func skillTextShown(history []common.Message, results []common.Block) func(text string) bool {
 	return func(text string) bool {
+		msgs := append(slices.Clip(history), common.Message{Role: common.RoleTool, Content: results})
 		return slices.ContainsFunc(skillLoads(msgs), func(l skillLoadText) bool { return l.text == text })
 	}
 }

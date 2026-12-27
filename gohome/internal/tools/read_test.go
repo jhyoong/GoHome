@@ -53,8 +53,8 @@ func TestRead_OffsetAndLimit(t *testing.T) {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
 	lines := strings.Split(strings.TrimRight(res.Content, "\n"), "\n")
-	if len(lines) != 4 {
-		t.Fatalf("expected 4 lines, got %d", len(lines))
+	if len(lines) != 5 {
+		t.Fatalf("expected 4 lines and a note, got %d", len(lines))
 	}
 	if !strings.HasPrefix(lines[0], "3\t") {
 		t.Errorf("expected first line to be lineno 3, got %q", lines[0])
@@ -82,8 +82,45 @@ func TestRead_Default2000Cap(t *testing.T) {
 		t.Fatalf("unexpected error: %s", res.Content)
 	}
 	lines := strings.Split(strings.TrimRight(res.Content, "\n"), "\n")
-	if len(lines) != 2000 {
-		t.Fatalf("expected 2000 lines (default cap), got %d", len(lines))
+	if len(lines) != 2001 {
+		t.Fatalf("expected 2000 lines (default cap) and a note, got %d", len(lines))
+	}
+}
+
+func TestRead_LineLimitNote(t *testing.T) {
+	path := mustTempFile(t, 10)
+	for name, c := range map[string]struct {
+		args map[string]any
+		want string
+	}{
+		"more lines follow":        {map[string]any{"limit": 2}, "1\tline 1\n2\tline 2\n[line limit (2) reached; use offset=3 to continue]\n"},
+		"more follow, with offset": {map[string]any{"offset": 8, "limit": 1}, "8\tline 8\n[line limit (1) reached; use offset=9 to continue]\n"},
+		"limit ends at the last":   {map[string]any{"offset": 9, "limit": 2}, "9\tline 9\n10\tline 10\n"},
+		"limit is past the last":   {map[string]any{"offset": 10, "limit": 5}, "10\tline 10\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c.args["path"] = path
+			res := runTool(t, context.Background(), &ReadTool{}, c.args)
+			if res.IsError || res.Content != c.want {
+				t.Errorf("got error=%v %q, want %q", res.IsError, res.Content, c.want)
+			}
+		})
+	}
+}
+
+func TestRead_OffsetPastTheEnd(t *testing.T) {
+	path := mustTempFile(t, 10)
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": path, "offset": 11})
+	want := fmt.Sprintf("read: offset 11 is past the end of %q (number of lines: 10)", path)
+	if !res.IsError || res.Content != want {
+		t.Errorf("got error=%v %q, want error %q", res.IsError, res.Content, want)
+	}
+}
+
+func TestRead_EmptyFileIsNotAnError(t *testing.T) {
+	res := runTool(t, context.Background(), &ReadTool{}, map[string]any{"path": mustTempFile(t, 0)})
+	if res.IsError || res.Content != "" {
+		t.Errorf("got error=%v %q, want an empty result", res.IsError, res.Content)
 	}
 }
 

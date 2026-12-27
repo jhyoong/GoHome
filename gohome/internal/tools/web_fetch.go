@@ -21,7 +21,8 @@ import (
 )
 
 const (
-	fetchReadLimit    = 5 << 20
+	fetchReadLimitMiB = 5
+	fetchReadLimit    = fetchReadLimitMiB << 20
 	fetchMaxRedirects = 5
 )
 
@@ -184,9 +185,13 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 		return failf("web_fetch: HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, fetchReadLimit))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, fetchReadLimit+1))
 	if err != nil {
 		return failf("web_fetch: reading body: %v", err)
+	}
+	pageCut := len(body) > fetchReadLimit
+	if pageCut {
+		body = body[:fetchReadLimit]
 	}
 
 	ctype := resp.Header.Get("Content-Type")
@@ -216,10 +221,13 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 	text = cleanText(text)
 
 	limit := w.maxBytes()
-	truncated := false
-	if len(text) > limit {
+	note := ""
+	switch {
+	case len(text) > limit:
 		text = CutHead(text, limit)
-		truncated = true
+		note = fmt.Sprintf("\n\n[truncated: page text is longer than %d bytes]", limit)
+	case pageCut:
+		note = fmt.Sprintf("\n\n[truncated: only the first %d MiB of the page were read]", fetchReadLimitMiB)
 	}
 
 	var sb strings.Builder
@@ -229,8 +237,6 @@ func (w WebFetchTool) Execute(ctx context.Context, in json.RawMessage) (Result, 
 	}
 	sb.WriteString("\n")
 	sb.WriteString(text)
-	if truncated {
-		fmt.Fprintf(&sb, "\n\n[truncated: page text is longer than %d bytes]", limit)
-	}
+	sb.WriteString(note)
 	return Result{Content: sb.String()}, nil
 }

@@ -6,16 +6,6 @@ Only open items are listed. Finished items are removed; the git log and `CHANGEL
 
 All items below were found by the simplify review of 2026-12-27 (`docs/reviews/2026-12-27-simplify-review.md`). None is urgent.
 
-## Tools
-
-- **168. `web_fetch` does not say that a page was cut at 5 MiB.** `(WebFetchTool).Execute` reads at most 5 MiB, and the `[truncated: ...]` note looks only at the length of the text. Read one byte more and add a note.
-- **169. `read` does not say that it stopped at the line limit.** The 100 KiB limit has a note, the line limit (2000 by default) has none. An `offset` past the end gives an empty result that is not an error.
-- **170. A skill called twice in one reply is loaded in full twice.** `dispatchTool` checks the history, but the results of the current reply are not in it yet. This costs tokens only.
-
-## Agent
-
-- **171. A new subagent opens every earlier child file to find its number.** `spawnChild` uses `session.ListChildren`; `session.SubagentIDs` gets the IDs from the file names. It also counts a child file that cannot be read, so its number is not used again.
-
 ## TUI
 
 - **172. Backspace in a one-line field removes only a part of an emoji.** `lineInput` removes one code point, the prompt editor the whole character.
