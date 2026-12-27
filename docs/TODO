@@ -16,7 +16,7 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 
 ## Before the next release
 
-- Run `docker/denylist-test.sh` (needs Docker). It was changed for the new denylist message and has not been run since.
+- Run `docker/denylist-test.sh` (needs Docker). It was changed for the new denylist message and for the shared model settings, and has not been run since.
 - Watch the Windows CI run of `TestOpenWriter_*`, `TestWriter_AfterShortWrite` and `TestWriter_TruncateAroundCutOffLine`.
 - Manual check P7 in `docs/MANUAL_TESTING.md`: file search with a real `fd`.
 - Put these changes in the release notes:
@@ -62,3 +62,7 @@ Manual checks: `docs/MANUAL_TESTING.md`.
   - TUI: the diff of an `edit` uses the shell folder, and a dead network mount no longer freezes the screen. Hints in the status line go away. `/model`, `/resume` and `/tokens` fit in a low window. Progress bars show their last state. Wrapped rows keep their indentation. One cursor at a wrap point. A window of a million tokens shows as `1.0M`.
   - `/config`: PgUp and PgDn pass no rows, and the wizard row is hidden when the global file cannot be read. The wizard refuses a config name with a `.`.
   - An image over 20 MB is refused when you paste it. A copy program that hangs is stopped after 5 seconds.
+  - `/config` no longer crashes when unsaved changes are discarded on the last row.
+  - Ctrl+C at a prompt denies the call again after an earlier parked call, also when the server repeats a call ID. Before, it could quit gohome.
+  - A link with bold or code inside stays a link on every line when it wraps.
+  - The Linux binary is static, so it also runs on systems without glibc, such as Alpine.

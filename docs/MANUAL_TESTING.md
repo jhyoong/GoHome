@@ -1,30 +1,8 @@
-# Manual testing: PRs 86, 87, 88, 93, 96 to 98, 100, 101 and 103 to 111
+# Manual testing
 
-Manual checks for `main` at `aeba34f` (v1.0.0-dev6) or later, which includes:
+The checks that need a real terminal (Windows Terminal, iTerm2, VS Code), another system or a live model. The automated tests and the tmux live tests cover the rest. `CHANGELOG.md` says what changed in each release.
 
-- **#86** `refactor: move the TUI to Bubble Tea v2; paste, Shift+Enter, handler split` (old items 57, 126, 128)
-- **#87** `fix: editor moves, deletes, wraps and draws the cursor by grapheme` (old item 55)
-- **#88** `perf: incremental streaming render and merged deltas` (old items 56, 98)
-- **#93** `feat: clipboard image paste` (section 7)
-- **#96** `fix: work through the follow-up list` (W7 to W9)
-- **#97** `refactor: simplify pass 2 and compressed chroma lexers` (K8, B-P2)
-- **#98** `fix: follow-up items 58-62 and 68` (W7: the write in place)
-- **#100** `feat: load Agent Skills from .agents/skills (ADR-026)` (section 8)
-- **#101** `fix: follow-up items 66 and 69 to 72 (agent and subagents)` (K6: the cancel marker, ADR-027)
-- **#103** `feat: in-TUI settings editor and live settings reload (ADR-028)`
-- **#104** `feat: Esc pulls back unsent messages, and a clean cancel (ADR-029)`
-- **#106** `feat: background runs, parked approvals and a viewer (ADR-031)` (section 10)
-- **#107** `feat: question tool (ADR-030)` (section 9)
-- **#108** `feat: headless control mode (ADR-032)` (section 11)
-- **#109** `fix: clear easy follow-ups (ADR-033, ADR-034)`
-- **#110** `feat(tui): one panel for all prompts, and two-line subagent tabs (ADR-035)` (section 12)
-- **#111** `feat: Docker images for releases and local tests`
-
-Section 7 covers clipboard paste (ADR-023, #93). Section 8 covers skills (ADR-026, #100). Section 9 covers questions (ADR-030, #107). Section 10 covers background runs (ADR-031, #106). Section 11 covers control mode (ADR-032, #108). Section 12 covers prompts and tabs (ADR-035, #110).
-
-The automated tests and the tmux live tests already passed on each branch. This file lists the checks that need a real terminal: Windows Terminal, iTerm2 and VS Code. It also includes a short check of the merged `main`, because #87 and #88 were tested only on their own branches.
-
-"Old item" numbers are from the follow-up list before it was renumbered on 2026-12-11; those items are closed. Section 13 covers branch fix/followup-list.
+"Old item" numbers are from the follow-up list before it was renumbered on 2026-12-11. Those items are closed.
 
 ## Setup
 
@@ -33,40 +11,13 @@ Build from `main`. Run against a local endpoint (not a public cloud API):
 ```sh
 git checkout main && git pull
 go build -ldflags "-X main.version=dev" -o bin/gohome ./gohome/cmd/gohome
-./bin/gohome --version      # expect "gohome dev (aeba34f)" or later, without "-dirty"
+./bin/gohome --version      # expect "gohome dev (<commit>)" without "-dirty"
 ./bin/gohome --model <local model>
 ```
 
 On Windows, build `bin/gohome.exe` on the Windows machine with the same command. Do not use `-ldflags "-s -w"` (see AGENTS.md).
 
 Run each test in a throwaway project folder.
-
-## What changed
-
-### #86: Bubble Tea v2
-
-- The TUI uses `charm.land/bubbletea/v2`, `lipgloss/v2` and `bubbles/v2`. Keys are matched by name. The view now sets the alt screen and mouse mode.
-- Paste arrives as one paste event:
-  - In the approval prompt, paste goes to the focused field (shell pattern, steer text or sudo password). If no field is focused, the paste is dropped. It never reaches the editor and never submits.
-  - The `/resume`, `/model` and `/config` filters accept paste.
-  - Otherwise paste goes to the editor, and file search runs after it.
-  - CRLF and bare CR line endings become newlines.
-- Shift+Enter inserts a newline in terminals that report it. Alt+Enter still works everywhere.
-- The timeline cursor (Up/Down) skips entries that draw nothing (old item 126).
-- `handleNormalKey`, `handleAgentEvent` and `handleSlashCommand` were split into smaller functions. This should not change behaviour.
-
-### #87: Editor graphemes
-
-- Left, Right, Backspace and Delete move over or delete one whole grapheme cluster: ZWJ emoji, skin tones, flags and combining marks.
-- Wrapping never splits a cluster across rows, and no row is wider than the editor.
-- The cursor covers the whole cluster. Up and Down land on a cluster boundary.
-
-### #88: Streaming render
-
-- Streamed text is built with `strings.Builder`.
-- Assistant markdown is rendered one top-level block at a time. A reply containing `]:` falls back to a full render.
-- Deltas for a session that is not focused reuse the last frame.
-- `Frontend` merges token and thinking deltas and sends them every 16 ms. Other events, including approval requests, send any waiting deltas first, so the order is kept.
 
 ## Known issues (expected results, do not report as new)
 
@@ -123,7 +74,7 @@ Set-Clipboard ("echo a" + [char]27 + "b tail")
 | W7 | Ask gohome to `edit` or `write` a file that another program holds open (for example open in an editor, or being scanned). | The change succeeds. The write retries the rename for up to about 500 ms, then writes the file in place. | |
 | W8 | Set `$env:EDITOR` to a program path with spaces, for example `C:\Program Files\Notepad++\notepad++.exe`. Press Ctrl+G, then run `/config`. | The editor opens in both cases. | |
 | W9 | In PowerShell run `gohome --cwd <dir>`, then `gohome --session <id>` and `gohome --session <file name without .jsonl>`. | gohome starts in `<dir>`. Both session forms resume the session. | |
-| W10 | Scan the `gohome.exe` of a current release build with Windows Defender. | Defender does not flag it. If it does, note the name it gives, and update `docs/old/windows-defender.md`. One option to test then is an application manifest (`asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key in `versioninfo.json`, a fixed assembly version, then `go generate`). A bad manifest stops the exe from starting. | |
+| W10 | Scan the `gohome.exe` of a current release build with Windows Defender. | Defender does not flag it. If it does, note the name it gives in `docs/TROUBLESHOOTING.md`. One option to test then is an application manifest (`asInvoker`, Windows 10/11 `supportedOS`, the `ManifestPath` key in `versioninfo.json`, a fixed assembly version, then `go generate`). A bad manifest stops the exe from starting. | |
 
 ## 2. Selection hint and mouse (iTerm2, Windows Terminal, VS Code)
 

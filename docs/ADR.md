@@ -466,7 +466,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 - **Copied files first, then image data.** A file copied in Finder or Explorer then pastes its path and not its icon.
 - **`Ctrl+V` and `Alt+V` on every system,** because Windows Terminal uses `Ctrl+V` itself. An empty paste from the terminal starts the same read, because some terminals send one when the clipboard holds no text.
 - **The read never blocks the TUI.** It runs in a `tea.Cmd` with a limit of 5 seconds, and another press is ignored until it returns.
-- **No `powershell.exe` on Windows.** A program that starts it is an antivirus red flag (`docs/old/2026-07-30-windows-defender-mitigations.md`), and it starts slowly. gohome calls the Win32 clipboard API from Go. macOS uses `osascript`, and Linux uses `wl-paste` or `xclip`. There is no cgo.
+- **No `powershell.exe` on Windows.** A program that starts it is an antivirus red flag (seen with Windows Defender in July 2026), and it starts slowly. gohome calls the Win32 clipboard API from Go. macOS uses `osascript`, and Linux uses `wl-paste` or `xclip`. There is no cgo.
 - **Repeated colour masks.** When Windows builds `CF_DIBV5` from a bitfields `CF_DIB`, it can repeat the three colour masks after the header. The decoder skips them.
 - **Images are saved in `~/.gohome/clipboard/`,** named by a hash, so the same image uses one file. Files older than 24 hours are deleted when the TUI starts. The 24 hours protect an unsent draft in another gohome window.
 - Rejected: resizing when the image is pasted, because sending it does that. Paste over SSH, because gohome would read the clipboard of the remote machine.

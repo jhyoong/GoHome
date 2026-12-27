@@ -146,7 +146,7 @@ Both `"anthropic"` and `"openai"` wires are supported. Set `apiKey` for a litera
 | `reasoningEffort` | — | Reasoning effort level, passed through as-is: `reasoning_effort` on the OpenAI wire, `output_config.effort` on the Anthropic wire (e.g. `"low"`, `"medium"`, `"high"`). Omitted when unset |
 | `headers` | — | Custom HTTP headers added to every request to this endpoint. Map of header name to value |
 | `retry` | — | Retry settings for this model only. Same fields as the top-level [`retry`](#retry-settings-retry) block. Fields set here override the top-level values; unset fields (or `0`, `""`) use the top-level values |
-| `headerTimeoutMs` | `300000` (5 min) | Longest wait in milliseconds for the response headers after a request is sent. `0` or unset uses the default; a negative value stops `gohome` at startup. A header timeout is never retried, because the server may still be working on the prompt and a retry would send it again. Raise it for slow local servers that send no headers until the prompt is processed. See [Timeouts](#timeouts) |
+| `headerTimeoutMs` | `300000` (5 min) | Longest wait in milliseconds for the response headers after a request is sent. `0` or unset uses the default; a negative value stops `gohome` at startup. A header timeout is never retried. Raise it for slow local servers that send no headers until the prompt is processed. See [Timeouts](#timeouts) |
 | `idleTimeoutMs` | `300000` (5 min) | Longest gap in milliseconds between bytes of a streamed response, including the wait for the first byte after the headers. `0` or unset uses the default; a negative value stops `gohome` at startup. An idle timeout is never retried. See [Timeouts](#timeouts) |
 
 ## Top-level fields
@@ -355,17 +355,7 @@ Auto-compaction automatically summarizes your conversation history when the cont
 - A `Compaction` event is persisted to the session file, allowing resumption with the summarized context
 - The TUI displays a notice when compaction occurs
 
-**Configuration** (in `~/.gohome/settings.json` or `.gohome/settings.json`):
-
-```json
-{
-  "autoCompact": true,
-  "autoCompactMode": "percentage",
-  "autoCompactPct": 0.80,
-  "autoCompactLeftover": 32000,
-  "autoCompactPrompt": ""
-}
-```
+**Configuration:**
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
@@ -374,15 +364,6 @@ Auto-compaction automatically summarizes your conversation history when the cont
 | `autoCompactPct` | `float64` | `0.80` | For percentage mode: compaction triggers when used tokens ≥ `contextWindow × autoCompactPct`. Above 0 and below 1, not a percentage such as `80` |
 | `autoCompactLeftover` | `int` | `32000` | For leftover mode: compaction triggers when remaining tokens < `autoCompactLeftover` |
 | `autoCompactPrompt` | `string` | (built-in) | Custom prompt for the summarization LLM call. Empty uses the default prompt. |
-
-**Modes:**
-- **percentage** (default): Compaction triggers when used tokens reach `autoCompactPct` of the context window (e.g., 80% of 128K = 102K tokens used)
-- **leftover**: Compaction triggers when remaining tokens fall below `autoCompactLeftover` (e.g., when less than 32K tokens remain)
-
-**Example:** For a 128K context window with percentage mode at 0.80:
-- Compaction triggers at ~102K tokens used
-- The LLM summarizes the conversation into a much smaller context
-- The agent continues with the summarized history
 
 ## Settings editor
 
@@ -417,7 +398,7 @@ The wizard runs at first start (no model configured) and from the "Run setup wiz
 - **Web search:** off, or SearXNG with a base URL.
 - **System prompt:** extra instructions, saved as `systemPrompt.append`.
 - **Theme:** selection and inline code colours.
-- **Denylist** (after saving): if you say yes, the built-in patterns that are missing are added to `~/.gohome/denylist.json`. Your own entries stay. This also turns the patterns on again after `"shell": []`. See [Denylist](APPROVALS.md#denylist).
+- **Denylist** (after saving): if you say yes, the built-in patterns that are missing are added to `~/.gohome/denylist.json`. Your own entries stay. See [Denylist](APPROVALS.md#denylist).
 
 How it saves:
 - Every other setting keeps its current value, or its default.
