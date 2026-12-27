@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/signal"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -161,19 +160,14 @@ func runHeadless(r headlessRun) int {
 	}
 	a := r.newAgent(hfe, g, state, asker)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	interrupt, stopInterrupt := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	context.AfterFunc(interrupt, func() {
+		time.Sleep(signalGrace)
+		stopInterrupt()
+	})
+	ctx, cancel := context.WithCancel(interrupt)
+	defer cancel()
 	hfe.SetCancel(cancel)
-	var interrupted atomic.Bool
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		if _, ok := <-sigCh; ok {
-			interrupted.Store(true)
-			cancel()
-			time.Sleep(signalGrace)
-			signal.Stop(sigCh)
-		}
-	}()
 
 	hadErr := false
 	if jsonl {
@@ -199,10 +193,9 @@ func runHeadless(r headlessRun) int {
 		}
 	}
 
-	if !interrupted.Load() {
-		signal.Stop(sigCh)
-		close(sigCh)
+	interrupted := interrupt.Err() != nil
+	if !interrupted {
+		stopInterrupt()
 	}
-	cancel()
-	return headlessExitCode(interrupted.Load(), hadErr, hfe.RefusedCount())
+	return headlessExitCode(interrupted, hadErr, hfe.RefusedCount())
 }
