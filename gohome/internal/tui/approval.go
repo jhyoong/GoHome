@@ -38,7 +38,7 @@ type approvalPrompt struct {
 
 	preview *callPreview
 
-	dirLine string
+	notes []string
 
 	selected int
 
@@ -84,11 +84,17 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 	rawArg, hasMain, rawArgs := splitCall(req.Tool, req.Input)
 	arg, argCtl := promptText(rawArg)
 	arg = expandTabs(arg)
-	var dirLine string
+	var notes []string
 	if req.Dir != "" {
 		dir, dirCtl := promptText(req.Dir)
-		dirLine = "in " + onOneLine.Replace(dir)
+		notes = append(notes, "in "+onOneLine.Replace(dir))
 		argCtl = argCtl || dirCtl
+	}
+
+	if req.Tool == "web_fetch" {
+		if host := guard.ConvertedHost(req.Input); host != "" {
+			notes = append(notes, "goes to "+host)
+		}
 	}
 
 	preview := newCallPreview(req.Tool, req.Input, req.Dir)
@@ -130,7 +136,7 @@ func newApprovalPrompt(req guard.ApprovalRequest, reply chan guard.ApprovalDecis
 		arg:           arg,
 		noMain:        !hasMain,
 		args:          args,
-		dirLine:       dirLine,
+		notes:         notes,
 		preview:       preview,
 		hasControls:   toolCtl || argCtl,
 		patternInput:  pi,
@@ -430,9 +436,9 @@ func addNote(lines []string, note string, width int) []string {
 func infoSection(ap *approvalPrompt, width int) panelSection {
 	s := panelSection{tight: true, short: []string{}}
 	textW := panelTextWidth(width)
-	if ap.dirLine != "" {
-		short := panelIndent + tlTheme.Hint.Render(ellipsizeMiddle(ap.dirLine, textW))
-		if lines := wrapStyled(ap.dirLine, width, tlTheme.Hint); len(lines) <= maxSummaryLines {
+	for _, note := range ap.notes {
+		short := panelIndent + tlTheme.Hint.Render(ellipsizeMiddle(note, textW))
+		if lines := wrapStyled(note, width, tlTheme.Hint); len(lines) <= maxSummaryLines {
 			s.lines = append(s.lines, lines...)
 		} else {
 			s.lines = append(s.lines, short)

@@ -402,7 +402,7 @@ The whitelist knew `web_fetch` only by its tool name. **Allow always** on one UR
 
 - **`webFetchHosts` lists the allowed hosts.** A rule is an exact host, or `*.` and a domain of at least two labels, which matches only subdomains. A rule with a scheme, path, port or userinfo is refused. `web_fetch` in `tools` still allows every URL.
 - **The host is read in the same way as the tool reads it** (`url.Parse` and `Hostname()`), so `https://allowed.com@evil.com/` is checked as `evil.com`. The port is ignored.
-- **The suggestion, the saved rule and the host of a call go through one function** (`NormalizeHost`). It gives the ASCII form, with the same conversion as `net/http`, so a lookalike host is visible in the rule as `xn--...`.
+- **The suggestion, the saved rule and the host of a call go through one function** (`NormalizeHost`). It gives the ASCII form, with the same conversion as `net/http`, so a lookalike host is visible in the rule, and below the URL in the prompt, as `xn--...`.
 - **Allow always suggests the host of the URL.** Every URL is a separate field of the answer (`ApprovalDecision.EveryURL`). An answer with no host and without that field saves nothing, so a host that cannot be converted never becomes a rule for every URL.
 - **A call that the auto classifier flagged still gets the suggestion,** unlike other tools. Without it, the only rule on offer would be the wider one.
 - Rejected: regex rules, as for `shell`. A list of hosts is easier to read and harder to get wrong.
