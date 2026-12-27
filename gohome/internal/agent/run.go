@@ -422,6 +422,7 @@ func (a *Agent) dispatchTool(
 	}
 
 	ctx = tools.WithSessionID(tools.WithToolUseID(ctx, block.ToolUseID), sess.ID)
+	ctx = tools.WithSkillTextShown(ctx, skillTextShown(sess.History))
 
 	dec, err := a.Guard.Check(ctx, sess.ID, block.ToolName, input)
 	if errors.Is(err, tools.ErrParked) {

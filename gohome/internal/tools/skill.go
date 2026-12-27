@@ -27,7 +27,17 @@ var skillSchema = json.RawMessage(`{
 
 func (SkillTool) InputSchema() json.RawMessage { return skillSchema }
 
-func (t SkillTool) Execute(_ context.Context, in json.RawMessage) (Result, error) {
+type skillTextShownKey struct{}
+
+func WithSkillTextShown(ctx context.Context, shown func(text string) bool) context.Context {
+	return context.WithValue(ctx, skillTextShownKey{}, shown)
+}
+
+func SkillAlreadyLoaded(name string) string {
+	return "The skill " + name + " is already loaded: its full text is earlier in this conversation. Follow that text. Do not load it again."
+}
+
+func (t SkillTool) Execute(ctx context.Context, in json.RawMessage) (Result, error) {
 	var args struct {
 		Name string `json:"name"`
 	}
@@ -40,6 +50,9 @@ func (t SkillTool) Execute(_ context.Context, in json.RawMessage) (Result, error
 	text, err := t.Set.Load(args.Name)
 	if err != nil {
 		return Result{Content: err.Error(), IsError: true}, nil
+	}
+	if shown, ok := ctx.Value(skillTextShownKey{}).(func(string) bool); ok && shown(text) {
+		return Result{Content: SkillAlreadyLoaded(args.Name)}, nil
 	}
 	return Result{Content: text}, nil
 }

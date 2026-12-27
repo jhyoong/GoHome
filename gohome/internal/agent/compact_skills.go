@@ -7,6 +7,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 const (
@@ -34,7 +35,7 @@ func skillLoads(msgs []common.Message) []skillLoadText {
 					calls[b.ToolUseID] = in.Name
 				}
 			case b.Kind == common.BlockToolResult && !b.IsError:
-				if name, ok := calls[b.ToolUseID]; ok {
+				if name, ok := calls[b.ToolUseID]; ok && b.ResultText != tools.SkillAlreadyLoaded(name) {
 					out = append(out, skillLoadText{name, b.ResultText})
 				}
 			case b.Kind == common.BlockText && msg.Role == common.RoleUser:
@@ -45,6 +46,12 @@ func skillLoads(msgs []common.Message) []skillLoadText {
 		}
 	}
 	return out
+}
+
+func skillTextShown(msgs []common.Message) func(text string) bool {
+	return func(text string) bool {
+		return slices.ContainsFunc(skillLoads(msgs), func(l skillLoadText) bool { return l.text == text })
+	}
 }
 
 func reattachBlocks(old, kept []common.Message) []common.Block {

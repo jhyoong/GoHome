@@ -179,3 +179,59 @@ func TestAddUserMessage_SkillLoadedNotice(t *testing.T) {
 		t.Errorf("notices = %q, want Loaded skill: x once", fe.notices())
 	}
 }
+
+func TestRun_SkillTextIsNotRepeated(t *testing.T) {
+	set, dir := testSkills(t)
+	full, err := set.Load("x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	marked := func(marker, text string) []common.Message {
+		return []common.Message{textMsg(common.RoleUser, skills.MarkBlock(marker, "x", text))}
+	}
+	note := tools.SkillAlreadyLoaded("x")
+	for name, c := range map[string]struct {
+		history []common.Message
+		edit    bool
+		want    string
+	}{
+		"not loaded":                {chat("hi", "ok", "go"), false, full},
+		"loaded by the user":        {marked(skills.UserMarker, full), false, note},
+		"loaded by the model":       {slices.Concat(chat("hi"), skillLoad("s0", "x", full, false)), false, note},
+		"re-attached whole":         {marked(skills.ReattachMarker, full), false, note},
+		"re-attached and cut":       {marked(skills.ReattachMarker, full[:10]+reattachCutNote), false, full},
+		"only the note is left":     {slices.Concat(chat("hi"), skillLoad("s0", "x", note, false)), false, full},
+		"changed since it was read": {marked(skills.UserMarker, full), true, strings.Replace(full, "Do x.", "Do y.", 1)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := "---\ndescription: d\n---\nDo x.\n"
+			if c.edit {
+				body = strings.Replace(body, "Do x.", "Do y.", 1)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			client := &llmtest.Client{Turns: [][]common.StreamEvent{toolUseTurn("s1", "skill", `{"name":"x"}`), finalTurn("done")}}
+			reg := tools.NewRegistry()
+			reg.Register(tools.SkillTool{Set: set})
+			a, sess := newTestAgentWithGuard(t, client, &fakeRecorder{}, compileYoloGuard(t), reg)
+			sess.History = c.history
+			if err := a.Run(context.Background(), sess); err != nil {
+				t.Fatal(err)
+			}
+			if got := toolResultText(sess.History, "s1"); got != c.want {
+				t.Errorf("result = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+func TestReattach_IgnoresTheAlreadyLoadedNote(t *testing.T) {
+	note := tools.SkillAlreadyLoaded("x")
+	old := slices.Concat(chat("hi"), skillLoad("s0", "x", "full text", false), skillLoad("s1", "x", note, false))
+	kept := skillLoad("s2", "x", note, false)
+	blocks := reattachBlocks(old, kept)
+	if len(blocks) != 1 || !strings.HasSuffix(blocks[0].Text, "full text") {
+		t.Errorf("blocks = %+v, want the full text once", blocks)
+	}
+}
