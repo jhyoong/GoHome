@@ -1,6 +1,7 @@
 package guard
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"regexp"
@@ -44,35 +45,27 @@ func variants(name string) []string {
 		strings.ToUpper(name), strings.ToUpper(name[:1]) + name[1:], name + ".exe"}
 }
 
+func refusal(pat, name string) error {
+	return fmt.Errorf("%q would let %s run any code", pat, name)
+}
+
 func ValidatePattern(pat string) (re *regexp.Regexp, warning string, err error) {
 	re, err = compileShellPattern(pat)
 	if err != nil {
 		return nil, "", err
 	}
-	refuse := func(name string) (*regexp.Regexp, string, error) {
-		return nil, "", fmt.Errorf("%q would let %s run any code", pat, name)
-	}
-	for _, name := range slices.Concat(sortedKeys(interpreters), sortedKeys(wrappers)) {
-		for _, w := range variants(name) {
-			if matchesWholeWord(re, w) {
-				return refuse(name)
-			}
-			for _, f := range codeFlags {
-				if matchesWholeWord(re, w+" "+f+" x") {
-					return refuse(name)
-				}
-			}
-		}
+	if name := runsCodeDirectly(re); name != "" {
+		return nil, "", refusal(pat, name)
 	}
 
-	norm, _ := NormalizePattern(pat)
-	parsed, perr := syntax.Parse(norm, syntax.Perl)
-	if perr != nil {
-		return nil, "", perr
+	source := strings.TrimPrefix(pat, "^")
+	parsed, err := syntax.Parse("^"+source, syntax.Perl)
+	if err != nil {
+		return nil, "", err
 	}
-	text := strings.ReplaceAll(strings.TrimPrefix(norm, "^"), `\`, "")
+	text := strings.ReplaceAll(source, `\`, "")
 	if hidesAssignment(text) {
-		return refuse("any command")
+		return nil, "", refusal(pat, "any command")
 	}
 	raw, _ := splitWords(text)
 	if len(raw) > 0 && isAssignment(raw[0]) {
@@ -84,27 +77,46 @@ func ValidatePattern(pat string) (re *regexp.Regexp, warning string, err error) 
 	if parsed.Op == syntax.OpAlternate {
 		branches = parsed.Sub
 	}
-	for _, raw := range branches {
-		br := raw.Simplify()
-		prefix, complete := literalPrefix(br)
-		words, open := splitWords(prefix)
-		lw := literalWords{
-			words:        words,
-			lastComplete: !open && (complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t")),
-			loose:        isLoose(raw) || isLoose(br),
-		}
-		w, err := lw.check(0, pat)
+	for _, branch := range branches {
+		w, err := checkBranch(branch, pat)
 		if err != nil {
 			return nil, "", err
 		}
-		if complete && endsAtTextEnd(br) {
-			w = exactRuleWarning(words)
-		}
-		if warning == "" {
-			warning = w
-		}
+		warning = cmp.Or(warning, w)
 	}
 	return re, warning, nil
+}
+
+func runsCodeDirectly(re *regexp.Regexp) (name string) {
+	for _, name := range slices.Concat(sortedKeys(interpreters), sortedKeys(wrappers)) {
+		for _, w := range variants(name) {
+			if matchesWholeWord(re, w) {
+				return name
+			}
+			for _, f := range codeFlags {
+				if matchesWholeWord(re, w+" "+f+" x") {
+					return name
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func checkBranch(raw *syntax.Regexp, pat string) (warning string, err error) {
+	br := raw.Simplify()
+	prefix, complete := literalPrefix(br)
+	words, open := splitWords(prefix)
+	lw := literalWords{
+		words:        words,
+		lastComplete: !open && (complete || strings.HasSuffix(prefix, " ") || strings.HasSuffix(prefix, "\t")),
+		loose:        isLoose(raw) || isLoose(br),
+	}
+	warning, err = lw.check(0, pat)
+	if err == nil && complete && endsAtTextEnd(br) {
+		warning = exactRuleWarning(words)
+	}
+	return warning, err
 }
 
 type literalWords struct {
@@ -200,89 +212,88 @@ func scanWords(s string) (words, raw []string, open bool) {
 	return words, raw, quote != 0 || escaped
 }
 
-func (lw literalWords) check(i int, pat string) (string, error) {
-	refuse := func(name string) (string, error) {
-		return "", fmt.Errorf("%q would let %s run any code", pat, name)
-	}
+func (lw literalWords) check(i int, pat string) (warning string, err error) {
 	if i >= len(lw.words) {
-		return refuse("any command")
+		return "", refusal(pat, "any command")
 	}
 	if isAssignment(lw.words[i]) {
-		j := i
-		for ; j < len(lw.words) && isAssignment(lw.words[j]); j++ {
-			if !lw.isComplete(j) {
-				return refuse("any command")
-			}
-		}
-		if j < len(lw.words) && !lw.isComplete(j) && lw.loose {
-			return refuse("any command")
-		}
-		return lw.check(j, pat)
+		return lw.checkAssignments(i, pat)
 	}
-	word := lw.words[i]
-	name, base := normWord(word)
+	name, base := normWord(lw.words[i])
 	kind, cmd := commandKind(name, base)
-	if !lw.isComplete(i) {
-		if kind != "" {
-			return refuse(cmd)
+	switch {
+	case !lw.isComplete(i):
+		if kind == "" {
+			cmd = programsStartingWith(name)
 		}
-		var matches []string
-		for _, set := range []map[string]struct{}{interpreters, wrappers} {
-			for k := range set {
-				if strings.HasPrefix(k, name) {
-					matches = append(matches, k)
-				}
-			}
+		if cmd != "" {
+			return "", refusal(pat, cmd)
 		}
-		if len(matches) > 0 {
-			slices.Sort(matches)
-			return refuse(strings.Join(slices.Compact(matches), ", "))
-		}
-		return "", nil
+	case kind == "interpreter":
+		return lw.checkInterpreter(i, cmd, pat)
+	case kind == "wrapper":
+		return lw.checkWrapper(i, cmd, pat)
 	}
-	switch kind {
-	case "interpreter":
-		for j := i + 1; j < len(lw.words); j++ {
-			w := lw.words[j]
-			isFlag := strings.HasPrefix(w, "-") ||
-				(strings.HasPrefix(w, "/") && (cmd == "cmd" || cmd == "pwsh" || cmd == "powershell"))
-			if !isFlag {
-				if !lw.isComplete(j) && (lw.loose || lw.words[j-1] == "-m") {
-					return refuse(cmd)
-				}
-				return runsCodeWarning(cmd), nil
-			}
-			if w == "-m" && (cmd == "python" || cmd == "python3") {
-				continue
-			}
-			return refuse(cmd)
+	return "", nil
+}
+
+func (lw literalWords) checkAssignments(i int, pat string) (warning string, err error) {
+	for ; i < len(lw.words) && isAssignment(lw.words[i]); i++ {
+		if !lw.isComplete(i) {
+			return "", refusal(pat, "any command")
 		}
-		return refuse(cmd)
-	case "wrapper":
-		if cmd == "eval" {
-			return refuse(cmd)
-		}
-		for j := i + 1; j < len(lw.words); j++ {
-			if isWrapperArg(lw.words, i, j, cmd) {
-				continue
-			}
-			if isFlagValue(lw.words, i, j, cmd) {
-				if _, err := lw.check(j, pat); err != nil {
-					return "", err
-				}
-				continue
-			}
-			if !lw.isComplete(j) && lw.loose {
-				return refuse(cmd)
-			}
-			if _, err := lw.check(j, pat); err != nil {
-				return "", err
+	}
+	if i < len(lw.words) && !lw.isComplete(i) && lw.loose {
+		return "", refusal(pat, "any command")
+	}
+	return lw.check(i, pat)
+}
+
+func programsStartingWith(prefix string) string {
+	names := slices.Concat(sortedKeys(interpreters), sortedKeys(wrappers))
+	names = slices.DeleteFunc(names, func(n string) bool { return !strings.HasPrefix(n, prefix) })
+	slices.Sort(names)
+	return strings.Join(slices.Compact(names), ", ")
+}
+
+func (lw literalWords) checkInterpreter(i int, cmd, pat string) (warning string, err error) {
+	for j := i + 1; j < len(lw.words); j++ {
+		w := lw.words[j]
+		isFlag := strings.HasPrefix(w, "-") ||
+			(strings.HasPrefix(w, "/") && (cmd == "cmd" || cmd == "pwsh" || cmd == "powershell"))
+		if !isFlag {
+			if !lw.isComplete(j) && (lw.loose || lw.words[j-1] == "-m") {
+				break
 			}
 			return runsCodeWarning(cmd), nil
 		}
-		return refuse(cmd)
+		if w != "-m" || (cmd != "python" && cmd != "python3") {
+			break
+		}
 	}
-	return "", nil
+	return "", refusal(pat, cmd)
+}
+
+func (lw literalWords) checkWrapper(i int, cmd, pat string) (warning string, err error) {
+	if cmd == "eval" {
+		return "", refusal(pat, cmd)
+	}
+	for j := i + 1; j < len(lw.words); j++ {
+		if isWrapperArg(lw.words, i, j, cmd) {
+			continue
+		}
+		flagValue := isFlagValue(lw.words, i, j, cmd)
+		if !flagValue && !lw.isComplete(j) && lw.loose {
+			break
+		}
+		if _, err := lw.check(j, pat); err != nil {
+			return "", err
+		}
+		if !flagValue {
+			return runsCodeWarning(cmd), nil
+		}
+	}
+	return "", refusal(pat, cmd)
 }
 
 func commandKind(name, base string) (kind, matched string) {
