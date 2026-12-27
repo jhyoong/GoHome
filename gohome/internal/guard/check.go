@@ -25,11 +25,12 @@ type Guard struct {
 	configDirs []string
 }
 
-func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist) *Guard {
+func NewGuard(wl *Whitelist, fe Frontend, dl *Denylist, configDirs ...string) *Guard {
 	return &Guard{
-		denylist:  dl,
-		whitelist: wl,
-		frontend:  fe,
+		denylist:   dl,
+		whitelist:  wl,
+		frontend:   fe,
+		configDirs: resolveConfigDirs(configDirs),
 	}
 }
 

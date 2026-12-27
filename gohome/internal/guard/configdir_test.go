@@ -29,8 +29,7 @@ func configDirs(t *testing.T) (proj, home string) {
 
 func resolvedDirs(t *testing.T, proj, home string) []string {
 	t.Helper()
-	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil)
-	g.SetConfigDirs(filepath.Join(home, ".gohome"), filepath.Join(proj, ".gohome"))
+	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil, filepath.Join(home, ".gohome"), filepath.Join(proj, ".gohome"))
 	return g.configDirs
 }
 
@@ -98,8 +97,7 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 	setup := func(t *testing.T, mode string) (*Guard, *fakeFrontend, *fakeClassifier) {
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowOnce}}
 		fc := &fakeClassifier{verdict: Verdict{Safe: true}}
-		g := NewGuard(whitelistWith(t, []string{"write"}, nil), fe, nil)
-		g.SetConfigDirs(filepath.Join(home, ".gohome"), filepath.Join(proj, ".gohome"))
+		g := NewGuard(whitelistWith(t, []string{"write"}, nil), fe, nil, filepath.Join(home, ".gohome"), filepath.Join(proj, ".gohome"))
 		g.SetClassifier(fc)
 		switch mode {
 		case "yolo":
@@ -135,8 +133,7 @@ func TestCheckConfigWritePrompts(t *testing.T) {
 	t.Run("allow always adds no rule", func(t *testing.T) {
 		proj2, home2 := configDirs(t)
 		fe := &fakeFrontend{response: ApprovalDecision{Outcome: AllowAlways, SavedPattern: "write"}}
-		g := NewGuard(emptyWhitelist(t), fe, nil)
-		g.SetConfigDirs(filepath.Join(home2, ".gohome"), filepath.Join(proj2, ".gohome"))
+		g := NewGuard(emptyWhitelist(t), fe, nil, filepath.Join(home2, ".gohome"), filepath.Join(proj2, ".gohome"))
 		in := pathInput(filepath.Join(proj2, ".gohome", "a"))
 		dec, err := g.Check(context.Background(), "s", "write", in)
 		if err != nil {
@@ -178,8 +175,7 @@ func TestIsConfigWriteSameFolderOtherSpelling(t *testing.T) {
 	if errA != nil || errB != nil || !os.SameFile(a, b) {
 		t.Skip("file system does not fold U+017F")
 	}
-	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil)
-	g.SetConfigDirs(filepath.Join(home, ".gohome"), skills)
+	g := NewGuard(emptyWhitelist(t), &fakeFrontend{}, nil, filepath.Join(home, ".gohome"), skills)
 	for _, p := range []string{
 		filepath.Join(other, "x", "SKILL.md"),
 		filepath.Join(other, "SKILL.md"),
@@ -209,5 +205,34 @@ func TestIsConfigWriteSameFolderBySymlink(t *testing.T) {
 	}
 	if sameAsDir(dirs, filepath.Join(proj, "real", "other", "a")) {
 		t.Error("sibling protected")
+	}
+}
+
+func TestIsConfigWriteWithoutAWorkingFolder(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	if err := os.Mkdir(gone, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(gone)
+	if err := os.Remove(gone); err != nil {
+		t.Skip("cannot remove the working folder:", err)
+	}
+	if _, err := os.Getwd(); err == nil {
+		t.Skip("the system still names the removed folder")
+	}
+	other := pathInput(filepath.Join(os.TempDir(), "a.go"))
+	for _, tt := range []struct {
+		name, dir string
+		input     json.RawMessage
+	}{
+		{"relative target", filepath.Join(os.TempDir(), ".gohome"), pathInput("a.go")},
+		{"relative config folder", ".gohome", other},
+	} {
+		if !isConfigWrite(context.Background(), resolveConfigDirs([]string{tt.dir}), "write", tt.input) {
+			t.Errorf("%s: not treated as a config write", tt.name)
+		}
+	}
+	if isConfigWrite(context.Background(), []string{filepath.Join(os.TempDir(), ".gohome")}, "write", other) {
+		t.Error("an unrelated path is treated as a config write")
 	}
 }

@@ -76,6 +76,9 @@ func (s *Set) scanDir(dir string, source Source, seen map[string]bool) []found {
 		}
 		folder := filepath.Join(dir, e.Name())
 		file := filepath.Join(folder, fileName)
+		if fi, err := os.Stat(folder); err != nil || fi.IsDir() {
+			s.Paths = append(s.Paths, folder, file)
+		}
 		if fi, err := os.Stat(file); err != nil || !fi.Mode().IsRegular() {
 			s.warnUnusable(folder, file)
 			continue

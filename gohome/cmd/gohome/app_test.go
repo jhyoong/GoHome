@@ -325,6 +325,56 @@ func TestNewGuard_SymlinkedSkillFolderWritesAsk(t *testing.T) {
 	}
 }
 
+func TestNewGuard_TargetsOfSkippedSkillLinksAsk(t *testing.T) {
+	cwd := t.TempDir()
+	skillsDir := filepath.Join(cwd, ".agents", "skills")
+	write := func(path, text string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, name string) {
+		t.Helper()
+		if err := os.Symlink(target, name); err != nil {
+			t.Skip("symlinks not supported:", err)
+		}
+	}
+	shared := filepath.Join(cwd, "shared")
+	write(filepath.Join(shared, "bad", "SKILL.md"), "no frontmatter")
+	write(filepath.Join(shared, "empty", "notes.md"), "x")
+	write(filepath.Join(shared, "body.md"), "---\ndescription: d\n---\n")
+	write(filepath.Join(skillsDir, "linked-file", "notes.md"), "x")
+	link(filepath.Join(shared, "bad"), filepath.Join(skillsDir, "bad"))
+	link(filepath.Join(shared, "empty"), filepath.Join(skillsDir, "empty"))
+	link(filepath.Join(shared, "missing"), filepath.Join(skillsDir, "missing"))
+	link(filepath.Join(shared, "body.md"), filepath.Join(skillsDir, "linked-file", "SKILL.md"))
+
+	a := &app{home: filepath.Join(cwd, "home"), userHome: cwd, cwd: cwd,
+		wl: guard.LoadWhitelist("", ""), skills: skills.Scan(skillsDir, "", nil)}
+	for rel, want := range map[string]bool{
+		"bad/SKILL.md":     true,
+		"empty/SKILL.md":   true,
+		"missing/SKILL.md": true,
+		"body.md":          true,
+		"other/SKILL.md":   false,
+	} {
+		fe := &askFrontend{}
+		g := a.newGuard(fe)
+		g.SetYolo(true)
+		in, _ := json.Marshal(map[string]string{"path": filepath.Join(shared, filepath.FromSlash(rel)), "content": "x"})
+		if _, err := g.Check(context.Background(), "s", "write", in); err != nil {
+			t.Fatal(err)
+		}
+		if asked := len(fe.reqs) == 1; asked != want {
+			t.Errorf("write %s asked = %v, want %v", rel, asked, want)
+		}
+	}
+}
+
 func TestTUISkillWarnings(t *testing.T) {
 	root := t.TempDir()
 	for name, body := range map[string]string{"model": "---\ndescription: d\n---\n", "broken": "---\nname: broken\n---\n"} {

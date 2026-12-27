@@ -408,16 +408,12 @@ func (a *app) startWarnings() []string {
 }
 
 func (a *app) newGuard(fe guard.Frontend) *guard.Guard {
-	g := guard.NewGuard(a.wl, fe, a.dl)
 	dirs := []string{a.home, filepath.Join(a.cwd, ".gohome"),
 		filepath.Join(a.cwd, ".agents", "skills"), filepath.Join(a.userHome, ".agents", "skills")}
 	if a.skills != nil {
-		for _, sk := range a.skills.Skills {
-			dirs = append(dirs, sk.Dir)
-		}
+		dirs = append(dirs, a.skills.Paths...)
 	}
-	g.SetConfigDirs(dirs...)
-	return g
+	return guard.NewGuard(a.wl, fe, a.dl, dirs...)
 }
 
 const repairHint = "run gohome in a terminal to repair it with the setup wizard"
