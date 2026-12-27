@@ -772,6 +772,35 @@ func TestPasswordOnly_KnownPassword(t *testing.T) {
 	c.want(map[string]any{"type": "run_end"})
 }
 
+func TestRejectedPassword_CallersIsUsed(t *testing.T) {
+	c := newCaller(t, "wrong", false)
+	c.startRun()
+	req := shellReq("sudo ls", "^sudo ls$")
+	req.NeedsSudoPassword = true
+	line, res := c.ask(c.ctx(), req)
+	if line["needs_sudo_password"] != false {
+		t.Errorf("request = %v, want no password asked", line)
+	}
+	c.send(`{"ref":"1","type":"approval_response","id":"c1","decision":"allow"}`)
+	c.wantOK("1")
+	if got := recv(t, res, "the decision"); got.dec.SudoPassword != "wrong" {
+		t.Errorf("decision = %+v, want the known password", got.dec)
+	}
+	c.fe.Emit("main", agent.Event{Kind: agent.EventToolResult, ToolCallID: "c1",
+		Result: &agent.ToolResult{ToolUseID: "c1", Content: tools.SudoPreauthFailedMarker}})
+	c.want(map[string]any{"kind": "tool_result"})
+
+	line, res = c.ask(c.ctx(), req)
+	if line["needs_sudo_password"] != true {
+		t.Errorf("request = %v, want the password asked", line)
+	}
+	c.send(`{"ref":"2","type":"approval_response","id":"c1","decision":"allow","sudo_password":"right"}`)
+	c.wantOK("2")
+	if got := recv(t, res, "the decision"); got.dec.SudoPassword != "right" {
+		t.Errorf("decision = %+v, want the password of the caller", got.dec)
+	}
+}
+
 func TestQuestion(t *testing.T) {
 	c := newCaller(t, "", false)
 	c.startRun()

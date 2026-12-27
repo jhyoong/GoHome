@@ -133,4 +133,4 @@ By default the password is asked for on every sudo command, including whiteliste
 { "cacheSudoPassword": true }
 ```
 
-The password is kept in memory only. If sudo rejects a cached password ("Sorry, try again"), the cache is cleared and the next sudo command asks again. Detection relies on sudo's standard messages; if several sudo commands run at once, a late rejection can also clear a newer correct password, which only costs one extra prompt.
+The password is kept in memory only. If the check above fails with a cached password, the cache is cleared and the next sudo command asks again. If several sudo commands run at once, a late rejection can also clear a newer correct password, which only costs one extra prompt.

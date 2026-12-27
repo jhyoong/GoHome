@@ -14,6 +14,7 @@ import (
 
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
+	"github.com/jhyoong/GoHome/gohome/internal/headless"
 	imgpkg "github.com/jhyoong/GoHome/gohome/internal/image"
 	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
@@ -42,10 +43,10 @@ type Hooks struct {
 }
 
 type Frontend struct {
-	in           io.Reader
-	mainID       string
-	sudoPassword string
-	hooks        Hooks
+	in     io.Reader
+	mainID string
+	sudo   *headless.SudoPassword
+	hooks  Hooks
 
 	input chan agent.UserInput
 	gone  chan struct{}
@@ -73,14 +74,14 @@ func newSteerSlot() steerSlot { return steerSlot{ch: make(chan string, 1)} }
 
 func New(in io.Reader, out io.Writer, mainID, sudoPassword string) *Frontend {
 	return &Frontend{
-		in:           in,
-		out:          out,
-		mainID:       mainID,
-		sudoPassword: sudoPassword,
-		input:        make(chan agent.UserInput, 1),
-		gone:         make(chan struct{}),
-		mainSteer:    newSteerSlot(),
-		childSteer:   newSteerSlot(),
+		in:         in,
+		out:        out,
+		mainID:     mainID,
+		sudo:       headless.NewSudoPassword(sudoPassword),
+		input:      make(chan agent.UserInput, 1),
+		gone:       make(chan struct{}),
+		mainSteer:  newSteerSlot(),
+		childSteer: newSteerSlot(),
 	}
 }
 
@@ -333,6 +334,7 @@ func (f *Frontend) writeLocked(v any) {
 
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	ev.SessionID = sessionID
+	f.sudo.DropRejected(ev)
 	switch ev.Kind {
 	case agent.EventSteerDelivered, agent.EventSessionStarted, agent.EventSessionEnded:
 		f.mu.Lock()

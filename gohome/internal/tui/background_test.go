@@ -470,7 +470,7 @@ func TestFrontend_DetachWhileInUse(t *testing.T) {
 
 func TestFrontend_BackgroundDropsRejectedPassword(t *testing.T) {
 	f := detached(BackgroundPark, "wrong")
-	const rejected = "Sorry, try again.\nsudo: 1 incorrect password attempt"
+	const rejected = "Sorry, try again.\n" + tools.SudoPreauthFailedMarker
 	sudo := func(id string) guard.ApprovalRequest {
 		req := bgPasswordReq
 		req.ToolUseID = id

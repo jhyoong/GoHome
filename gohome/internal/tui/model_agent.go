@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 func (m *Model) handleAgentEvent(msg AgentEventMsg) tea.Cmd {
@@ -164,7 +165,7 @@ func (m *Model) onToolResult(sv *SessionView, ev agent.Event) {
 			m.rebuildViewport()
 		}
 	}
-	if toolName == "shell" && m.sudoPasswordCache != "" && sudoRejected(content) {
+	if toolName == "shell" && m.sudoPasswordCache != "" && tools.SudoRejected(content) {
 		m.sudoPasswordCache = ""
 		sv.Timeline = append(sv.Timeline, TimelineEntry{
 			Kind: KindNotice,

@@ -175,7 +175,7 @@ A call whose input has a known key in the wrong case (`Command`), or the same kn
 
 Send each answer once. A prompt id is the tool call id of the model server. A server that repeats ids could make a resent answer fit the next prompt.
 
-With `GOHOME_SUDO_PASSWORD` set, `needs_sudo_password` is `false`, and there is no password-only prompt. The sudo password is never written to stdout, the log or the session file.
+With `GOHOME_SUDO_PASSWORD` set, `needs_sudo_password` is `false`, and there is no password-only prompt. If sudo rejects that password, gohome forgets it: the call fails with an error in its `tool_result`, and from the next sudo call on, `needs_sudo_password` is `true` and the `sudo_password` of the answer is used. A `sudo_password` from an answer is used for that call only. The sudo password is never written to stdout, the log or the session file.
 
 ## Questions
 

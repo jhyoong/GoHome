@@ -29,6 +29,7 @@ type Frontend struct {
 	mainID  string
 
 	opts          Options
+	sudo          *SudoPassword
 	queued        []agent.UserInput
 	exitRequested bool
 	cancel        context.CancelFunc
@@ -45,6 +46,7 @@ func NewFrontend(verbose bool, output io.Writer, opts Options) *Frontend {
 		verbose: verbose,
 		output:  output,
 		opts:    opts,
+		sudo:    NewSudoPassword(opts.SudoPassword),
 	}
 }
 
@@ -81,6 +83,7 @@ func (f *Frontend) SetMainSession(id string) {
 
 func (f *Frontend) Emit(sessionID string, ev agent.Event) {
 	ev.SessionID = sessionID
+	f.sudo.DropRejected(ev)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 

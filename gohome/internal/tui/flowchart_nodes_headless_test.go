@@ -10,7 +10,7 @@ func fcHeadlessNodes() ([]fcNode, []fcEdge) {
 		{ID: "hl_events", Area: "headless", Label: "Events written as JSON lines; tool_refused counted. Not verbose: denied calls and notices (retries, compaction) go to stderr unless --silent", Anchor: "internal/headless.(*Frontend).Emit"},
 		{ID: "hl_approval", Area: "headless", Label: "Approval request from the guard", Anchor: "internal/headless.(*Frontend).RequestApproval"},
 		{ID: "hl_config", Area: "headless", Label: "Config write and policy is not ask: refuse", Anchor: "internal/headless.(*Frontend).RequestApproval"},
-		{ID: "hl_sudo", Area: "headless", Label: "Password-only: use GOHOME_SUDO_PASSWORD, else refuse (ask asks the caller)", Anchor: "cmd/gohome.takeSudoPasswordEnv"},
+		{ID: "hl_sudo", Area: "headless", Label: "Password-only: use GOHOME_SUDO_PASSWORD, else refuse (ask asks the caller). A password that sudo rejected is forgotten", Anchor: "cmd/gohome.takeSudoPasswordEnv"},
 		{ID: "hl_deny", Area: "headless", Label: "deny: refuse every call that needs approval", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:deny"}},
 		{ID: "hl_yolo", Area: "headless", Label: "yolo: allow (sudo without a password is refused)", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:yolo"}},
 		{ID: "hl_auto", Area: "headless", Label: "auto: classifier allows safe calls; flagged calls refused with the reason", Anchor: "internal/headless.(*Frontend).RequestApproval", Covers: []string{"policy:auto"}},

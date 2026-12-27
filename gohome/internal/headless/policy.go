@@ -78,14 +78,14 @@ func Decide(p Policy, req guard.ApprovalRequest, sudoPassword string) guard.Appr
 }
 
 func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
-	pw := f.opts.SudoPassword
+	pw := f.sudo.For(req)
 	if f.opts.Policy != PolicyAsk {
 		return Decide(f.opts.Policy, req, pw), nil
 	}
 	if req.PasswordOnly && pw != "" {
 		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
 	}
-	return f.askCaller(ctx, req)
+	return f.askCaller(ctx, req, pw)
 }
 
 type ApprovalRequestLine struct {
@@ -122,11 +122,10 @@ func NewApprovalRequestLine(req guard.ApprovalRequest, needsPassword bool) Appro
 	}
 }
 
-func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest) (guard.ApprovalDecision, error) {
+func (f *Frontend) askCaller(ctx context.Context, req guard.ApprovalRequest, pw string) (guard.ApprovalDecision, error) {
 	if f.reader == nil {
 		return guard.ApprovalDecision{}, errors.New("headless: ask policy needs JSONL input")
 	}
-	pw := f.opts.SudoPassword
 	data, err := json.Marshal(NewApprovalRequestLine(req, req.NeedsSudoPassword && pw == ""))
 	if err != nil {
 		return guard.ApprovalDecision{}, fmt.Errorf("headless: encode approval request: %w", err)

@@ -97,8 +97,8 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 	if err := ctx.Err(); err != nil {
 		return guard.ApprovalDecision{Outcome: guard.Deny}, err
 	}
-	if req.PasswordOnly && f.sudoPassword != "" {
-		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: f.sudoPassword}, nil
+	if pw := f.sudo.For(req); req.PasswordOnly && pw != "" {
+		return guard.ApprovalDecision{Outcome: guard.AllowOnce, SudoPassword: pw}, nil
 	}
 	line := headless.NewApprovalRequestLine(req, f.asksPassword(req))
 	if !json.Valid(line.Input) {
@@ -117,7 +117,7 @@ func (f *Frontend) RequestApproval(ctx context.Context, req guard.ApprovalReques
 }
 
 func (f *Frontend) asksPassword(req guard.ApprovalRequest) bool {
-	return req.NeedsSudoPassword && f.sudoPassword == ""
+	return req.NeedsSudoPassword && f.sudo.For(req) == ""
 }
 
 func noRuleReason(req guard.ApprovalRequest) string {
@@ -159,7 +159,7 @@ func (f *Frontend) approvalAnswer(req guard.ApprovalRequest, msg inputLine) (gua
 	if f.asksPassword(req) && msg.SudoPassword == "" {
 		return dec, invalid("the command needs sudo_password")
 	}
-	dec.SudoPassword = cmp.Or(f.sudoPassword, msg.SudoPassword)
+	dec.SudoPassword = cmp.Or(f.sudo.For(req), msg.SudoPassword)
 	return dec, nil
 }
 

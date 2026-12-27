@@ -10,7 +10,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
-	"github.com/jhyoong/GoHome/gohome/internal/tools"
 )
 
 const promptGuardDelay = time.Second
@@ -203,12 +202,6 @@ func (m *Model) addNotice(sessionID, text string) {
 	if sessionID == m.focused {
 		m.rebuildViewport()
 	}
-}
-
-func sudoRejected(output string) bool {
-	return strings.Contains(output, tools.SudoPreauthFailedMarker) ||
-		strings.Contains(output, "Sorry, try again") ||
-		strings.Contains(output, "incorrect password attempt")
 }
 
 func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {

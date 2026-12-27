@@ -422,7 +422,7 @@ func TestSudo_SubagentRejectionClearsCache(t *testing.T) {
 		SessionID: "sub-1",
 	}})
 
-	sendToolRoundtrip(m, "sub-1", "shell", "call-1", "Password:Sorry, try again.\n")
+	sendToolRoundtrip(m, "sub-1", "shell", "call-1", tools.SudoPreauthFailedMarker)
 
 	if m.sudoPasswordCache != "" {
 		t.Error("cache should be cleared after a subagent rejection")
@@ -443,7 +443,7 @@ func TestSudo_RejectedPasswordClearsCache(t *testing.T) {
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "wrong")
 
-	sendToolRoundtrip(m, "main", "shell", "call-1", "Password:Sorry, try again.\nsudo: no password was provided\n")
+	sendToolRoundtrip(m, "main", "shell", "call-1", "Sorry, try again.\n"+tools.SudoPreauthFailedMarker)
 
 	if m.sudoPasswordCache != "" {
 		t.Error("cache should be cleared after rejection")
@@ -465,31 +465,13 @@ func TestSudo_NonShellResultKeepsCache(t *testing.T) {
 	m.SetSettings(config.Settings{CacheSudoPassword: true})
 	enterSudoPassword(t, m, "sudo true", "pw")
 
-	sendToolRoundtrip(m, "main", "read", "call-1", "notes.txt: Sorry, try again.")
+	sendToolRoundtrip(m, "main", "read", "call-1", "notes.txt: "+tools.SudoPreauthFailedMarker)
 
 	if m.sudoPasswordCache != "pw" {
 		t.Errorf("cache should be kept for non-shell results, got %q", m.sudoPasswordCache)
 	}
 	if got := lastNotice(m); got == "Cached sudo password was rejected and cleared" {
 		t.Error("unexpected rejection notice for non-shell result")
-	}
-}
-
-func TestSudoRejected(t *testing.T) {
-	cases := map[string]bool{
-		"Sorry, try again.":                   true,
-		"sudo: 3 incorrect password attempts": true,
-		"sudo: 1 incorrect password attempt":  true,
-		"exit 1\nSorry, try again.\nsudo: no password was provided\nsudo: 1 incorrect password attempt\ngohome: sudo pre-authentication failed, command not run\n": true,
-		"exit 1\nsudo: not found\ngohome: sudo pre-authentication failed, command not run\n":                                                                       true,
-		"exit 1\nTut mir leid, versuchen Sie es erneut.\n" + tools.SudoPreauthFailedMarker + "\n":                                                                  true,
-		"Reading package lists... Done": false,
-		"":                              false,
-	}
-	for in, want := range cases {
-		if got := sudoRejected(in); got != want {
-			t.Errorf("sudoRejected(%q) = %v, want %v", in, got, want)
-		}
 	}
 }
 
