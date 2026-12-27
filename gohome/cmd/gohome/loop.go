@@ -28,9 +28,7 @@ func (l *inputLoop) run(ctx context.Context) {
 			return
 		}
 
-		sess := l.a.State.Session()
-		writer := l.a.State.Writer()
-
+		sess, writer := l.a.State.MarkBusy()
 		runErr := l.runOnce(ctx, sess, in)
 
 		writer.Len()

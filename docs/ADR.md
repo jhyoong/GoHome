@@ -488,7 +488,7 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - **Values, not a function.** `Swap` takes a `SwapTarget`: the session, the path of its file, whether it is new, and its session lock. No code of the caller runs under a lock of `SessionState`.
 - **No swap during a run.** The TUI refuses `/new` and `/resume` while a run is active or stopping. `Swap` also returns `ErrRunActive` then, and the TUI shows it. `Run` and `CompactNow` mark the agent idle before they send `RunDone`, so a swap that the TUI allows is not refused.
 - **File I/O outside `mu`.** `Swap` opens the new file, replaces the session, writer and lock under `mu`, and then ends and closes the old file.
-- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. The order is `swapMu`, then `mu`. Readers take only `mu`.
+- **Two locks.** `swapMu` is held for a whole swap and by `MarkBusy`, so a swap and the start of a run cannot overlap. `MarkBusy` also returns the session and its writer, and the input loop calls it before it adds the message, so both belong to the run. The order is `swapMu`, then `mu`. Readers take only `mu`.
 - **The queue of the session writer has no limit.** Some events are queued under `mu`, which keeps them in order. This never waits for the disk. With a limit, a disk that stalls would block every reader of the state. It would also freeze the screen, because `/model` runs on the TUI goroutine.
 - **`Swap` owns the session lock it is given (ADR-031).** After a swap, `SessionState` holds it, and the old lock is released after the old file is closed. When the swap is refused or the file does not open, `Swap` releases the new lock, and the old session stays in use.
 
@@ -497,7 +497,6 @@ A run uses one session from start to end, so a swap must not happen in the middl
 - Readers of the state never wait for file I/O.
 - While the disk does not answer, the queue grows in memory, and a crash loses what is in it. A new message waits until the queue is written, so the queue holds about one run at most.
 - `/new`, `/resume` and quitting wait until the old file is written and closed.
-- The input loop reads the session before `Run` calls `MarkBusy`. Only the TUI keeps a swap out of that gap (follow-up 99).
 
 ## ADR-025: gohome targets models with a context window of at least 128k tokens
 

@@ -54,12 +54,13 @@ func (s *SessionState) SetSessionLock(l *session.Lock) {
 	s.lock = l
 }
 
-func (s *SessionState) MarkBusy() {
+func (s *SessionState) MarkBusy() (*session.Session, *session.Writer) {
 	s.swapMu.Lock()
 	defer s.swapMu.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.busy = true
+	return s.sess, s.writer
 }
 
 func (s *SessionState) MarkIdle() {
