@@ -11,6 +11,7 @@ import (
 	"slices"
 	"syscall"
 
+	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/control"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
@@ -99,8 +100,8 @@ func runControl(a *app, mode control.Mode, sudoPassword string, stdin io.Reader,
 
 	interrupt, stopInterrupt := signal.NotifyContext(context.Background(), syscall.SIGINT)
 	defer stopInterrupt()
-	ctx, cancel := context.WithCancel(interrupt)
-	defer cancel()
+	ctx, cancel := context.WithCancelCause(interrupt)
+	defer cancel(nil)
 	term := make(chan os.Signal, 1)
 	signal.Notify(term, syscall.SIGTERM)
 	ended := make(chan struct{})
@@ -109,7 +110,7 @@ func runControl(a *app, mode control.Mode, sudoPassword string, stdin io.Reader,
 		select {
 		case <-term:
 			if !fe.Terminate() {
-				cancel()
+				cancel(agent.ErrStopAndPark)
 			}
 		case <-ended:
 		}
@@ -128,7 +129,8 @@ func runControl(a *app, mode control.Mode, sudoPassword string, stdin io.Reader,
 		Detached: func() { a.callerLeft(g) },
 	}, parked)
 	loop.run(ctx)
-	if ctx.Err() != nil {
+	stillParked := a.state.Session().Parked != nil && errors.Is(context.Cause(ctx), agent.ErrStopAndPark)
+	if ctx.Err() != nil && !stillParked {
 		return exitInterrupted
 	}
 	return exitOK

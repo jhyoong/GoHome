@@ -734,7 +734,7 @@ Another program needs to run a full session without the TUI: send, steer, stop, 
 - **When the caller goes away, the run goes on and parks at the first prompt** (ADR-031). An open prompt parks at once. So a caller can restart without losing work.
 - **It parks in yolo mode too,** at the prompts that yolo keeps (ADR-034). A background run of the TUI refuses these calls. Here there is one rule for all modes, and the user can still answer later.
 - **A steer that was not read goes back to the caller** as `steer_returned`, and starts no new run.
-- **SIGTERM parks an open prompt,** and otherwise cancels the run. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
+- **SIGTERM parks an open prompt,** and otherwise cancels the run. The call of a reopened session stays parked until it starts, also when no prompt is open yet, so that a quick restart does not lose it. SIGINT always cancels. SIGHUP and SIGPIPE are caught and dropped, because both can come when the caller goes away and would end the process before it can park. They are not ignored, for the reason in ADR-031.
 - **Settings cannot be changed through control mode.** That would put API keys and safety rules on the network path of the caller.
 
 ### Why this is not the split that ADR-014 rejects

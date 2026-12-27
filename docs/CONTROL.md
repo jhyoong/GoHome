@@ -62,7 +62,7 @@ The run that starts with `parked: true` takes up the call that was waiting.
 - The call is checked again with the approval mode and whitelist of the new process. With `--yolo`, `--auto` or a new whitelist rule it can run with no `approval_request`. A client that wants the user to be asked opens the session without `--yolo` and `--auto`.
 - A question is always asked again.
 - `tool_call_done` is not repeated. For a question or a subagent, `tool_started` comes again with the same id, and `session_started` comes again for the subagent.
-- Wait for the `approval_request` or `question_request` before you send SIGTERM. Until the call is asked again, SIGTERM cancels the run, and the parked call is lost.
+- SIGTERM before the call has started, for example while the auto mode classifier checks it, leaves it parked and exits 0. A `run_end` with `parked` can be missing then, when the run had not begun. Once the call runs, which needs no `approval_request` with `--yolo`, `--auto` or a whitelist rule, SIGTERM cancels it.
 - When the call is allowed, its approval is saved to disk before the call runs. If that fails, for example on a full disk, the call does not run and still waits, and the run ends with `outcome` `error`. After that, every `user_message` and `compact` of this process ends with `error` too, and nothing is sent to the model. A `user_message` also gives a `rewound` event with its text. Fix the cause, send `exit`, and open the session again.
 
 ## The pipes
@@ -281,7 +281,7 @@ There is no event for a normal user message, because the caller sent it. `run_do
 
 | Signal | Effect |
 |---|---|
-| SIGTERM | Parks an open prompt, and exits 0. It leaves a run that is already parking alone (also exit 0), for example when stdin was closed just before. Otherwise it cancels the run, if there is one |
+| SIGTERM | Parks an open prompt, and exits 0. It leaves a run that is already parking alone (also exit 0), for example when stdin was closed just before. The call of a [parked session](#parked-sessions) that has not started yet stays parked (exit 0). Otherwise it cancels the run, if there is one |
 | SIGINT | Cancels the run, also at an open prompt. The viewer's stop key and `--stop-session` send it |
 | SIGHUP, SIGPIPE | Caught and dropped. The closed stdin already says that the caller is gone |
 
@@ -290,7 +290,7 @@ There is no event for a normal user message, because the caller sent it. `run_do
 | `0` | After `exit` or a closed stdin, after a park, or at the end of a detached run |
 | `1` | gohome cannot start |
 | `2` | Usage error |
-| `130` | After SIGINT or SIGTERM, also while idle. The exception is a SIGTERM that parks a call or finds one parking (0). SIGTERM right after stdin was closed while idle can also give 130; nothing is lost |
+| `130` | After SIGINT or SIGTERM, also while idle. The exception is a SIGTERM that parks a call, leaves one parked or finds one parking (0). SIGTERM right after stdin was closed while idle can also give 130; nothing is lost |
 
 ## Session commands
 
