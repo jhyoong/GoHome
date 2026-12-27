@@ -165,6 +165,8 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 		{"r_sending", "t_client", ""},
 		{"t_client", "r_turn_err", "none"},
 		{"t_client", "t_stream", "ok"},
+		{"t_client", "t_image", "request has images"},
+		{"t_image", "t_stream", ""},
 		{"t_client", "t_images_off", "images turned off"},
 		{"t_images_off", "t_stream", ""},
 		{"t_retry", "t_image_rejected", "other 4xx, request has images"},

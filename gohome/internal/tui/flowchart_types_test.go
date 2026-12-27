@@ -15,6 +15,19 @@ func TestFlowchartData(t *testing.T) {
 	}
 }
 
+func TestFlowchartNodesHaveEdges(t *testing.T) {
+	nodes, edges := fcAll()
+	linked := map[string]bool{}
+	for _, e := range edges {
+		linked[e.From], linked[e.To] = true, true
+	}
+	for _, n := range nodes {
+		if !linked[n.ID] {
+			t.Errorf("node %s has no arrow", n.ID)
+		}
+	}
+}
+
 func TestFlowchartDataRejects(t *testing.T) {
 	nodes := []fcNode{
 		{ID: "a", Area: "guard", Label: "A"},

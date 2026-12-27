@@ -161,6 +161,7 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   ss_load__from --&gt; st_split
   st_new --&gt; st_split
   st_split --&gt;|neither: TUI| st_classifier
+  st_split --&gt;|TUI on Linux| st_logind
   st_classifier --&gt;|resumed| st_children
   st_classifier --&gt; st_loop
   st_classifier --&gt;|model active| st_vision
@@ -640,6 +641,8 @@ mermaid.initialize({ startOnLoad: true, securityLevel: 'loose', theme: 'dark', f
   r_sending --&gt; t_client
   t_client --&gt;|none| r_turn_err
   t_client --&gt;|ok| t_stream
+  t_client --&gt;|request has images| t_image
+  t_image --&gt; t_stream
   t_client --&gt;|images turned off| t_images_off
   t_images_off --&gt; t_stream
   t_retry --&gt;|other 4xx, request has images| t_image_rejected

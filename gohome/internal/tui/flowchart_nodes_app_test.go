@@ -199,6 +199,7 @@ func fcAppNodes() ([]fcNode, []fcEdge) {
 		{"ss_load", "st_split", ""},
 		{"st_new", "st_split", ""},
 		{"st_split", "st_classifier", "neither: TUI"},
+		{"st_split", "st_logind", "TUI on Linux"},
 		{"st_classifier", "st_children", "resumed"},
 		{"st_classifier", "st_loop", ""},
 		{"st_classifier", "st_vision", "model active"},
