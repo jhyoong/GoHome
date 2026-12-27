@@ -99,7 +99,7 @@ Merged into ADR-020.
 ## ADR-008: Headless runs deny by default, with distinct exit codes and a sudo env var
 
 - Date: 2026-12-03
-- Status: Implemented (PR #72)
+- Status: Implemented (PR #72). Changed in PR #122 (a rejected sudo password is forgotten)
 - Policies, messages and exit codes for the user: `docs/HEADLESS.md`
 
 ### Context
@@ -148,7 +148,7 @@ A denial could only end the run or send a message. The user could not refuse one
 ## ADR-010: Never re-send a prompt the server may still be working on (idle and header timeouts are not retried)
 
 - Date: 2026-12-05
-- Status: Implemented (PR #74). Changed in PRs #96, #114, #116 and #117 (timeouts of the server or a proxy)
+- Status: Implemented (PR #74). Changed in PRs #96, #114, #116 and #117 (timeouts of the server or a proxy) and PR #122 (a web page is found by its text)
 - Retries, timeouts and messages for the user: `docs/CONFIGURATION.md`, "Retry settings" and "Timeouts"
 
 ### Context
@@ -225,7 +225,7 @@ The model was not told its folder, platform or shell, so it guessed, and often r
 ## ADR-013: Compaction is checked before each request, from the last reported usage plus new bytes
 
 - Date: 2026-12-06
-- Status: Implemented (PR #76). Changed in PR #92 (images), PR #114 (missing counts, refused summaries, the wait) and follow-up 165 (2.5 bytes per token for results, the 25% limit)
+- Status: Implemented (PR #76). Changed in PR #92 (images), PR #114 (missing counts, refused summaries, the wait) and PR #122 (2.5 bytes per token for results, the 25% limit, the latest message is kept)
 - For the user: `docs/CONFIGURATION.md`, "Auto-compaction"
 
 ### Context
@@ -372,7 +372,7 @@ Merged into ADR-024.
 ## ADR-020: The setup wizard merges into the settings file, and repairs a broken one
 
 - Date: 2026-12-06
-- Status: Implemented (PR #71, PR #82)
+- Status: Implemented (PR #71, PR #82). Changed in PR #122 (required model fields)
 - Steps and messages for the user: `docs/CONFIGURATION.md`, "Setup wizard"
 
 ### Context
@@ -398,7 +398,7 @@ Merged into ADR-024.
 ## ADR-021: web_fetch is whitelisted by host, and only the requested URL is checked
 
 - Date: 2026-12-06
-- Status: Implemented (PR #84). Changed in PR #115 (ASCII form of hosts, "every URL" as its own answer)
+- Status: Implemented (PR #84). Changed in PR #115 (ASCII form of hosts, "every URL" as its own answer) and PR #122 (the ASCII host in the prompt)
 - For the user: `docs/APPROVALS.md`, "Whitelist file format"
 
 ### Context
@@ -479,7 +479,7 @@ Terminals paste only text, so after a screenshot the paste key did nothing in go
 ## ADR-024: A session swap is values, not a function, and its file I/O runs outside the state lock
 
 - Date: 2026-12-11
-- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps) and PR #121 (no limit on the queue of the session writer)
+- Status: Implemented (PR #96). Includes ADR-017. Changed in PR #101 (idle before `RunDone`), PR #106 (the session lock), PR #118 (no queue for swaps), PR #121 (no limit on the queue of the session writer) and PR #122 (one step starts a run)
 
 ### Context
 
@@ -527,7 +527,7 @@ The system prompt, tool definitions, file reads, shell output and subagent resul
 ## ADR-026: Skills are read from `.agents/skills` and loaded with a `skill` tool or `/<skill-name>`
 
 - Date: 2026-12-19
-- Status: Implemented (PR #100)
+- Status: Implemented (PR #100). Changed in PR #122 (skipped links, a skill that is already loaded)
 - Design: `docs/reviews/2026-12-19-skill-loading-design.md`. File format, limits and settings: `docs/USAGE.md`, "Skills".
 - Adds a `skills` section to the system prompt order of ADR-019, and an exception to the headless deny-by-default of ADR-008 for the `skill` tool.
 
@@ -615,7 +615,7 @@ A settings change needed a restart. Editing meant the raw file, or the wizard, w
 ## ADR-029: A cancel before any tool runs removes the request
 
 - Date: 2026-12-22
-- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input) and PR #121 (an error when the file is not cut)
+- Status: Implemented (PR #104). Changed in PR #108 (control mode), PR #114 (a model switch during the run), PR #115 (a cancel belongs to one input), PR #121 (an error when the file is not cut) and PR #122 (a late cancel changes nothing)
 - Exception to ADR-027
 
 ### Context
@@ -670,7 +670,7 @@ The model could only ask by ending its turn. With a slow local model, a wrong gu
 ## ADR-031: Background runs park at approvals, and a viewer takes over
 
 - Date: 2026-12-23
-- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock) and PR #120 (the approval of a parked call is on disk before the call runs)
+- Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock), PR #120 (the approval of a parked call is on disk before the call runs) and PR #122 (questions save no approval)
 - For the user: `docs/BACKGROUND.md`. Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`
 - Control mode has its own rules for a run without a caller (ADR-032)
 
@@ -724,7 +724,7 @@ One process runs the session and is the only one that writes it. The viewer is a
 ## ADR-032: Headless control mode, so another program can run a session
 
 - Date: 2026-12-24
-- Status: Implemented (PR #108)
+- Status: Implemented (PR #108). Changed in PR #122 (SIGTERM and a call that has not started, `pattern_warning`)
 - The contract for callers: `docs/CONTROL.md`. Design: `docs/superpowers/plans/2026-12-23-headless-control.md`
 
 ### Context
@@ -803,7 +803,7 @@ Yolo and auto both let calls run without a prompt, but for different reasons. No
 ## ADR-035: One panel for all prompts, and tabs that show who waits
 
 - Date: 2026-12-24
-- Status: Implemented (PR #110). Changed in PR #114 (all arguments, line marks, indentation, invisible characters) and PR #115 (`tools.ReadForEdit`)
+- Status: Implemented (PR #110). Changed in PR #114 (all arguments, line marks, indentation, invisible characters), PR #115 (`tools.ReadForEdit`) and PR #122 (the file is read outside the update loop)
 - For the user: `docs/APPROVALS.md`, "The approval prompt". Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
 
 ### Context
@@ -832,7 +832,7 @@ Approvals, questions, sudo and the viewer each had their own box. The names of t
 ## ADR-036: How whitelist patterns are judged
 
 - Date: 2026-12-25
-- Status: Implemented (the behaviour is older; this record writes it down)
+- Status: Implemented (the behaviour is older; this record writes it down). Changed in PR #122 (git subcommands, suggested rules)
 - The full rules and lists: `docs/APPROVALS.md`, "Whitelist file format". Code: `internal/guard`.
 
 ### Context
