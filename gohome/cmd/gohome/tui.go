@@ -18,6 +18,7 @@ import (
 	"github.com/jhyoong/GoHome/gohome/internal/agent"
 	"github.com/jhyoong/GoHome/gohome/internal/clipboard"
 	"github.com/jhyoong/GoHome/gohome/internal/config"
+	"github.com/jhyoong/GoHome/gohome/internal/guard"
 	"github.com/jhyoong/GoHome/gohome/internal/session"
 	"github.com/jhyoong/GoHome/gohome/internal/skills"
 	"github.com/jhyoong/GoHome/gohome/internal/tui"
@@ -30,6 +31,22 @@ func gitBranch(dir string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+type tuiRun struct {
+	*app
+
+	m      *tui.Model
+	fe     *tui.Frontend
+	g      *guard.Guard
+	ag     *agent.Agent
+	vision *visionNotices
+	sigs   *signalWatch
+
+	current     config.Settings
+	promptView  string
+	detachMsg   string
+	repairSaved bool
 }
 
 func runTUI(a *app, yolo, auto bool) int {
@@ -101,23 +118,14 @@ func runTUI(a *app, yolo, auto bool) int {
 		vision.check(a.cfgName, a.mc)
 	}
 
-	activateIn := func(s config.Settings, name string) (config.ModelConfig, error) {
-		mc, err := activateModel(state, s, name)
-		if err == nil {
-			vision.check(name, mc)
-		}
-		return mc, err
-	}
-	activate := func(name string) (config.ModelConfig, error) { return activateIn(settings, name) }
-
 	ag := a.newAgent(fe, g, state, fe)
-	_, promptView := systemPrompt(settings, a.cwd, a.skills)
 	loop := &inputLoop{a: ag, fe: fe}
 	ctx, cancel := context.WithCancel(context.Background())
 	sigs := watchSignals(cancel, p.Quit)
 	defer sigs.close()
 
-	detachMsg := ""
+	r := &tuiRun{app: a, m: m, fe: fe, g: g, ag: ag, vision: vision, sigs: sigs, current: settings}
+	_, r.promptView = systemPrompt(settings, a.cwd, a.skills)
 	swapNotice := func(text string) {
 		// Emit blocks inside the update loop.
 		go fe.Emit(state.Session().ID, agent.Event{Kind: agent.EventNotice, Notice: text})
@@ -135,22 +143,22 @@ func runTUI(a *app, yolo, auto bool) int {
 			return newSession(state, a.home, a.cwd, a.created)
 		},
 		SetModel: func(name string) (string, int, error) {
-			mc, err := activate(name)
+			mc, err := r.activate(r.current, name)
 			return mc.ModelName, mc.ContextWindow, err
 		},
-		SystemPrompt: func() string { return promptView },
+		SystemPrompt: func() string { return r.promptView },
 		Skills:       func() string { return a.skills.Describe(a.settings.SkillsEnabled()) },
 		OpenConfig: func() (tui.ConfigFiles, error) {
 			return configFiles(a), nil
 		},
 		ReloadSettings: func() (tui.Reloaded, error) {
-			r, s, err := reloadSettings(state, a.settings, settings, a.globalPath, a.projectPath, activateIn)
+			rel, s, err := reloadSettings(state, a.settings, r.current, a.globalPath, a.projectPath, r.activate)
 			if err == nil {
-				notice := reloadClassifier(g, state, a.cwd, a.settings, settings, s)
-				r.Notice = strings.TrimSpace(r.Notice + " " + notice)
+				notice := reloadClassifier(g, state, a.cwd, a.settings, r.current, s)
+				rel.Notice = strings.TrimSpace(rel.Notice + " " + notice)
 			}
-			settings = s
-			return r, err
+			r.current = s
+			return rel, err
 		},
 		CancelSession: loop.cancelRun,
 		Yolo:          g.SetYolo,
@@ -164,18 +172,17 @@ func runTUI(a *app, yolo, auto bool) int {
 				return err
 			}
 			sigs.catchStop()
-			detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath)
+			r.detachMsg = detachMessage(os.Getpid(), used, state.Session().ID, a.logPath)
 			return nil
 		},
 		// Not enterBackground: it turns park into yolo in yolo mode, and this
 		// call must stay parked (ADR-031).
 		Park: func() {
 			fe.Detach(tui.BackgroundPark, nil, "")
-			detachMsg = "The call still waits for you. Open the session again with: gohome --session " + state.Session().ID
+			r.detachMsg = "The call still waits for you. Open the session again with: gohome --session " + state.Session().ID
 		},
 	})
 
-	repairSaved := false
 	if a.needsWizard {
 		current, _ := config.ReadObject(a.globalPath)
 		opts := tui.WizardOptions{Path: a.globalPath, ProjectPath: a.projectPath, Current: current, Repair: a.repair}
@@ -186,39 +193,7 @@ func runTUI(a *app, yolo, auto bool) int {
 				go p.Quit()
 			}
 		}
-		m.ShowStartupWizard(opts, func(path string, dropped []string) {
-			fail := func(msg string, err error) {
-				slog.Error("setup wizard apply failed", "msg", msg, "err", err)
-				m.ShowNotice(fmt.Sprintf("%s: %v", msg, err))
-			}
-			reloaded, err := config.Load(a.globalPath, a.projectPath)
-			if err != nil {
-				fail("Could not load saved config", err)
-				return
-			}
-			settings = reloaded.WithDefaults()
-			m.SetSettings(settings)
-			ag.Prompt, promptView = systemPrompt(settings, a.cwd, a.skills)
-			m.SetTheme(settings.Theme)
-			if a.repair != nil {
-				repairSaved = true
-				if len(dropped) > 0 {
-					m.ShowNotice(fmt.Sprintf("Dropped settings that did not load: %s (see %s)", strings.Join(dropped, ", "), a.repair.BackupPath))
-				}
-				m.ShowNotice("Settings repaired. The model, system prompt and theme apply now; other settings (shell, web search, auto mode, compaction) apply after a restart.")
-			}
-			name := settings.DefaultModel
-			if _, ok := settings.ModelConfig[name]; !ok {
-				fail("Saved config is unusable", fmt.Errorf("model %q not found; run /config, then restart gohome", name))
-				return
-			}
-			mc, err := activate(name)
-			if err != nil {
-				fail("Could not set up the model", err)
-				return
-			}
-			m.SetActiveModel(name, mc.ModelName, mc.ContextWindow)
-		}, onCancel)
+		m.ShowStartupWizard(opts, r.wizardSaved, onCancel)
 	}
 
 	var wg sync.WaitGroup
@@ -229,38 +204,91 @@ func runTUI(a *app, yolo, auto bool) int {
 		slog.Error("tui error", "err", runErr)
 	}
 	signalled := ctx.Err() != nil || sigs.hungUp()
-
-	if _, detached := fe.Background(); !detached && ctx.Err() == nil && (sigs.hungUp() || terminalLost(runErr)) {
-		if queued, active := m.Handover(); active {
-			sigs.catchStop()
-			hangUp(g, state.SessionLock(), fe, queued, m.CachedSudoPassword())
-		}
-	}
+	r.leaveIfHungUp(ctx, runErr)
 
 	stopVision()
-	reason := "user_quit"
-	if _, detached := fe.Background(); detached {
-		reason = waitInBackground(detachMsg, a.logPath, &wg, state)
+	reason := r.shutdown(cancel, &wg, runErr, signalled)
+	return r.exitCode(reason, runErr)
+}
+
+func (r *tuiRun) activate(s config.Settings, name string) (config.ModelConfig, error) {
+	mc, err := activateModel(r.state, s, name)
+	if err == nil {
+		r.vision.check(name, mc)
+	}
+	return mc, err
+}
+
+func (r *tuiRun) wizardSaved(_ string, dropped []string) {
+	fail := func(msg string, err error) {
+		slog.Error("setup wizard apply failed", "msg", msg, "err", err)
+		r.m.ShowNotice(fmt.Sprintf("%s: %v", msg, err))
+	}
+	reloaded, err := config.Load(r.globalPath, r.projectPath)
+	if err != nil {
+		fail("Could not load saved config", err)
+		return
+	}
+	r.current = reloaded.WithDefaults()
+	r.m.SetSettings(r.current)
+	r.ag.Prompt, r.promptView = systemPrompt(r.current, r.cwd, r.skills)
+	r.m.SetTheme(r.current.Theme)
+	if r.repair != nil {
+		r.repairSaved = true
+		if len(dropped) > 0 {
+			r.m.ShowNotice(fmt.Sprintf("Dropped settings that did not load: %s (see %s)", strings.Join(dropped, ", "), r.repair.BackupPath))
+		}
+		r.m.ShowNotice("Settings repaired. The model, system prompt and theme apply now; other settings (shell, web search, auto mode, compaction) apply after a restart.")
+	}
+	name := r.current.DefaultModel
+	if _, ok := r.current.ModelConfig[name]; !ok {
+		fail("Saved config is unusable", fmt.Errorf("model %q not found; run /config, then restart gohome", name))
+		return
+	}
+	mc, err := r.activate(r.current, name)
+	if err != nil {
+		fail("Could not set up the model", err)
+		return
+	}
+	r.m.SetActiveModel(name, mc.ModelName, mc.ContextWindow)
+}
+
+func (r *tuiRun) leaveIfHungUp(ctx context.Context, runErr error) {
+	if _, detached := r.fe.Background(); detached || ctx.Err() != nil || !r.sigs.hungUp() && !terminalLost(runErr) {
+		return
+	}
+	if queued, active := r.m.Handover(); active {
+		r.sigs.catchStop()
+		hangUp(r.g, r.state.SessionLock(), r.fe, queued, r.m.CachedSudoPassword())
+	}
+}
+
+func (r *tuiRun) shutdown(cancel func(), loop *sync.WaitGroup, runErr error, signalled bool) (reason string) {
+	reason = "user_quit"
+	if _, detached := r.fe.Background(); detached {
+		reason = waitInBackground(r.detachMsg, r.logPath, loop, r.state)
 	} else {
 		if runErr != nil && !signalled && !terminalLost(runErr) && !errors.Is(runErr, tea.ErrInterrupted) {
 			reason = "error"
 		}
-		sigs.releaseInterrupts()
+		r.sigs.releaseInterrupts()
 		cancel()
-		wg.Wait()
+		loop.Wait()
 	}
-
-	a.finish(endReason(state, reason), errOut())
-
+	r.finish(endReason(r.state, reason), errOut())
 	slog.Info("gohome exiting")
+	return reason
+}
+
+func (r *tuiRun) exitCode(reason string, runErr error) int {
 	code := exitOK
 	if reason == "error" {
 		printErr("%v", runErr)
 		code = exitError
 	}
-	if a.repair != nil && !repairSaved {
-		printErr("config error: %v", a.repair.LoadErr)
-		printErr("backup kept at %s", a.repair.BackupPath)
+	if r.repair != nil && !r.repairSaved {
+		printErr("config error: %v", r.repair.LoadErr)
+		printErr("backup kept at %s", r.repair.BackupPath)
 		code = exitError
 	}
 	return code
