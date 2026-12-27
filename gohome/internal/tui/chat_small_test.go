@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFadedLinesAreDimToTheEnd(t *testing.T) {
@@ -60,5 +61,14 @@ func TestFileSearchCountsTheRowsOutOfView(t *testing.T) {
 	p.MoveDown()
 	if got := note(); got != "  ... 2 above" {
 		t.Errorf("at the end: %q", got)
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{20 * time.Millisecond: "20ms", 1250 * time.Millisecond: "1.2s",
+		59 * time.Second: "59.0s", 125 * time.Second: "2m05s", 2 * time.Hour: "2h00m"} {
+		if got := formatDuration(d); got != want {
+			t.Errorf("formatDuration(%v) = %q, want %q", d, got, want)
+		}
 	}
 }

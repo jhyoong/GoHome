@@ -24,6 +24,7 @@ const (
 	KindAssistant = "assistant"
 	KindThinking  = "thinking"
 	KindTool      = "tool"
+	KindReturned  = "returned"
 	KindNotice    = "notice"
 	KindStats     = "stats"
 )
@@ -76,6 +77,10 @@ type cacheKey struct {
 	duration    time.Duration
 	turnStats   *TurnStatsData
 	subagent    subagentInfo
+}
+
+func (e *TimelineEntry) canExpand() bool {
+	return e.Kind == KindTool || e.Kind == KindReturned || e.Kind == KindThinking
 }
 
 func (e *TimelineEntry) cacheKey(width int) cacheKey {

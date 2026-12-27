@@ -351,6 +351,9 @@ func (c *ChatComponent) renderEntry(e *TimelineEntry, maxWidth int) []string {
 		}
 		lines = renderToolEntry(e, maxWidth)
 
+	case KindReturned:
+		lines = renderToolEntry(&TimelineEntry{ToolName: "returned", ToolResult: e.Text, Status: e.Status, Expanded: e.Expanded}, maxWidth)
+
 	case KindNotice:
 		noticeLines := strings.Split(e.Text, "\n")
 		if contentW >= 10 {
@@ -592,7 +595,7 @@ func formatDuration(d time.Duration) string {
 	if d < time.Second {
 		return fmt.Sprintf("%dms", d.Milliseconds())
 	}
-	return fmt.Sprintf("%.1fs", d.Seconds())
+	return formatElapsed(d)
 }
 
 func formatTurnStats(s *TurnStatsData) string {

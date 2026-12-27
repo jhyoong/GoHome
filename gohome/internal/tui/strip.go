@@ -160,7 +160,7 @@ func (m *Model) lastToolCall(id string) string {
 	sv := m.sessions[id]
 	for i := len(sv.Timeline) - 1; i >= 0; i-- {
 		e := &sv.Timeline[i]
-		if e.Kind != KindTool || e.ToolName == "returned" {
+		if e.Kind != KindTool {
 			continue
 		}
 		text := toolHeaderText(*e)

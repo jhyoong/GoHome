@@ -54,7 +54,7 @@ func (m *Model) activateSelectedEntry() {
 		} else {
 			m.statusMsg = "This subagent did not start"
 		}
-	case entry.Kind == KindTool || entry.Kind == KindThinking:
+	case entry.canExpand():
 		m.chat.DisableAutoScroll(m.winW)
 		entry.Expanded = !entry.Expanded
 		m.rebuildViewport()

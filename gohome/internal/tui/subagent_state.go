@@ -1,9 +1,8 @@
 package tui
 
 import (
-	"strings"
-
 	"github.com/jhyoong/GoHome/gohome/internal/llm/common"
+	"github.com/jhyoong/GoHome/gohome/internal/session"
 )
 
 type subagentState string
@@ -21,13 +20,7 @@ const (
 
 const reasonWidth = 60
 
-func firstLineReason(s string) string {
-	s = sanitizeText(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
-	return TruncateText(strings.TrimSpace(s), reasonWidth)
-}
+func firstLineReason(s string) string { return TruncateText(firstLine(s), reasonWidth) }
 
 func skipReason(e *TimelineEntry) string {
 	switch e.Skip {
@@ -56,15 +49,15 @@ func (m *Model) subagentStateOf(parentID string, e *TimelineEntry) (subagentStat
 			return stateRunning, ""
 		}
 		switch child.EndReason {
-		case "done":
+		case session.EndDone:
 			return stateDone, ""
-		case "error":
+		case session.EndError:
 			return stateFailed, firstLineReason(e.ToolResult)
-		case "stopped":
+		case session.EndStopped:
 			return stateStopped, ""
-		case "cancelled":
+		case session.EndCancelled:
 			return stateCancelled, ""
-		case "parked":
+		case session.EndParked:
 			if !e.hasResult {
 				return stateParked, ""
 			}

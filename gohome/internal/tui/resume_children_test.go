@@ -297,12 +297,12 @@ func TestLoadResumedChildViewEntries(t *testing.T) {
 	}
 	returned := 0
 	for _, e := range tl {
-		if e.ToolName == "returned" {
+		if e.Kind == KindReturned {
 			returned++
 		}
 	}
 	last := tl[len(tl)-1]
-	if returned != 1 || last.ToolName != "returned" || last.ToolResult != "resumed failed" || last.Status != "error" {
+	if returned != 1 || last.Kind != KindReturned || last.Text != "resumed failed" || last.Status != "error" {
 		t.Errorf("returned entries = %d, last = %+v; want one, from the last call", returned, last)
 	}
 	if sv.Task != "first" {

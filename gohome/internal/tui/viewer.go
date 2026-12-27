@@ -178,7 +178,7 @@ func keepView(sv, old *SessionView) {
 			continue
 		}
 		n := &sv.Timeline[j]
-		if e.Kind == KindTool || e.Kind == KindThinking {
+		if e.canExpand() {
 			n.Expanded = e.Expanded
 		}
 		n.keepCache(e)

@@ -394,7 +394,7 @@ func subagentCallTask(e *TimelineEntry) string {
 }
 
 func returnedEntry(content string, isErr bool) TimelineEntry {
-	return TimelineEntry{Kind: KindTool, ToolName: "returned", ToolResult: content, hasResult: true, Status: toolStatus(isErr)}
+	return TimelineEntry{Kind: KindReturned, Text: content, Status: toolStatus(isErr)}
 }
 
 func (m *Model) linkChildTo(parents []string, childID, toolUseID string) *TimelineEntry {
