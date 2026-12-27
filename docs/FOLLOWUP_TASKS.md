@@ -1,6 +1,6 @@
 # Follow-up Tasks
 
-Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 166).
+Open items, grouped by area, most important first within each area. Code is named by function, type or constant, not by line number, because line numbers go stale. `docs/TODO` and `docs/MANUAL_TESTING.md` refer to items by number. Each item keeps its number; new items take the next free number (next: 168).
 
 The list was checked against the code and renumbered from 1 on 2026-12-11, at commit 5f7b655. The items fixed on branch fix/followup-tasks (#96) were removed on 2026-12-12. Item numbers in older commits, the CHANGELOG and old reviews refer to the old list.
 
@@ -117,6 +117,8 @@ From the comment cleanup review (`cmd/gohome`, `internal/control`, `internal/hea
 157. **`/model`, `/resume` and `/tokens` have no height limit.** In a low window they can be higher than the screen. They do not implement `heightLimited` (`tui/model.go`), as `/config`, `/help` and the setup wizard do.
 159. **Small prompt and copy ones.** An `edit` with an empty `old_string` shows "No diff: the old text is not in the file", which is not the reason (`newCallPreview`, `tui/approval_preview.go`). A copy program that hangs keeps running after the time limit of `Ctrl+Y` (`copySelectedEntry`, `tui/clipboard_copy.go`).
 
+167. **The status line says "Cancelled" for a message that was refused.** When the approval of a parked call could not be saved, gohome takes no message until the session is opened again (ADR-031). The text goes back to the editor through the `rewound` event, so the status line shows `Cancelled. Your message is back in the editor` (`rewoundMsg`, `tui/model_agent.go`), although nothing was cancelled. The error in the chat gives the real reason. Fix: a text that fits both cases, such as `Your message is back in the editor`. Found in the review of branch fix/parked-call-approval (#120).
+
 ## Sessions, model clients and config
 
 From the comment cleanup review (`session`, `llm`, `config`, `clipboard`, `image`).
@@ -144,6 +146,8 @@ Added with ADR-031 on branch feat/background-runs (#106, 2026-12-23).
 79. **Small background run follow-ups.** Found in the reviews of branch feat/background-runs.
     - A message typed into the view of a running subagent that the subagent never reads is lost when the session is in the background. `nextBackgroundInput` returns only the main steer (`tui/background.go`), and the child steer channel is not read. In the TUI the message goes back to the editor.
     - A message sent at the same moment as the detach can be lost. There is a very short window between the Model returning the send command (`sendInputCmd`, `tui/model_agent.go`) and Bubble Tea starting it. `Handover` covers a lost terminal, but the menu path (`pickBackground`, `tui/background_menu.go`) takes only the queued messages.
+
+166. **A question from a parked run is lost when gohome is killed while it is open.** On resume the guard allows the `question` call at once, so its `approval` line is saved before the question shows (`dispatchTool`, `agent/run.go`). That line clears the park. After a `kill -9` or a power loss with the question open, the next resume does not ask it again, and the model is told that the call may or may not have run. `docs/CONTROL.md` says that a question is always asked again. No harm is done, because a question changes nothing, but the user never sees it. Leaving on purpose works: Ctrl+C at the question parks it again. Option: save no approval for a `question` call, because its result clears the park. Check first what else reads that line. Found in the review of branch fix/parked-call-approval (#120).
 
 ## Control mode
 

@@ -291,6 +291,30 @@ Window: the run is alive for about 60 seconds from the model's first reply (the 
 | BG20 | Open a parked session with `/resume` from another session: press Enter twice quickly in the list. Then press Ctrl+C at the prompt, and resume again. | The second Enter does not approve the call. Ctrl+C quits, and gohome prints `The call still waits for you.` with the command to open the session. The prompt shows again after the resume. |
 | BG21 | Ask: `Run the command sleep 60 on its own. When it is done, use the question tool to ask me which database to use.` During `sleep 60` press Ctrl+Z and pick `[1] Park`. After the process has exited, run `./bin/gohome --resume` and answer. Repeat with `[4] Carry on, yolo`. | Park: the question shows again on resume, a key in the first second does not answer it, and the run goes on with your answer. Yolo: the model gets no answer and goes on by its own judgement. |
 
+### A disk that is full or does not answer
+
+The unit tests cover this with simulated write errors. These two checks use a real disk. They have not been run yet, so the commands may need a change. Use a throwaway home folder, so that your own sessions are not touched. Only the `sessions` folder is on the test disk.
+
+```sh
+export HOME=/tmp/gohome-disk
+mkdir -p "$HOME/.gohome/sessions" "$HOME/project"
+# Copy a settings.json with two model configs to $HOME/.gohome/, and set the variables that apiKeyEnv names.
+# Linux:
+truncate -s 16M /tmp/gohome-disk.img && mkfs.ext4 -q /tmp/gohome-disk.img
+sudo mount -o loop /tmp/gohome-disk.img "$HOME/.gohome/sessions" && sudo chown "$USER" "$HOME/.gohome/sessions"
+# macOS:
+hdiutil create -size 16m -fs HFS+ -volname gohometest /tmp/gohome-disk.dmg
+hdiutil attach /tmp/gohome-disk.dmg -mountpoint "$HOME/.gohome/sessions"
+cd "$HOME/project"
+```
+
+| # | Step | Expected |
+|---|---|---|
+| BG22 | (Linux and macOS, #120) Ask for `sleep 60` and then `touch parked-marker`, as in the task above, and park it (BG4). Open the session with `--resume`. While the prompt is open, fill the disk from a second terminal: `cat /dev/zero > /tmp/gohome-disk/.gohome/sessions/fill`. Allow the call. Type a message. Quit, delete the `fill` file and open the session again. | The call does not run: no `parked-marker`. The chat shows `the approval could not be saved, so the call did not run` with the cause. The message goes back to the editor. After the restart the prompt for `touch` shows again. Allow it: `parked-marker` exists. |
+| BG23 | (Linux, #121) Start a new session and wait for one answer. Freeze the disk from a second terminal: `sudo fsfreeze -f /tmp/gohome-disk/.gohome/sessions`. Switch between the two models with `/model <name>` more than 64 times (a `tmux send-keys` loop helps), and scroll the chat. Then send a message. Unfreeze: `sudo fsfreeze -u /tmp/gohome-disk/.gohome/sessions`. | The screen reacts all the time while the disk is frozen. The message is sent only after the unfreeze. After that the run goes on, and a restart with `--resume` shows the whole chat. |
+
+Clean up: quit gohome, unfreeze the disk, then `sudo umount` (Linux) or `hdiutil detach` (macOS) the `sessions` folder. Delete the image file and `/tmp/gohome-disk`, and open a new terminal, because `HOME` was changed.
+
 ## 11. Control mode (Linux and macOS)
 
 ADR-032. The protocol is in `docs/CONTROL.md`. `gohome/cmd/gohome/control_run_test.go` covers it with a fake model. These steps drive a session by hand with a real model. Use a local model that can call `shell`.
