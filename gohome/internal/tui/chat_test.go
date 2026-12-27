@@ -75,8 +75,8 @@ func TestChatRenderCacheReuse(t *testing.T) {
 	if entries[0].cachedLines == nil {
 		t.Error("expected cachedLines to be populated after first render")
 	}
-	if entries[0].cachedWidth != 80 {
-		t.Errorf("cachedWidth: got %d, want 80", entries[0].cachedWidth)
+	if entries[0].cachedKey.width != 80 {
+		t.Errorf("cachedWidth: got %d, want 80", entries[0].cachedKey.width)
 	}
 
 	second := c.Render(80)
@@ -97,10 +97,10 @@ func TestChatRenderCacheInvalidatesOnWidthChange(t *testing.T) {
 	c := NewChat(&entries, 40)
 
 	first := c.Render(80)
-	cachedWidth80 := entries[0].cachedWidth
+	cachedWidth80 := entries[0].cachedKey.width
 
 	second := c.Render(40)
-	cachedWidth40 := entries[0].cachedWidth
+	cachedWidth40 := entries[0].cachedKey.width
 
 	if cachedWidth80 != 80 {
 		t.Errorf("expected cachedWidth 80 after first render, got %d", cachedWidth80)
@@ -123,15 +123,15 @@ func TestChatRenderCacheInvalidatesOnTextChange(t *testing.T) {
 	c := NewChat(&entries, 40)
 	c.Render(80)
 
-	if entries[0].cachedText != "first version" {
-		t.Errorf("cachedText: got %q, want %q", entries[0].cachedText, "first version")
+	if entries[0].cachedKey.text != "first version" {
+		t.Errorf("cachedText: got %q, want %q", entries[0].cachedKey.text, "first version")
 	}
 
 	entries[0].Text = "first version, extended"
 	c.Render(80)
 
-	if entries[0].cachedText != "first version, extended" {
-		t.Errorf("cachedText after mutation: got %q, want %q", entries[0].cachedText, "first version, extended")
+	if entries[0].cachedKey.text != "first version, extended" {
+		t.Errorf("cachedText after mutation: got %q, want %q", entries[0].cachedKey.text, "first version, extended")
 	}
 }
 

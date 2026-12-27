@@ -799,7 +799,7 @@ func TestViewer_ReloadKeepsRenderedLines(t *testing.T) {
 	st := runningStatus(append(slices.Clone(first), resultMsg("t2", "built")))
 	st.Changed = true
 	poll(t, m, run, st)
-	if got := m.mainSession().Timeline[1]; len(lines) == 0 || !got.cacheValid(got.cachedWidth) || &got.cachedLines[0] != &lines[0] {
+	if got := m.mainSession().Timeline[1]; len(lines) == 0 || !got.cacheValid(got.cachedKey.width) || &got.cachedLines[0] != &lines[0] {
 		t.Error("the unchanged tool entry was rendered again")
 	}
 }

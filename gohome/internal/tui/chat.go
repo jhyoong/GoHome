@@ -181,14 +181,7 @@ func (c *ChatComponent) entryLines(e *TimelineEntry, maxWidth int) []string {
 		if lines == nil {
 			lines = []string{}
 		}
-		e.cachedLines = lines
-		e.cachedWidth = maxWidth
-		e.cachedExpanded = e.Expanded
-		e.cachedText = e.Text
-		e.cachedResult = e.ToolResult
-		e.cachedDiffStatus = e.Status
-		e.cachedSubagent = e.subagentOrZero()
-		e.cachedTheme = themeVersion
+		e.cachedLines, e.cachedKey = lines, e.cacheKey(maxWidth)
 	}
 	return e.cachedLines
 }
