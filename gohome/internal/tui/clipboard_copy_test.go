@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"testing/synctest"
@@ -11,7 +12,7 @@ import (
 
 var ctrlYKey = tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl}
 
-func copyModel(write func(string) error) *Model {
+func copyModel(write func(context.Context, string) error) *Model {
 	m := sizedModel(80, 24)
 	m.SetClipboardWriter(write)
 	m.AddTimelineEntry("main", TimelineEntry{Kind: KindUser, Text: "hello"})
@@ -31,7 +32,7 @@ func TestCopyKeyCopiesTheSelectedEntry(t *testing.T) {
 		{errors.New("no tool"), "Copy failed: no tool"},
 	} {
 		var copied []string
-		m := copyModel(func(s string) error { copied = append(copied, s); return c.err })
+		m := copyModel(func(_ context.Context, s string) error { copied = append(copied, s); return c.err })
 		cmd := update(m, ctrlYKey)
 		if len(copied) != 0 || cmd == nil {
 			t.Fatalf("Update wrote %q itself, want a command", copied)
@@ -56,7 +57,7 @@ func TestCopyStopsWaitingAfterTheTimeLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
 		defer close(release)
-		m := copyModel(func(string) error { <-release; return nil })
+		m := copyModel(func(context.Context, string) error { <-release; return nil })
 		start := time.Now()
 		m.Update(update(m, ctrlYKey)())
 		if d := time.Since(start); d != 5*time.Second {
