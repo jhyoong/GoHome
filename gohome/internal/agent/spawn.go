@@ -198,17 +198,17 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 
 	childAgent.drainSteer()
 
-	endReason := "done"
+	endReason := session.EndDone
 	switch {
 	case runErr == nil:
 	case callStillWaits(runErr):
-		endReason = "parked"
+		endReason = session.EndParked
 	case errors.Is(runErr, context.Canceled) || ctx.Err() != nil:
-		endReason = "cancelled"
+		endReason = session.EndCancelled
 	case errors.Is(runErr, ErrToolDenied):
-		endReason = "stopped"
+		endReason = session.EndStopped
 	default:
-		endReason = "error"
+		endReason = session.EndError
 	}
 
 	a.emit(childID, Event{
@@ -216,11 +216,11 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 		EndReason: endReason,
 	})
 
-	isError := runErr != nil && endReason != "stopped"
+	isError := runErr != nil && endReason != session.EndStopped
 
 	cw.Emit(session.SessionEnd{Reason: endReason})
 
-	if endReason != "parked" {
+	if endReason != session.EndParked {
 		a.save(session.SubagentDone{
 			ChildID: childID,
 			IsError: isError,
@@ -234,14 +234,14 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 
 	hint := resumeHint(childID)
 	switch endReason {
-	case "parked":
+	case session.EndParked:
 		if errors.Is(runErr, ErrApprovalNotSaved) {
 			return "", true, runErr
 		}
 		return "", true, &ParkedError{ChildID: childID}
-	case "cancelled":
+	case session.EndCancelled:
 		return "", true, runErr
-	case "stopped":
+	case session.EndStopped:
 		var de *DeniedError
 		tool, summary := "a tool", ""
 		if errors.As(runErr, &de) {
@@ -251,7 +251,7 @@ func (a *Agent) childResult(ctx context.Context, childAgent *Agent, runErr error
 			"This was a user decision, do not retry the same call.\n"+
 			"Last reply from the subagent:\n%s\n%s",
 			childID, tool, capDetail(summary), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), false, nil
-	case "error":
+	case session.EndError:
 		return fmt.Sprintf("Subagent %s failed: %s\nLast reply from the subagent:\n%s\n%s",
 			childID, capDetail(runErr.Error()), capReply(cmp.Or(childAgent.lastReply, "(none)")), hint), true, nil
 	}

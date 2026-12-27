@@ -110,7 +110,7 @@ func (s *SessionState) Swap(t SwapTarget) error {
 	s.mu.Unlock()
 
 	if old != nil {
-		old.Emit(session.SessionEnd{Reason: "switch"})
+		old.Emit(session.SessionEnd{Reason: session.EndSwitch})
 		_ = old.Close()
 	}
 	// Last: the old file must not be written without its lock (ADR-031).
