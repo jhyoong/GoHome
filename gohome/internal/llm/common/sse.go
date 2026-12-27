@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"iter"
+	"mime"
+	"net/http"
 	"strings"
 )
 
@@ -18,9 +20,21 @@ type SSEFrame struct {
 
 const maxNotStreamText = 4 << 10
 
+const maxSSELine = 16 << 20
+
 type notStreamError struct{ body string }
 
 func (e *notStreamError) Error() string { return "the reply is not an event stream" }
+
+func htmlReply(resp *http.Response) error {
+	contentType := resp.Header.Get("Content-Type")
+	mediaType, _, _ := mime.ParseMediaType(contentType)
+	if resp.StatusCode >= 400 || mediaType != "text/html" {
+		return nil
+	}
+	body := string(readErrorBody(resp.Body))
+	return fmt.Errorf("%w (content type %q): %s", &notStreamError{body: body}, replyExcerpt(contentType), replyExcerpt(body))
+}
 
 func isSSEField(line []byte) bool {
 	name, _, found := bytes.Cut(line, []byte(":"))
@@ -60,7 +74,7 @@ func splitSSELines(data []byte, atEOF bool) (int, []byte, error) {
 func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 	return func(yield func(SSEFrame) bool) {
 		scanner := bufio.NewScanner(r)
-		scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+		scanner.Buffer(make([]byte, 0, 64*1024), maxSSELine)
 
 		var event string
 		var dataParts []string
@@ -113,8 +127,11 @@ func SSEFrames(r io.Reader) iter.Seq[SSEFrame] {
 		}
 
 		if err := scanner.Err(); err != nil {
-			if errors.Is(err, io.ErrUnexpectedEOF) {
+			switch {
+			case errors.Is(err, io.ErrUnexpectedEOF):
 				err = fmt.Errorf("%w: %w", ErrStreamEndedEarly, err)
+			case errors.Is(err, bufio.ErrTooLong):
+				err = fmt.Errorf("a line of the reply is longer than %d MB", maxSSELine>>20)
 			}
 			yield(SSEFrame{Err: fmt.Errorf("sse: %w", err)})
 			return

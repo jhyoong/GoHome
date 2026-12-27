@@ -377,7 +377,7 @@ func lastEvent(t *testing.T, w config.Wire, url string) common.StreamEvent {
 	}
 	ch, err := c.Stream(context.Background(), wireRequest())
 	if err != nil {
-		t.Fatalf("Stream: %v", err)
+		return common.StreamEvent{Kind: common.EventError, Err: err}
 	}
 	var last common.StreamEvent
 	for e := range ch {
@@ -390,12 +390,12 @@ func TestWire_ReplyThatIsNotAStream(t *testing.T) {
 	cases := []struct {
 		name, contentType, body, want string
 	}{
-		{"login page", "text/html", "<html>\n  <title>Log in</title>\r\n</html>\n", `the reply is not an event stream (content type "text/html"): <html> <title>Log in</title> </html>`},
+		{"login page", "text/html", "<html>\n  <title>Log in</title>\r\n</html>\n", `http: the reply is not an event stream (content type "text/html"): <html> <title>Log in</title> </html>`},
 		{"json completion", "application/json", `{"choices":[{"message":{"content":"hi"}}]}`, `the reply is not an event stream (content type "application/json"): {"choices":[{"message":{"content":"hi"}}]}`},
 		{"wrong content type", "text/event-stream", "busy", `the reply is not an event stream (content type "text/event-stream"): busy`},
 		{"no content type", "", "busy", `the reply is not an event stream (content type ""): busy`},
 		{"cut at a rune", "text/plain", strings.Repeat("a", 199) + "é and more", `the reply is not an event stream (content type "text/plain"): ` + strings.Repeat("a", 199)},
-		{"login page with css", "text/html", "<html><style>\n:root {\n  color: red\n}\n</style></html>\n", `the reply is not an event stream (content type "text/html"): <html><style> :root { color: red } </style></html>`},
+		{"login page with css", "text/html", "<html><style>\n:root {\n  color: red\n}\n</style></html>\n", `http: the reply is not an event stream (content type "text/html"): <html><style> :root { color: red } </style></html>`},
 		{"text after white space", "text/plain", strings.Repeat(" ", 5000) + "\n" + strings.Repeat(" ", 5000) + "busy", `the reply is not an event stream (content type "text/plain"): busy`},
 		{"control characters", "text/plain", "a\x1b[2Jb\x1b]0;title\x07c\u202ed\u009be\xfff", `the reply is not an event stream (content type "text/plain"): a[2Jb]0;titlecdef`},
 	}
@@ -418,6 +418,43 @@ func TestWire_ReplyThatIsNotAStream(t *testing.T) {
 					if strings.Contains(got, secret) {
 						t.Errorf("error %q holds a request header", got)
 					}
+				}
+			})
+		}
+	}
+}
+
+func TestWire_LoginPageWithDataLineIsNotRetried(t *testing.T) {
+	const page = "<html><script>\ndata: {\n  a: 1 }\n\n</script></html>\n"
+	for _, w := range wires {
+		for _, contentType := range []string{"text/html", "Text/HTML; charset=utf-8"} {
+			t.Run(w.name+"/"+contentType, func(t *testing.T) {
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, contentType, page, &count).URL)
+				if n := atomic.LoadInt32(&count); n != 1 {
+					t.Errorf("requests = %d, want 1 (no retry)", n)
+				}
+				want := fmt.Sprintf(`the reply is not an event stream (content type %q): <html><script> data:`, contentType)
+				if last.Kind != common.EventError || !strings.Contains(last.Err.Error(), want) {
+					t.Errorf("last event = %+v, want an error with %s", last, want)
+				}
+			})
+		}
+	}
+}
+
+func TestWire_ServerStopReasonIsNotAGohomeWord(t *testing.T) {
+	for _, w := range wires {
+		for _, reason := range []string{"error", "cancelled"} {
+			t.Run(w.name+"/"+reason, func(t *testing.T) {
+				body := fmt.Sprintf("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":%q}]}\n\ndata: [DONE]\n\n", reason)
+				if w.wire == config.WireAnthropic {
+					body = fmt.Sprintf("data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":%q}}\n\ndata: {\"type\":\"message_stop\"}\n\n", reason)
+				}
+				var count int32
+				last := lastEvent(t, w.wire, replyServer(t, "text/event-stream", body, &count).URL)
+				if last.Kind != common.EventTurnDone || last.StopReason != "server_"+reason {
+					t.Errorf("last event = %+v, want stop reason server_%s", last, reason)
 				}
 			})
 		}

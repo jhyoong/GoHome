@@ -52,3 +52,17 @@ func TestUsageTotal(t *testing.T) {
 		t.Fatalf("Total() = %d, want 1160", got)
 	}
 }
+
+func TestServerStopReason(t *testing.T) {
+	for in, want := range map[string]string{
+		"stop": "stop", "length": "length", "": "", "error": "server_error", "cancelled": "server_cancelled",
+	} {
+		got := common.ServerStopReason(in)
+		if got != want {
+			t.Errorf("ServerStopReason(%q) = %q, want %q", in, got, want)
+		}
+		if got != in && common.StopNotice(got) == "" {
+			t.Errorf("no notice for %q", got)
+		}
+	}
+}

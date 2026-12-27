@@ -214,7 +214,7 @@ func (t *translator) fail(err error) bool {
 
 func (t *translator) choice(ch chunkChoice) bool {
 	if ch.FinishReason != nil && *ch.FinishReason != "" {
-		t.stopReason = *ch.FinishReason
+		t.stopReason = common.ServerStopReason(*ch.FinishReason)
 	}
 	delta := ch.Delta
 

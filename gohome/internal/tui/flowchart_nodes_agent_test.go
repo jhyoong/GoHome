@@ -69,7 +69,7 @@ func fcAgentNodes() ([]fcNode, []fcEdge) {
 			Screen: &fcScreen{Marker: "http 401: invalid api key", Build: fcEvents(agent.Event{Kind: agent.EventError, Err: errors.New("http 401: invalid api key")})}},
 		{ID: "t_cut", Area: "agent_loop", Label: "Stream closed without turn_done, or body cut off before it ended (unexpected EOF): stream ended early", Anchor: "internal/llm/common.ErrStreamEndedEarly"},
 		{ID: "t_half", Area: "agent_loop", Label: "End marker after a broken reply ([DONE] with no finish_reason and no content or half a tool call, or message_stop with half a tool call): error that says what was missing, never retried", Anchor: "internal/llm/openai.(*translator).missingAtDone"},
-		{ID: "t_not_stream", Area: "agent_loop", Label: "200 reply with text but no line of an event stream (a login page, a plain JSON reply): error with the content type and the first 200 bytes without control characters, never retried; reading stops after 4 KB", Anchor: "internal/llm/common.replyExcerpt"},
+		{ID: "t_not_stream", Area: "agent_loop", Label: "200 reply with content type text/html, or with text but no line of an event stream (a login page, a plain JSON reply): error with the content type and the first 200 bytes without control characters, never retried; reading stops after 4 KB", Anchor: "internal/llm/common.replyExcerpt"},
 		{ID: "t_done", Area: "agent_loop", Label: "Turn done: save the reply, emit usage and turn stats", Anchor: "internal/agent.(*Agent).Turn",
 			Covers: []string{"llm-event:turn_done", "agent-event:turn_done", "agent-event:usage_updated"},
 			Screen: &fcScreen{Marker: "TPS |", Build: fcEvents(

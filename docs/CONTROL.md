@@ -244,7 +244,7 @@ Every event has `kind` and `sessionID`. Durations are in nanoseconds. Empty fiel
 | `tool_call_done`, `tool_started` | `toolCallID`, `toolName`, `inputJSON` |
 | `tool_result` | `toolCallID`, `result` {`toolUseID`, `content`, `isError`, `duration`, `skip`}. `skip` says why gohome skipped the call: `steered`, `cancelled`, `denied` (you answered its approval with `deny_stop`) or `after_denied` (an earlier approval or question of the reply got `deny_stop`). Other results have no `skip`, also those for bad arguments and for calls refused with `deny` or `deny_steer` |
 | `tool_refused` | `toolCallID`, `toolName`, `summary`, `errMessage` |
-| `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server as it is, or `cancelled` from gohome (then without `turnStats`) |
+| `turn_done` | `stopReason`, `turnStats` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`, `elapsed`}. `stopReason` is the value of the model server, or `cancelled` from gohome (then without `turnStats`). When the server itself sends `cancelled` or `error`, gohome passes on `server_cancelled` or `server_error` |
 | `usage_updated` | `usage` {`inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens`} |
 | `retrying` | `retryAttempt`, `retryMax` (below 0: no limit), `retryDelay`, `errMessage`. A `notice` with the same content always comes with it: show one of them |
 | `error` | `errMessage` |
@@ -335,7 +335,7 @@ One object on one line:
 | `messages` | The history. After a compaction it holds the summary, not the replaced messages |
 | `subagents` | Array of {`id`, `parentToolUseIDs`, `messages`} |
 
-A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `stopReason` is the value of the model server, or `cancelled` or `error` from gohome. A block of `content` has a `kind`:
+A message is {`role`: `user`, `assistant` or `tool`, `content`, `stopReason`}. `stopReason` is the value of the model server (`server_cancelled` or `server_error` when the server sends one of these two words), or `cancelled` or `error` from gohome. A block of `content` has a `kind`:
 
 | `kind` | Fields |
 |---|---|
