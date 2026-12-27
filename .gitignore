@@ -7,3 +7,5 @@ docs/old/*
 scratch/*
 gohome/test/e2e/e2e.config.json
 .superpowers/
+.DS_Store
+/gohome-perf-*/

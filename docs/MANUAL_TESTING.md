@@ -339,7 +339,7 @@ Everything here has automated tests, except where the row says so. What is left 
 
 | # | Where | Step | Expected | Pass |
 |---|---|---|---|---|
-| FL1 | Windows CI | Look at `TestShell_StopKillsChildProcesses` and `TestShell_BackgroundChildOutlivesACommandThatEnds`. They have never run. | Both pass. | |
+| FL1 | Windows CI | Look at `TestShell_StopKillsChildProcesses` and `TestShell_BackgroundChildOutlivesACommandThatEnds`. They have never run. | Both pass. | Pass. The Windows job of gohome-ci on `main` is green (2026-12-28, run 52138562964). |
 | FL2 | Windows | Let the model run `ping -n 300 127.0.0.1` with a `timeout_ms` of 5000. | `timed out`, and no `ping.exe` is left in the Task Manager. | |
 | FL3 | Windows | Press `Ctrl+Y` on an entry and paste it into another program. The copy code of Windows was never run. | The text arrives. | |
 | FL4 | Windows | Open two gohome windows in one project and choose **Allow always** once in each. | Both rules are in `whitelist.json`. | |

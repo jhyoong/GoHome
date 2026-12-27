@@ -7,7 +7,7 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 - W1: multi-line paste on Windows Terminal. Pending, run by the user.
 - W10: scan a release build with Windows Defender. Pending, run by the user.
 - CT14: sudo with a password in control mode on macOS. Pending, run by the user.
-- FL1 to FL19 (section 13): the checks that are left from the follow-up list. Pending, run by the user.
+- FL2 to FL19 (section 13): the checks that are left from the follow-up list. Pending, run by the user.
 - Check the four test strings in iTerm2 (`docs/MANUAL_TESTING.md` section 3; pending, run by the user).
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Also check AltGr typing and Shift+Enter on Windows Terminal.
 - Windows manual checks W7 to W9 in `docs/MANUAL_TESTING.md`: edit or write a file held open by another program, `$EDITOR` with a path with spaces, and `--cwd` and `--session` in PowerShell. Pending, run by the user.
@@ -16,53 +16,5 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 
 ## Before the next release
 
-- Run `docker/denylist-test.sh` (needs Docker). It was changed for the new denylist message and for the shared model settings, and has not been run since.
-- Watch the Windows CI run of `TestOpenWriter_*`, `TestWriter_AfterShortWrite` and `TestWriter_TruncateAroundCutOffLine`.
+- Run the performance test with a 128k context on each machine (`gohome/test/perf/README.md`), and read the reports.
 - Manual check P7 in `docs/MANUAL_TESTING.md`: file search with a real `fd`.
-- Put these changes in the release notes:
-  - An existing `denylist.json` is used as written. To get the new built-in patterns, run the denylist step of the setup wizard, or delete the file if it has no entries of your own.
-  - A `denylist.json` without a `shell` list keeps the built-in patterns and gives a warning.
-  - `rm -rf ~/*`, quoted home folders, `rm` or `mkfs` behind a wrapper such as `timeout`, and leading spaces are denied.
-  - A wrong settings value stops the start with an error that names the key.
-  - `edit` refuses files over 10 MB.
-  - A message sent while a run is stopping waits under `Queued:`.
-  - The view of a finished subagent takes no typed text.
-  - `web_fetch` hosts are saved and shown in ASCII in rules.
-  - `--config` masks header values.
-  - The TUI exits with code 1 when it cannot start.
-  - Commands of several lines show `$ ` and `> ` in the approval prompt.
-  - `/config` refuses to save over a file that changed on disk.
-  - A deny and steer message now reaches the model with a line that says the user denied the call. Local models follow it far more often.
-  - A base URL that ends in `/v1` works on the Anthropic wire, and a 404 error names the URL.
-  - An error response with a body that never ends no longer holds a request for ever.
-  - A resumed session no longer stays in a folder outside the project when `shellAllowCdOutsideProject` is off.
-  - A skill whose folder or `SKILL.md` is a broken symlink, or whose `SKILL.md` is not a regular file, gives a warning at the start.
-  - Long replies with `]:` in them, such as Python code, no longer slow the TUI down.
-  - A parked call that you allowed is not offered again after a crash or power loss. If the approval cannot be saved, for example on a full disk, the call does not run and still waits.
-  - `/model` no longer freezes the screen while the disk does not answer.
-  - When a cancelled message cannot be removed from the session file, a notice says so.
-  - Safety: git subcommands that run a program (`bisect run`, `submodule foreach`, `difftool` and others) and `git config` writes always prompt. The denylist finds `eval "rm -rf /"`, and no longer blocks `command -v mkfs`. A `denylist.json` with a copy of the old built-in patterns needs the denylist step of the wizard.
-  - A suggested rule always allows its own command. It names the subcommand after `git -C dir`, `go -C dir` and `make -C dir`, and a command in parentheses gets the exact rule. Rules `^strace` and `^unshare` without a command are refused.
-  - Writes to the target of a linked skill that gohome skipped now prompt. `whitelist.json` is saved in one step, with a `whitelist.json.lock` file next to it.
-  - The `web_fetch` prompt names the ASCII host of a URL with other letters.
-  - A tool that does not exist gives an error with no prompt. In headless mode it no longer counts as refused (exit code 0, not 3).
-  - `read` refuses pipes, devices and sockets. `edit` and `write` keep the setuid, setgid and sticky bits.
-  - Windows: a timeout or cancel also stops the programs that the command started.
-  - The tool results of one reply use at most 25% of the context window. A longer result is cut, with a note for the model. Compaction counts tool results as 2.5 bytes per token, so it can start earlier.
-  - A compaction keeps your latest message word for word. A switch to another model ends the wait after a failed compaction.
-  - A message that waits when you choose "Deny and stop" goes back to the input box, also at a parked call. In dev6 it was saved in the session with no answer.
-  - A cancel no longer puts a message in the editor that the model already got, and no longer removes the message of a run that had just finished.
-  - A question from a parked run is asked again after a crash. SIGTERM right after `--control` opens a parked session keeps the call parked.
-  - A subagent that crashes ends properly. A subagent file that cannot be written gives a notice.
-  - A model config that is used needs a known `wire`, a `baseURL` and a `modelName`, or the start stops and offers the repair wizard. A settings error names the file. An empty settings file is fine.
-  - A wrong `GOHOME_SUDO_PASSWORD` is forgotten after sudo rejects it.
-  - An empty value for `--session`, `--prompt`, `--cwd`, `--model` or a session flag is a usage error (exit 2).
-  - `--show-session` names subagents that it leaves out. Sessions of a deleted project folder can be shown and deleted.
-  - Control mode: new fields `pattern_warning`, `dir` and `retryCompact`, and the stop reasons `server_error` and `server_cancelled`.
-  - TUI: the diff of an `edit` uses the shell folder, and a dead network mount no longer freezes the screen. Hints in the status line go away. `/model`, `/resume` and `/tokens` fit in a low window. Progress bars show their last state. Wrapped rows keep their indentation. One cursor at a wrap point. A window of a million tokens shows as `1.0M`.
-  - `/config`: PgUp and PgDn pass no rows, and the wizard row is hidden when the global file cannot be read. The wizard refuses a config name with a `.`.
-  - An image over 20 MB is refused when you paste it. A copy program that hangs is stopped after 5 seconds.
-  - `/config` no longer crashes when unsaved changes are discarded on the last row.
-  - Ctrl+C at a prompt denies the call again after an earlier parked call, also when the server repeats a call ID. Before, it could quit gohome.
-  - A link with bold or code inside stays a link on every line when it wraps.
-  - The Linux binary is static, so it also runs on systems without glibc, such as Alpine.

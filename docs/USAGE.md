@@ -46,7 +46,8 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Ctrl+C` (once) | Cancel current LLM turn or close approval prompt. At the prompt of a parked call: leave it parked and quit (see [Background runs](BACKGROUND.md)) |
 | `Ctrl+C` (twice quickly) | Quit |
 | `Ctrl+G` | Open current input in external editor (`$VISUAL`, then `$EDITOR`, then `vi`; `notepad` on Windows, the same lookup as `/config`). Arguments in the value are split on spaces, unless the whole value is a program path |
-| `Ctrl+A` / `Ctrl+E` | Move to start / end of the input line |
+| `Ctrl+A` / `Ctrl+E` (or `Home` / `End`) | Move to start / end of the input line |
+| `Ctrl+K` / `Ctrl+U` | Delete to the end / start of the input line |
 | `Ctrl+P` / `Ctrl+N` | Previous / next submitted prompt. Your draft is saved and comes back after the newest prompt. When you change a recalled prompt, or a message comes back to the editor while one is shown, the new text is the draft and the old draft goes into this list, so `Ctrl+P` finds it. The list holds each text once and is not saved to disk |
 | `Ctrl+H` | Open help overlay |
 | `Ctrl+Z` | While a run is active: open the menu to send the session to the background (same as `/background`) |
@@ -57,13 +58,13 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `PgUp` / `PgDn` | Scroll viewport |
 | `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With `fd` installed, hidden and ignored files are left out; without it, only `.git` is. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
-| `Tab` | Confirm file search selection. In the sudo password dialog: show the full command |
+| `Tab` | Complete a slash command (the first match), or confirm the file search selection. In the sudo password dialog: show the full command |
 | `v` | Show the full command, all arguments and the full change in an approval prompt, or less of it |
 | `1`–`5` | Pick option in approval prompt |
 | `↑` / `↓`, `←` / `→` | Move between the options of an approval prompt; left and right switch between Allow and Deny when they are side by side |
 | `e` | Edit the rule for "Allow always" in an approval prompt: the shell pattern, or the host of a `web_fetch` call |
 | `Esc` | Deny and stop / close overlay / dismiss file search |
-| `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active). The status line says when it fails, or when the clipboard does not answer in 5 seconds |
+| `Ctrl+Y` | Copy selected timeline entry to clipboard (when cursor is active). The status line says when it fails, or when the clipboard does not answer in 5 seconds. Linux needs `wl-copy` (Wayland), `xclip` or `xsel` |
 | `Ctrl+V` / `Alt+V` | Paste an image or copied files from the clipboard as a path. Windows Terminal uses Ctrl+V itself, so use Alt+V there |
 
 ### Text in the editor
@@ -85,15 +86,17 @@ When you scroll up, the status bar shows `Ln 63/119 (52%)`: the last line on the
 
 ### Spinner
 
-The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking`, `Generating` (with the time to the first token), `Running <tool>: <arg>`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
+The spinner line shows what the agent is doing, with the elapsed time: `Sending`, `Thinking` and `Generating` (both with the time to the first token), `Running <tool>: <arg>`, `Waiting for approval`, `Waiting for your answer`, `Processing`, `Retrying (n/max) in <t>`, `Sending (retry n/max)`, `Compacting`, `Retrying compaction (n/max) in <t>`, and `Subagent i/n: <task>`. There is no live token estimate. Token counts in the status bar, `/tokens` and warnings include cache read and write tokens.
 
 ### Long tool output
 
 A collapsed tool entry shows at most three rows of output. It takes the last three lines and shows the start of each, so an output of one long line can use all three rows. When something is left out, the last row says what, for example `+12 earlier lines, long line cut (enter to expand)`. In a narrow window it says only `enter to expand`. The answers to a `question` call are always shown in full.
 
-When a line of output overwrites itself with carriage returns, as a progress bar does, the chat shows only its last state. The model gets the full text.
+When a line of output overwrites itself with carriage returns, as a progress bar does, the chat shows only its last state. The model gets all states of the line, within the limits below.
 
-The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. The cap is for display only: the agent history is not changed.
+The timeline keeps at most 64 KiB of each tool's output for display: the first and last 32 KiB, with a line saying how many bytes were left out. This also applies to resumed sessions. This cap is for display only.
+
+The tools have their own limits for what the model gets. `shell` keeps the first and last 32 KiB of the output of a command; the middle of a longer output is not saved. `read` returns at most 2000 lines (the model can ask for more), 2000 characters of each line and 100 KiB in one call, and a note tells the model where to continue. The limit for all tool results of one reply is in [Auto-compaction](CONFIGURATION.md#auto-compaction).
 
 ### Mouse and text selection
 
@@ -127,7 +130,7 @@ The status bar shows the right hint when you click. To turn capture off, run `/m
 | `/model <name>` | Switches the active model config (rebuilds the LLM client). Without arguments, opens a selector listing all configured model configs, with the active one first and marked `(current)` |
 | `/mouse` | Turns mouse capture on or off. Off gives native text selection but no wheel scrolling |
 | `/clear-queue` | Clears all pending queued messages |
-| `/config` | Opens the settings editor for the global and project files. Saved settings apply at once, except those marked `⟳` (see [Settings editor](CONFIGURATION.md#settings-editor)) |
+| `/config` | Opens the settings editor for the global and project files. Saved settings apply at once, except `defaultModel`, which is used at the next start, and those marked `⟳` (see [Settings editor](CONFIGURATION.md#settings-editor)) |
 | `/help` | Opens the help overlay (same as `Ctrl+H`) |
 
 ## Images
@@ -145,11 +148,11 @@ gohome saves the resized copy of each image next to the session file, in `sessio
 
 **Vision notice.** At startup and after a model switch, the TUI asks the endpoint whether the model supports vision (LiteLLM, oMLX, Ollama and llama.cpp are checked). If it finds no support, it shows once: `Vision support not detected for <modelName>. Images may be ignored or rejected.` This is a warning only. Images are still sent. Headless mode does not run the check.
 
-**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request, but not 401, 403 or 404, which are about the key or the model name), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. If the server accepts that, gohome shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual and images stay on.
+**Server rejects images.** If the server answers a request that has images with a 4xx error (for example 400 Bad Request, but not 401, 403 or 404, which are about the key or the model name, and not 408, 409 or 429), gohome sends the same request once more with each image replaced by the text `[image not sent: <path>]`. If the server accepts that, gohome shows one notice: `The server rejected the request with images. Images in this session are now sent as text. Switch to a vision model to send images.` For the rest of the session, requests to that model send the text instead of the images, so the session keeps working. This is kept in memory only: switching models or starting a new session sends images again. Timeouts, 5xx and connection errors never trigger this. If the request without images also fails, that error is shown as usual and images stay on.
 
 ## Subagents
 
-The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. In the main view each subagent call is one line: a mark (`○` waiting, `◐` running, `✓` done, `✗` failed, `■` stopped or cancelled, `–` skipped), the task, and stats (state, tool count, elapsed time, current context size and %, tokens per second of the latest finished reply, and the reason when it failed or stopped). A running subagent also shows its latest two tool calls under the line. When a subagent was resumed, each of its lines shows its current figures. After `/resume` there are no tokens per second, and the elapsed time includes the time between runs. Press `Enter` on the line to open the subagent's view; press `Left` with an empty editor to go back. `Ctrl+Right` / `Ctrl+Left` (`Ctrl+Shift+Right` / `Ctrl+Shift+Left` on macOS) cycle through the sessions. Each view keeps its own cursor and scroll position.
+The `subagent` tool spawns a fresh, isolated agent session from within the agent loop. The subagent shares the parent's guard and tool registry (but cannot itself spawn subagents), runs synchronously, and returns its final text as a tool result to the parent. In the main view each subagent call is one line: a mark (`○` waiting or parked, `◐` running, `✓` done, `✗` failed, `■` stopped or cancelled, `–` skipped), the task, and stats (state, tool count, elapsed time, current context size and %, tokens per second of the latest finished reply, and the reason when it failed or stopped). A running subagent also shows its latest two tool calls under the line. When a subagent was resumed, each of its lines shows its current figures. After `/resume` there are no tokens per second, and the elapsed time includes the time between runs. Press `Enter` on the line to open the subagent's view; press `Left` with an empty editor to go back. `Ctrl+Right` / `Ctrl+Left` (`Ctrl+Shift+Right` / `Ctrl+Shift+Left` on macOS) cycle through the sessions. Each view keeps its own cursor and scroll position.
 
 A subagent view starts with `Subagent session <id>` and the task, and ends with a "returned" entry that holds the result.
 

@@ -37,4 +37,4 @@ The endpoint answered with status 200, but not with a stream. The error shows th
 
 ## Getting a Debug Log
 
-gohome writes a log to `~/.gohome/logs/<YYYY-MM-DD>.log`. Start it with `GOHOME_DEBUG=1` to add debug messages.
+gohome writes a log to `~/.gohome/logs/<YYYY-MM-DD>.log`. The date is in UTC, so it can differ from your local date. Start it with `GOHOME_DEBUG=1` to add debug messages.
