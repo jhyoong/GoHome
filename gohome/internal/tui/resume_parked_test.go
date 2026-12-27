@@ -379,7 +379,7 @@ func TestHandover_LeavesOpenPromptUnanswered(t *testing.T) {
 	m, _ := menuModel(t, nil)
 	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Summary: "sudo make", NeedsSudoPassword: true})
 	m.Update(tea.KeyPressMsg{Code: '1', Text: "1"})
-	if !m.activeApproval.sudoStage {
+	if m.activeApproval.stage != stagePassword {
 		t.Fatal("the sudo password dialog is not open")
 	}
 	if _, active := m.Handover(); !active {
@@ -427,7 +427,7 @@ func TestParkedPrompt_DropsEarlyKeys(t *testing.T) {
 				}
 				*now = now.Add(time.Second - time.Millisecond)
 				update(m, c.key)
-				if len(reply) != 0 || m.activeApproval == nil || m.activeApproval.selected != 0 || m.activeApproval.steering {
+				if len(reply) != 0 || m.activeApproval == nil || m.activeApproval.selected != 0 || m.activeApproval.stage == stageSteer {
 					t.Fatal("a key in the first second had an effect")
 				}
 				*now = now.Add(time.Millisecond)

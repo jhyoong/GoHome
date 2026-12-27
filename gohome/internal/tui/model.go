@@ -670,8 +670,7 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-func (m *Model) render() string {
-
+func (m *Model) headSections() []string {
 	var sections []string
 
 	if m.stripHeight() > 0 {
@@ -682,6 +681,11 @@ func (m *Model) render() string {
 		sections = append(sections, tlTheme.Notification.Render(ellipsize(nl, m.winW)))
 	}
 
+	return sections
+}
+
+func (m *Model) render() string {
+	sections := m.headSections()
 	if ho, ok := m.activeModal.(*HelpOverlay); ok {
 		ho.SetMaxH(m.overlayHeight())
 	}
@@ -693,7 +697,24 @@ func (m *Model) render() string {
 		}
 	}
 
-	var below []string
+	below, room := m.belowChat(sections)
+	below = append(below, m.renderInputRegion(room))
+
+	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
+	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
+	if sv, ok := m.sessions[m.focused]; ok {
+		m.chat.SetTimeline(&sv.Timeline)
+	}
+	if chatLines := m.chat.Render(m.winW); len(chatLines) > 0 {
+		sections = append(sections, strings.Join(chatLines, "\n"))
+	}
+
+	sections = append(sections, below...)
+	sections = append(sections, m.statusBar())
+	return strings.Join(sections, "\n")
+}
+
+func (m *Model) belowChat(head []string) (below []string, inputRoom int) {
 	if t := m.spinnerText(m.now()); t != "" {
 		m.spinner.SetMessage(t)
 	}
@@ -716,25 +737,19 @@ func (m *Model) render() string {
 	if m.statusMsg != "" {
 		below = append(below, strings.Join(WrapText(showLine(m.statusMsg), m.winW), "\n"))
 	}
-	free := m.winH - countLines(sections) - statusHeight - 1
+	free := m.winH - countLines(head) - statusHeight - 1
 	_, dialog := m.activeModal.(heightLimited)
 	if (dialog || m.promptOpen()) && free-countLines(below) < minPromptHeight {
 		below = nil
 	}
-	below = append(below, m.renderInputRegion(max(free-countLines(below), 1)))
+	return below, max(free-countLines(below), 1)
+}
 
-	avail := m.winH - countLines(sections) - countLines(below) - statusHeight
-	m.chat.SetMaxHeight(max(min(m.baseChatHeight(), avail), 1))
-	if sv, ok := m.sessions[m.focused]; ok {
-		m.chat.SetTimeline(&sv.Timeline)
+func (m *Model) layoutPrompt() {
+	if m.winW > 0 && (m.promptOpen() || m.backgroundMenuOpen()) {
+		_, room := m.belowChat(m.headSections())
+		m.renderInputRegion(room)
 	}
-	if chatLines := m.chat.Render(m.winW); len(chatLines) > 0 {
-		sections = append(sections, strings.Join(chatLines, "\n"))
-	}
-
-	sections = append(sections, below...)
-	sections = append(sections, m.statusBar())
-	return strings.Join(sections, "\n")
 }
 
 const minPromptHeight = 12

@@ -168,7 +168,7 @@ func (ap *approvalPrompt) allArgs(width int) panelSection {
 }
 
 func (ap *approvalPrompt) expandKey() string {
-	if ap.sudoStage {
+	if ap.stage == stagePassword {
 		return "Tab"
 	}
 	return "v"

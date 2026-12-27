@@ -36,63 +36,13 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	if ap.low && msg.String() != "esc" {
 		return nil
 	}
-	if ap.sudoStage {
+	switch ap.stage {
+	case stagePassword:
 		return m.handleSudoPasswordKey(msg)
-	}
-
-	if ap.steering {
-		switch msg.String() {
-		case "enter":
-			steer := strings.TrimSpace(ap.steerInput.Value())
-			if steer == "" {
-				return nil
-			}
-			return m.resolveApproval(guard.ApprovalDecision{
-				Outcome:      guard.DenySteer,
-				SteerMessage: steer,
-			})
-		case "esc":
-			ap.steering = false
-			ap.steerInput.SetValue("")
-			ap.steerInput.Blur()
-			return nil
-		}
-		var cmd tea.Cmd
-		ap.steerInput, cmd = ap.steerInput.Update(msg)
-		return cmd
-	}
-
-	if ap.editing {
-		switch msg.String() {
-		case "enter":
-			everyURL := ap.req.Tool == "web_fetch" && ap.patternInput.Value() == ""
-			rule, warn, err := guard.NormalizeRule(ap.req.Tool, ap.patternInput.Value())
-			if err != nil && !everyURL {
-				ap.patternErr = err.Error()
-				return nil
-			}
-			if ap.req.Tool == "shell" {
-				ap.patternWarn = warn
-			} else {
-				ap.patternInput.SetValue(rule)
-			}
-			ap.patternErr = ""
-			ap.pattern = ap.patternInput.Value()
-			ap.everyURL = everyURL
-			ap.editing = false
-			ap.patternInput.Blur()
-			return nil
-		case "esc":
-			ap.patternInput.SetValue(ap.pattern)
-			ap.patternErr = ""
-			ap.editing = false
-			ap.patternInput.Blur()
-			return nil
-		}
-		ap.patternErr = ""
-		var cmd tea.Cmd
-		ap.patternInput, cmd = ap.patternInput.Update(msg)
-		return cmd
+	case stageSteer:
+		return m.handleSteerKey(msg)
+	case stageRule:
+		return ap.handleRuleKey(msg)
 	}
 
 	if m.scrollApprovalSummary(msg) || m.scrollApprovalPage(msg) {
@@ -102,14 +52,10 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch key, r := msg.String(), keyRune(msg); {
 	case key == "up":
 		ap.patternErr = ""
-		if ap.selected > 0 {
-			ap.selected--
-		}
+		ap.selected = max(ap.selected-1, 0)
 	case key == "down":
 		ap.patternErr = ""
-		if ap.selected < 4 {
-			ap.selected++
-		}
+		ap.selected = min(ap.selected+1, approvalOptions-1)
 	case key == "left" || key == "right":
 		ap.patternErr = ""
 		ap.moveColumn(key == "right")
@@ -117,32 +63,72 @@ func (m *Model) handleApprovalKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.chooseApprovalOption(ap.selected)
 	case key == "esc":
 		return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
-	case r >= '1' && r <= '5':
+	case r >= '1' && r < '1'+approvalOptions:
 		return m.chooseApprovalOption(int(r - '1'))
 	case r == 'v' || r == 'V':
 		ap.expandedSummary = !ap.expandedSummary
 	case r == 'e' && ap.canEditRule():
-		ap.editing = true
 		ap.patternInput.SetValue(ap.pattern)
-		ap.patternInput.Focus()
 		ap.patternInput.CursorEnd()
+		return ap.open(stageRule)
 	}
 	return nil
 }
 
-func (m *Model) chooseApprovalOption(i int) tea.Cmd {
+func (m *Model) handleSteerKey(msg tea.KeyPressMsg) tea.Cmd {
 	ap := m.activeApproval
+	switch msg.String() {
+	case "enter":
+		steer := strings.TrimSpace(ap.steerInput.Value())
+		if steer == "" {
+			return nil
+		}
+		return m.resolveApproval(guard.ApprovalDecision{
+			Outcome:      guard.DenySteer,
+			SteerMessage: steer,
+		})
+	case "esc":
+		ap.steerInput.SetValue("")
+		return ap.open(stageMenu)
+	}
+	return ap.edit(msg)
+}
+
+func (ap *approvalPrompt) handleRuleKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.String() {
+	case "enter":
+		everyURL := ap.req.Tool == "web_fetch" && ap.patternInput.Value() == ""
+		rule, warn, err := guard.NormalizeRule(ap.req.Tool, ap.patternInput.Value())
+		if err != nil && !everyURL {
+			ap.patternErr = err.Error()
+			return nil
+		}
+		if ap.req.Tool == "shell" {
+			ap.patternWarn = warn
+		} else {
+			ap.patternInput.SetValue(rule)
+		}
+		ap.pattern = ap.patternInput.Value()
+		ap.everyURL = everyURL
+		return ap.open(stageMenu)
+	case "esc":
+		ap.patternInput.SetValue(ap.pattern)
+		return ap.open(stageMenu)
+	}
+	return ap.edit(msg)
+}
+
+func (m *Model) chooseApprovalOption(i int) tea.Cmd {
 	switch i {
-	case 0:
+	case optAllowOnce:
 		return m.allowApproval(guard.AllowOnce)
-	case 1:
+	case optAllowAlways:
 		return m.allowApproval(guard.AllowAlways)
-	case 2:
+	case optDenyStop:
 		return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
-	case 3:
-		ap.steering = true
-		ap.steerInput.Focus()
-	case 4:
+	case optDenySteer:
+		return m.activeApproval.open(stageSteer)
+	case optDenyContinue:
 		return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.DenyContinue})
 	}
 	return nil
@@ -190,11 +176,9 @@ func (m *Model) allowApproval(outcome guard.ApprovalOutcome) tea.Cmd {
 		dec.SudoPassword = m.sudoPasswordCache
 		return m.resolveApproval(dec)
 	}
-	ap.sudoStage = true
 	ap.sudoOutcome = outcome
-	ap.sudoErr = ""
 	ap.passwordInput.SetValue("")
-	return ap.passwordInput.Focus()
+	return ap.open(stagePassword)
 }
 
 func (m *Model) addNotice(sessionID, text string) {
@@ -233,16 +217,10 @@ func (m *Model) handleSudoPasswordKey(msg tea.KeyPressMsg) tea.Cmd {
 		if ap.req.PasswordOnly {
 			return m.resolveApproval(guard.ApprovalDecision{Outcome: guard.Deny})
 		}
-		ap.sudoStage = false
-		ap.sudoErr = ""
 		ap.passwordInput.SetValue("")
-		ap.passwordInput.Blur()
-		return nil
+		return ap.open(stageMenu)
 	}
-	ap.sudoErr = ""
-	var cmd tea.Cmd
-	ap.passwordInput, cmd = ap.passwordInput.Update(msg)
-	return cmd
+	return ap.edit(msg)
 }
 
 func (m *Model) buildApprovalDecision(outcome guard.ApprovalOutcome) guard.ApprovalDecision {

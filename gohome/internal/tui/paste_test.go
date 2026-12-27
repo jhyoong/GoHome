@@ -73,7 +73,7 @@ func TestPasteIntoApprovalFields(t *testing.T) {
 			name:    "pattern",
 			open:    func(m *Model) chan guard.ApprovalDecision { return sendShellReq(m, "go test ./...", "^go", false) },
 			key:     "e",
-			isOpen:  func(a *approvalPrompt) bool { return a.editing },
+			isOpen:  func(a *approvalPrompt) bool { return a.stage == stageRule },
 			openMsg: "pattern edit did not open",
 			paste:   "go test",
 			field:   func(a *approvalPrompt) string { return a.patternInput.Value() },
@@ -84,7 +84,7 @@ func TestPasteIntoApprovalFields(t *testing.T) {
 			name:    "steer",
 			open:    func(m *Model) chan guard.ApprovalDecision { return sendShellReq(m, "ls", "^ls", false) },
 			key:     "4",
-			isOpen:  func(a *approvalPrompt) bool { return a.steering },
+			isOpen:  func(a *approvalPrompt) bool { return a.stage == stageSteer },
 			openMsg: "steer mode did not open",
 			paste:   "try x",
 			field:   func(a *approvalPrompt) string { return a.steerInput.Value() },
@@ -94,7 +94,7 @@ func TestPasteIntoApprovalFields(t *testing.T) {
 			name:     "sudo password",
 			open:     func(m *Model) chan guard.ApprovalDecision { return sendSudoReq(m, "main", "sudo true") },
 			key:      "1",
-			isOpen:   func(a *approvalPrompt) bool { return a.sudoStage },
+			isOpen:   func(a *approvalPrompt) bool { return a.stage == stagePassword },
 			openMsg:  "password stage did not open",
 			paste:    "pw",
 			field:    func(a *approvalPrompt) string { return a.passwordInput.Value() },
@@ -235,4 +235,35 @@ func TestPasteMixedLineEnds(t *testing.T) {
 	if got := m.editor.Value(); got != "a\nb\nc\nd" {
 		t.Errorf("editor value = %q, want %q", got, "a\nb\nc\nd")
 	}
+}
+
+func TestPasteIgnoredWhenThePromptDoesNotFit(t *testing.T) {
+	m := sizedModel(100, 30)
+	sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
+	typeRunes(m, "4")
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 3})
+	m.Update(tea.PasteMsg{Content: "hidden"})
+	if got := m.activeApproval.steerInput.Value(); got != "" {
+		t.Errorf("steer field = %q, want the paste ignored", got)
+	}
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	m.Update(tea.PasteMsg{Content: "seen"})
+	if got := m.activeApproval.steerInput.Value(); got != "seen" {
+		t.Errorf("steer field = %q, want the paste after the window grew", got)
+	}
+}
+
+func TestPromptKeysNeedNoDrawnFrame(t *testing.T) {
+	m := sizedModel(100, 3)
+	reply := sendReq(m, guard.ApprovalRequest{SessionID: "main", Tool: "shell", Input: jsonInput("command", "ls")})
+	typeRunes(m, "1")
+	requireNoReply(t, reply)
+
+	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+	pressKey(m, tea.KeyPressMsg{Code: tea.KeyRight})
+	if got := m.activeApproval.selected; got != optDenyStop {
+		t.Errorf("selected = %d after Right, want the second column", got)
+	}
+	typeRunes(m, "1")
+	requireReply(t, reply)
 }

@@ -20,6 +20,7 @@ const (
 )
 
 func (m *Model) handleKeyMsg(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.layoutPrompt()
 	if msg.String() == "ctrl+c" {
 		return m.handleCtrlC()
 	}
@@ -321,24 +322,17 @@ func (m *Model) updateFileSearch(before string) tea.Cmd {
 }
 
 func (m *Model) handlePaste(msg tea.PasteMsg) tea.Cmd {
+	m.layoutPrompt()
 	if !m.promptOpen() {
 		m.lastInputAt = m.now()
 	} else if m.promptsDeaf() {
 		return nil
 	}
 	if ap := m.activeApproval; ap != nil {
-		var cmd tea.Cmd
-		switch {
-		case ap.sudoStage:
-			ap.sudoErr = ""
-			ap.passwordInput, cmd = ap.passwordInput.Update(msg)
-		case ap.steering:
-			ap.steerInput, cmd = ap.steerInput.Update(msg)
-		case ap.editing:
-			ap.patternErr = ""
-			ap.patternInput, cmd = ap.patternInput.Update(msg)
+		if ap.low {
+			return nil
 		}
-		return cmd
+		return ap.edit(msg)
 	}
 	if m.activeQuestion != nil {
 		return m.activeQuestion.handlePaste(msg)

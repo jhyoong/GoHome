@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/jhyoong/GoHome/gohome/internal/guard"
 )
@@ -24,7 +25,18 @@ func newApprovalReq(req guard.ApprovalRequest) ApprovalReqMsg {
 	}
 }
 
+type approvalStage int
+
+const (
+	stageMenu approvalStage = iota
+	stageRule
+	stageSteer
+	stagePassword
+)
+
 type approvalPrompt struct {
+	stage approvalStage
+
 	req     guard.ApprovalRequest
 	reply   chan guard.ApprovalDecision
 	pattern string
@@ -51,7 +63,6 @@ type approvalPrompt struct {
 
 	selected int
 
-	editing      bool
 	patternInput textinput.Model
 	patternErr   string
 	patternWarn  string
@@ -67,11 +78,9 @@ type approvalPrompt struct {
 
 	subagent bool
 
-	steering   bool
 	steerInput textinput.Model
 
 	needsSudo     bool
-	sudoStage     bool
 	sudoOutcome   guard.ApprovalOutcome
 	sudoErr       string
 	passwordInput textinput.Model
@@ -155,11 +164,44 @@ func newApprovalPrompt(msg ApprovalReqMsg) *approvalPrompt {
 		passwordInput: pwi,
 	}
 	if req.PasswordOnly {
-		ap.sudoStage = true
 		ap.sudoOutcome = guard.AllowOnce
-		ap.passwordInput.Focus()
+		ap.open(stagePassword)
 	}
 	return ap
+}
+
+func (ap *approvalPrompt) field() *textinput.Model {
+	switch ap.stage {
+	case stageRule:
+		return &ap.patternInput
+	case stageSteer:
+		return &ap.steerInput
+	case stagePassword:
+		return &ap.passwordInput
+	}
+	return nil
+}
+
+func (ap *approvalPrompt) open(s approvalStage) tea.Cmd {
+	if in := ap.field(); in != nil {
+		in.Blur()
+	}
+	ap.stage, ap.patternErr, ap.sudoErr = s, "", ""
+	if in := ap.field(); in != nil {
+		return in.Focus()
+	}
+	return nil
+}
+
+func (ap *approvalPrompt) edit(msg tea.Msg) tea.Cmd {
+	in := ap.field()
+	if in == nil {
+		return nil
+	}
+	ap.patternErr, ap.sudoErr = "", ""
+	var cmd tea.Cmd
+	*in, cmd = in.Update(msg)
+	return cmd
 }
 
 func approvalTitle(ap *approvalPrompt) string {
@@ -242,8 +284,8 @@ func (ap *approvalPrompt) panel(width int, source, status string, layout ruleLay
 	p.sections = append(p.sections, summarySection(ap, width))
 	p.sections = append(p.sections, infoSection(ap, width))
 	p.sections = append(p.sections, ap.detailSections(width)...)
-	switch {
-	case ap.sudoStage:
+	switch ap.stage {
+	case stagePassword:
 		p.kind, p.title = panelSudo, "sudo needs your password"
 		p.sections = append(p.sections, passwordSection(ap, width))
 		p.keys = []panelKey{{"Enter run", 1}}
@@ -255,10 +297,10 @@ func (ap *approvalPrompt) panel(width int, source, status string, layout ruleLay
 		if !ap.parked && !ap.req.PasswordOnly {
 			p.keys = append(p.keys, panelKey{"Ctrl+C deny", 0})
 		}
-	case ap.steering:
+	case stageSteer:
 		p.sections = append(p.sections, fieldSection("Tell it what to do instead", &ap.steerInput, "", width))
 		p.keys = []panelKey{{"Enter deny and send", 1}, {"Esc back", 0}}
-	case ap.editing:
+	case stageRule:
 		label := "Allow always for commands that match this rule"
 		if ap.req.Tool == "web_fetch" {
 			label = "Allow always for this host, or empty for every URL"
@@ -273,7 +315,7 @@ func (ap *approvalPrompt) panel(width int, source, status string, layout ruleLay
 		}
 		p.keys = append(p.keys, panelKey{"Esc deny and stop", 0})
 	}
-	if ap.parked && !ap.steering && !ap.editing {
+	if ap.parked && ap.stage != stageSteer && ap.stage != stageRule {
 		p.keys = append(p.keys, panelKey{notNowKey, 0})
 	}
 	return p
@@ -455,7 +497,7 @@ func infoSection(ap *approvalPrompt, width int) panelSection {
 		}
 		s.short = append(s.short, short)
 	}
-	if !ap.sudoStage {
+	if ap.stage != stagePassword {
 		for _, l := range autoModeLines(ap.req, textW) {
 			s.lines = append(s.lines, panelIndent+l)
 		}

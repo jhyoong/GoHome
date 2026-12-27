@@ -47,7 +47,7 @@ func TestApproval_EscAndKeys3And4(t *testing.T) {
 	ch = sendShellReq(m, "git status; echo x", "", false)
 	typeRunes(m, "4")
 	requireNoReply(t, ch)
-	if !m.activeApproval.steering {
+	if m.activeApproval.stage != stageSteer {
 		t.Error("key 4 should start steering")
 	}
 }
@@ -95,13 +95,13 @@ func TestApproval_PatternEditValidates(t *testing.T) {
 	typeRunes(m, "e")
 	m.activeApproval.patternInput.SetValue("^bash")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if !m.activeApproval.editing || m.activeApproval.patternErr == "" {
+	if m.activeApproval.stage != stageRule || m.activeApproval.patternErr == "" {
 		t.Fatalf("^bash should stay in edit mode with an error: editing=%v err=%q",
-			m.activeApproval.editing, m.activeApproval.patternErr)
+			m.activeApproval.stage == stageRule, m.activeApproval.patternErr)
 	}
 	m.activeApproval.patternInput.SetValue("^python -m pytest")
 	pressKey(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.activeApproval.editing {
+	if m.activeApproval.stage == stageRule {
 		t.Fatalf("pattern should be accepted, err=%q", m.activeApproval.patternErr)
 	}
 	out := renderActiveApproval(m)
