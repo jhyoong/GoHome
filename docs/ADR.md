@@ -528,7 +528,7 @@ The system prompt, tool definitions, file reads, shell output and subagent resul
 
 - Date: 2026-12-19
 - Status: Implemented (PR #100). Changed in PR #122 (skipped links, a skill that is already loaded)
-- Design: `docs/reviews/2026-12-19-skill-loading-design.md`. File format, limits and settings: `docs/USAGE.md`, "Skills".
+- File format, limits and settings: `docs/USAGE.md`, "Skills".
 - Adds a `skills` section to the system prompt order of ADR-019, and an exception to the headless deny-by-default of ADR-008 for the `skill` tool.
 
 ### Context
@@ -646,7 +646,7 @@ With ADR-027 a cancelled request stays in the history, also when nothing has hap
 
 - Date: 2026-12-22
 - Status: Implemented (PR #107). Changed in PR #108 (control mode)
-- For the user: `docs/APPROVALS.md`, "Questions from the model". Design: `docs/superpowers/specs/2026-12-22-question-tool-design.md`
+- For the user: `docs/APPROVALS.md`, "Questions from the model"
 
 ### Context
 
@@ -671,7 +671,7 @@ The model could only ask by ending its turn. With a slow local model, a wrong gu
 
 - Date: 2026-12-23
 - Status: Implemented (PR #106). Changed in PR #109 (Ctrl+C at a parked call, the host in the lock), PR #120 (the approval of a parked call is on disk before the call runs) and PR #122 (questions save no approval)
-- For the user: `docs/BACKGROUND.md`. Design: `docs/superpowers/specs/2026-12-23-background-runs-design.md`
+- For the user: `docs/BACKGROUND.md`
 - Control mode has its own rules for a run without a caller (ADR-032)
 
 ### Context
@@ -725,7 +725,7 @@ One process runs the session and is the only one that writes it. The viewer is a
 
 - Date: 2026-12-24
 - Status: Implemented (PR #108). Changed in PR #122 (SIGTERM and a call that has not started, `pattern_warning`)
-- The contract for callers: `docs/CONTROL.md`. Design: `docs/superpowers/plans/2026-12-23-headless-control.md`
+- The contract for callers: `docs/CONTROL.md`
 
 ### Context
 
@@ -804,7 +804,7 @@ Yolo and auto both let calls run without a prompt, but for different reasons. No
 
 - Date: 2026-12-24
 - Status: Implemented (PR #110). Changed in PR #114 (all arguments, line marks, indentation, invisible characters), PR #115 (`tools.ReadForEdit`) and PR #122 (the file is read outside the update loop)
-- For the user: `docs/APPROVALS.md`, "The approval prompt". Plan: `docs/superpowers/plans/2026-12-24-prompt-panel-and-tabs.md`
+- For the user: `docs/APPROVALS.md`, "The approval prompt"
 
 ### Context
 

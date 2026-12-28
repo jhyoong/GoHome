@@ -48,6 +48,10 @@ bash docker/denylist-test.sh
 # (slim) or a small CPU-only model (llm). See docs/DOCKER.md
 bash docker/dev.sh slim
 
+# Performance test: fills a 128k context with a live model and writes a report
+# (never runs in CI). See gohome/test/perf/README.md
+go run ./gohome/test/perf
+
 # Lint
 golangci-lint run ./gohome/...
 
@@ -121,17 +125,21 @@ GitHub Actions workflow (`.github/workflows/gohome-ci.yml`):
 
 - `go vet`, `golangci-lint` and `go test` on ubuntu/macos/windows. Tests run with `-race` on ubuntu and macos.
 - A checks job: `go mod tidy -diff`, `go vet -tags e2e` (the e2e tests must compile), `govulncheck`, and the generated docs check.
-- Cross-builds for linux/amd64, darwin/arm64, darwin/amd64, windows/amd64 with a 22 MB binary size guard (`.github/scripts/size-guard.sh`). The Windows binary is about 1 MB below it (2026-12-27), so a new dependency needs a decision first. Ways to save are in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
+- Cross-builds for linux/amd64, darwin/arm64 and darwin/amd64, and a native build for windows/amd64, with a 22 MB binary size guard (`.github/scripts/size-guard.sh`). The Windows binary is about 1 MB below it (2026-12-27), so a new dependency needs a decision first. Ways to save are in an old review: `git show v1.0.0-dev6:docs/reviews/2026-12-15-simplify-binary-size-review.md`.
+
+The Linux binary is built with cgo, so that the system looks up host names. Without cgo, `.local` names of local LLM servers are not found.
+
+`.github/workflows/pages.yml` publishes `docs/design/` to GitHub Pages on a push to `main`.
 
 The release workflow (`.github/workflows/release.yml`) runs `go vet` and `go test` on all three systems before it builds.
 
 ## Go version
 
-The project uses Go 1.26.12. The version is set once, in the `go` line of `go.mod`. Both workflows read it with `go-version-file: go.mod`.
+The project uses Go 1.26.12. The version is set once, in the `go` line of `go.mod`. The CI, release and Docker workflows read it with `go-version-file: go.mod`.
 
 ## Release version
 
-The binary version comes from the tag through `-ldflags "-X main.version=..."`. The Windows file version is separate: before tagging, set it in `gohome/cmd/gohome/versioninfo.json` (`FixedFileInfo` and `StringFileInfo`; a dev release N goes in the build field, so `v1.0.0-dev1` is `1.0.0.1`) and run `go generate ./gohome/cmd/gohome/` (needs `goversioninfo` on the PATH) to rebuild `resource_windows.syso`. The release workflow takes the release notes from the `## <tag>` section of `CHANGELOG.md`. It makes a draft release. Publishing the draft starts `.github/workflows/docker.yml`, which pushes the Docker images (docs/DOCKER.md).
+The binary version comes from the tag through `-ldflags "-X main.version=..."`. The Windows file version is separate: before tagging, set it in `gohome/cmd/gohome/versioninfo.json` (`FixedFileInfo` and `StringFileInfo`; a dev release N goes in the build field, so `v1.0.0-dev1` is `1.0.0.1`; a full release has `0` there, so `v1.0.0` is `1.0.0.0`) and run `go generate ./gohome/cmd/gohome/` (needs `goversioninfo` on the PATH) to rebuild `resource_windows.syso`. The release workflow takes the release notes from the `## <tag>` section of `CHANGELOG.md`. It makes a draft release. Publishing the draft starts `.github/workflows/docker.yml`, which pushes the Docker images (docs/DOCKER.md).
 
 ## Configuration
 

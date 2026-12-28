@@ -1,6 +1,6 @@
 # gohome
 
-`gohome` is a lightweight, single-binary coding agent and terminal UI written in Go. The entire stack compiles to a single small binary with no external runtime dependencies.
+`gohome` is a lightweight, single-binary coding agent and terminal UI written in Go. The entire stack compiles to a single small binary with no runtime to install.
 
 ## Why am I building this
 
@@ -16,7 +16,7 @@ Pre-built binaries are attached to each [GitHub release](https://github.com/jhyo
 
 | Platform | Binary name |
 |---|---|
-| Linux x64 | `gohome-linux-amd64` |
+| Linux x64 (glibc) | `gohome-linux-amd64` |
 | macOS Apple Silicon | `gohome-darwin-arm64` |
 | macOS Intel | `gohome-darwin-amd64` |
 | Windows x64 | `gohome-windows-amd64.exe` |
@@ -25,7 +25,7 @@ Pre-built binaries are attached to each [GitHub release](https://github.com/jhyo
 
 ```sh
 # Download (replace the URL with the latest release and your platform)
-curl -L -o gohome https://github.com/jhyoong/GoHome/releases/download/v1.0.0-dev6/gohome-darwin-arm64
+curl -L -o gohome https://github.com/jhyoong/GoHome/releases/download/v1.0.0/gohome-darwin-arm64
 
 # Make it executable
 chmod +x gohome
@@ -50,8 +50,10 @@ The source tree lives under `gohome/` at the repo root. Because the module layou
 ```sh
 git clone https://github.com/jhyoong/GoHome
 cd GoHome
-go build -ldflags "-X main.version=v1.0.0-dev6" -o bin/gohome ./gohome/cmd/gohome
+go build -ldflags "-X main.version=v1.0.0" -o bin/gohome ./gohome/cmd/gohome
 ```
+
+> **Alpine and other Linux systems without glibc:** build with `CGO_ENABLED=0`. Such a binary does not find `.local` host names.
 
 > **Windows note:** Do not use `-ldflags "-s -w"` (strip flags) when building for Windows. Stripped binaries score higher on antivirus heuristics.
 
@@ -132,3 +134,7 @@ In the TUI, `Ctrl+H` shows the keys and commands, `Esc` `Esc` cancels a run, and
 | [Changelog](CHANGELOG.md) | Changes in each release |
 
 For contributors: [AGENTS.md](AGENTS.md) has the build, test and architecture notes, [docs/GOAL.md](docs/GOAL.md) the goals, and [docs/ADR.md](docs/ADR.md) the design decisions.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

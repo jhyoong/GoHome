@@ -6,7 +6,7 @@ A run can go on after its terminal goes away, and you can come back to it from a
 
 | Policy | What happens at a call that needs approval |
 |---|---|
-| Park | The run stops at the call and the gohome process exits. The session file records the call, and waits for you. A call that is already allowed and only needs the sudo password runs when that password is cached |
+| Park | The run stops at the call and the gohome process exits. The session file records the call, and waits for you. A call that is already allowed and only needs the sudo password runs when that password is cached. With yolo mode on, Park works as "Carry on, yolo" and the run does not park: turn yolo off with `/yolo` first |
 | Carry on, deny | The call is refused, and the model tries another way. Not available while yolo or auto mode is on |
 | Carry on, auto | The auto mode classifier decides. Calls it rejects, and classifier failures, are refused |
 | Carry on, yolo | Every call is allowed, except the two kinds named below this table. The denylist still applies |

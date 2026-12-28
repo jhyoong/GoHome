@@ -23,7 +23,7 @@ The denylist applies in every policy. `--yolo` with a different `--approve` valu
 {"type":"approval_request","id":"<tool use id>","session_id":"...","tool":"shell","summary":"...","input":{},"needs_sudo_password":false,"password_only":false,"auto_reason":"","auto_error":"","dir":""}
 ```
 
-`auto_reason` is the classifier's reason when it flagged the call. `auto_error` says why auto mode could not judge the call (the classifier failed or none is configured). Both are empty otherwise.
+`auto_reason` and `auto_error` are always empty here, because `ask` does not use the classifier. They are used in [control mode](CONTROL.md), which has the same line.
 
 `dir` is the shell folder when it is not the project folder, and empty otherwise. Shell commands and relative paths in the call use it.
 
@@ -51,7 +51,7 @@ The caller answers with one entry per question, in the same order:
 
 **Sudo.** Set `GOHOME_SUDO_PASSWORD` to let sudo commands run. gohome reads it at startup and removes it from its own environment, so child processes do not inherit it. Without it, sudo calls are refused (in `ask` mode the caller is asked for the password). If sudo rejects the password, gohome forgets it, and later sudo calls of the run are handled as if it was not set. The TUI ignores this variable.
 
-**Warning:** removing the variable does not hide the value. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (for example `ps eww -p <pid>` on macOS or `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. Safer options: add `NOPASSWD` sudoers rules for only the commands the run needs, or use `--approve=ask` and let the caller supply the password.
+**Warning:** removing the variable does not hide the value. Any process of the same user, including shell commands the model runs, can read it from gohome's process environment (for example `ps eww -p <pid>` on macOS or `/proc/<pid>/environ` on Linux), and from the calling process if that process exported it. It is safer to use `--approve=ask` and let the caller supply the password.
 
 **Refused calls.** A call refused by policy (the denylist, the `deny` and `auto` policies, a missing sudo password, or a write to `.gohome` or a skill folder) is reported. Plain-text mode prints `gohome: denied <tool>: <summary>` on stderr. JSONL mode emits an event with `"kind":"tool_refused"`. In `ask` mode, the caller's own deny answers are not counted. The `tool_result` event of a skipped call has a `skip` field with the reason (see [Events](CONTROL.md#events)).
 

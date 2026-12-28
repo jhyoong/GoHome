@@ -123,6 +123,8 @@ An empty entry or one with an invalid regex is skipped and the other entries sta
 
 ## Sudo commands
 
+This section is for Linux and macOS. On Windows, gohome does not ask for a sudo password.
+
 When a shell command uses `sudo`, the approval menu works as normal. After you choose **Allow once** or **Allow always**, a password prompt opens. Every key goes to the password field. Enter runs the command, Esc goes back to the menu, and Ctrl+C denies. The mouse wheel scrolls the chat; to select text, hold the modifier key for your terminal (see [Mouse and text selection](USAGE.md#mouse-and-text-selection)).
 
 Sudo commands allowed by the whitelist (for example after **Allow always**) skip the menu but still open the password dialog; there, Esc denies the command. Shell commands run without a terminal, so programs that prompt on the terminal (for example sudo without a password, or an ssh password prompt) fail instead of taking over the screen.

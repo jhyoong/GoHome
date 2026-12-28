@@ -12,7 +12,7 @@ cp e2e.config.example.json e2e.config.json
 
 ```json
 {
-  "endpoint": "http://192.168.1.100:8080",
+  "endpoint": "http://192.168.1.100:8080/v1",
   "wire": "openai",
   "model": "your-model-name",
   "api_key": "your-api-key"

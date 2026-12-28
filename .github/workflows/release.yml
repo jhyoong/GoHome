@@ -65,7 +65,7 @@ jobs:
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
+          # Keep cgo: Linux needs it for .local names.
         run: |
           go build -ldflags "${{ matrix.strip }} -X main.version=${{ github.ref_name }}" \
             -o dist/gohome-${{ matrix.suffix }} ./gohome/cmd/gohome

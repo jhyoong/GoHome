@@ -1,5 +1,117 @@
 # Changelog
 
+## v1.0.0
+
+First full release since v0.5.0. The highlights sum up the six development releases, whose sections below have the details. The other sections cover the changes since v1.0.0-dev6 (#113 to #125).
+
+### Highlights since v0.5.0
+
+- **Settings editor** -- `/config` edits the global and project settings inside the TUI, and checks values as you type (ADR-028, #103).
+- **Background runs** -- `Ctrl+Z` or `/background` sends a run to the background. When the terminal closes, the run goes on and waits at the first call that needs your approval. Linux and macOS (ADR-031, #106).
+- **Agent Skills** -- gohome reads `SKILL.md` folders from `./.agents/skills` and `~/.agents/skills`. The model loads a skill when a task needs it, or you start a message with `/<skill-name>` (ADR-026, #100).
+- **Image input** -- Put an image path in a message, paste an image, or use `--image`. It needs a model with vision (ADR-022, ADR-023, #92, #93).
+- **Headless approval policies** -- `--approve=deny|auto|ask|yolo` decides what happens to a call that is not whitelisted, and the exit code says how the run ended (ADR-008, #72).
+- **Control mode** -- `gohome --control` lets another program run a full session over JSON lines. Linux and macOS. `--list-sessions`, `--show-session`, `--stop-session` and `--delete-session` work on saved sessions (ADR-032, #108).
+- **Questions from the model** -- The model can ask you 1 to 4 questions during a run and go on with your answers (ADR-030, #107).
+- **Clearer approval prompts** -- The prompt shows the diff of an edit, the content of a write and all arguments of a call. You can also deny a call and let the model try another way (ADR-009, ADR-035, #72, #110, #114).
+- **Subagents you can follow, steer and resume** -- Each subagent is one line with its state, tools, time and context use. Open its view to send it a message (ADR-002, ADR-009, ADR-018, #70, #72, #80).
+- **The shell keeps its folder** -- A `cd` carries over to the next shell call, inside the project folder (ADR-011, #75).
+- **Made for slow local servers** -- Retries and timeouts can be set for each model, and a server without an API key works (ADR-010, #74, #117).
+- **Safer whitelist and denylist** -- Many commands that could get past a whitelist rule now ask, `web_fetch` can be allowed for single hosts, and the built-in denylist finds more forms of `rm -rf /` (ADR-021, ADR-036, #72, #84, #115, #122).
+- **Docker images** -- Each release is on Docker Hub, without a model and with a small CPU-only one (#111).
+
+### Added
+
+- **All arguments in the approval prompt** -- Below the command, path or task, the prompt lists every other argument of the call, such as `timeout_ms`. `v` shows long ones in full (ADR-035, #114).
+- **`@` search by path** -- The file search also matches a part of a path, such as `@internal/tui`, and ignores case (#114).
+- **Notices for replies that did not end normally** -- An empty reply, a full context window, a refusal, a content filter and an unknown stop reason each give a notice (#114, #115).
+- **Warnings at the start** -- For a whitelist file that cannot be read, a skipped denylist entry, an unknown denylist key, and a skill whose folder or `SKILL.md` is a broken symlink or not a regular file (ADR-026, #115, #117).
+- **Fields for callers** -- In JSONL and control mode, `skip` says why a call was skipped, `dir` names the shell folder when it is not the project folder, and `retrying` has `retryCompact`. Control mode also has `pattern_warning`, and `--show-session` has `warnings` (ADR-032, #114, #122).
+- **Examples for slow servers and overnight runs** -- In `docs/CONFIGURATION.md` (#122).
+- **License** -- gohome is under the MIT license. The text is in `LICENSE`.
+
+### Changed
+
+Safety:
+
+- **Built-in denylist** -- It also blocks `rm -rf ~/*`, `$HOME/*` (also quoted), a command with spaces in front, `eval "rm -rf /"`, and `rm` or `mkfs` after a shell keyword or a wrapper such as `timeout`, `setsid` or `strace`. `command -v mkfs` is no longer blocked. An existing `denylist.json` is used as written; the denylist step of the setup wizard adds the new patterns to it (ADR-036, #115, #122).
+- **`denylist.json` without a usable `shell` list** -- When the list is missing, its key is misspelled, or no entry is valid, the built-in patterns stay in use and gohome warns at the start. `"shell": []` turns them off (ADR-004, #115).
+- **`^git` whitelist rules allow less** -- Subcommands that run a program (such as `bisect run`, `submodule foreach` and `difftool`), `git config` calls that change a setting, `clone -c`, `--template`, and unknown flags before the subcommand never match a rule. Neither does a command that starts with a shell keyword such as `if` (ADR-036, #115, #122).
+- **Rules `^strace` and `^unshare`** -- These count as wrappers, like `timeout`. A rule that does not name the wrapped command is skipped, with a warning (ADR-036, #122).
+- **Suggested rules** -- A suggested rule always allows its own command and names the subcommand after flags, for example `^git -C sub status`. A risky rule shows its warning from the start (ADR-036, #115, #122).
+- **`web_fetch` rules** -- Hosts are saved, compared and shown in ASCII, and the prompt names the real host of a URL with other letters. When a URL has no host for a rule, "Allow always" saves nothing until you type one (ADR-021, #115, #122).
+- **Commands and hidden characters in prompts** -- Each real line of a command starts with `$ ` or `> `. Invisible characters and unusual spaces show as codes such as `\u200b`, with a warning (ADR-035, #114).
+- **Linked skills** -- A `write` or `edit` to the target of a linked skill prompts also when gohome skipped that skill (ADR-026, #122).
+- **Windows quotes** -- They are read as PowerShell reads them. Commands with quotes that can be read in two ways never match a rule (#122).
+- **`--config` masks header values** -- As it already did for API keys (#115).
+
+Models and context:
+
+- **Timeouts of the server or a proxy are not retried** -- HTTP 408, 504 and 524 end the run at once, also with `maxRetries: -1`, because the server may still be working on the request (ADR-010, #117).
+- **Large tool results are cut** -- All tool results of one reply together use at most 25% of `contextWindow`: 80,000 bytes with 128,000 tokens. A note tells the model how much it got (ADR-013, #122).
+- **Compaction** -- The latest message you sent stays word for word, up to 16,000 bytes. Tool results count as 2.5 bytes per token in the size estimate, so compaction can start earlier. It also works with servers that send no token counts, and refuses a blank or cut-off summary (ADR-013, #114, #122).
+- **Deny and steer** -- The model is told that you denied the call, before your message. In a live test with two local model configs, 30 of 30 runs followed the message, up from 13 of 30 (ADR-009, #116, #117).
+- **Base URLs** -- A base URL that ends in `/v1` also works on the Anthropic wire. A 404 error names the URL that was called (#116).
+- **Replies that are not a stream** -- A login page, a plain JSON reply or a reply with half a tool call fails at once, with an error that shows what came back (ADR-010, #114, #122).
+- **`Retry-After`** -- The header can make a wait longer but never shorter (#114).
+- **`read` and `web_fetch` say when they cut** -- `read` names the next offset when lines are left, and an `offset` past the end is an error. `web_fetch` says when only the first 5 MiB of a page were read (#125).
+- **Skills are not sent twice** -- When the text of a skill is already in the conversation, the `skill` tool only says so (ADR-026, #122, #125).
+- **Auto mode classifier** -- It sees URLs and search queries in full, and the start and the end of other long fields (ADR-034, #114).
+
+Settings and command line:
+
+- **Settings are checked at the start** -- Every number and URL is checked, also in a model config that is not in use, and an error names the file and the key. The model config in use and the one in `autoMode.model` need a known `wire`, a `baseURL` and a `modelName`. `--prompt`, `--control` and `--config` stop with the error. The TUI opens the repair wizard for a wrong global file, and skips a wrong project file with a notice. An empty file is fine (ADR-020, #114, #122).
+- **Empty flag values** -- An empty value for `--session`, `--prompt`, `--cwd`, `--model` or a session command is a usage error with exit code 2 (#122).
+- **Exit codes** -- The TUI exits with 1 when it cannot start. In headless mode, a call of a tool that does not exist no longer counts as refused (#115, #122).
+- **JSON output** -- An empty `user_message` is skipped with a `warning` line. When the server itself sends the stop reason `error` or `cancelled`, gohome writes `server_error` or `server_cancelled`. The `summary` of a `subagent` or `skill` call is its task or name (#114, #122).
+- **Shell folder on resume** -- When the last shell folder of a session is outside the project and `shellAllowCdOutsideProject` is off, the run goes back to the project folder and shows a notice (ADR-011, #117).
+- **Sessions of a deleted folder** -- `--show-session` and `--delete-session` accept a `--cwd` that no longer exists (#122).
+- **`/config` and the setup wizard** -- A save is refused when the file changed on disk. The wizard shows an API key as dots, and refuses a config name with a `.`. Renaming a model follows every setting that names it (ADR-028, #114, #122).
+
+Tools and TUI:
+
+- **`read` and `edit`** -- `edit` takes only regular files up to 10 MB. `read` refuses pipes, devices and sockets (#115, #122).
+- **Messages while a run is stopping** -- They wait under `Queued:` and are sent when the run has stopped (ADR-029, #115).
+- **View of a finished subagent** -- It takes no typed text (#115).
+- **Sudo messages** -- They are a line in the tool call they belong to, and no longer stack up below all the calls (ADR-015, #124).
+- **Chat** -- Collapsed tool output takes at most three rows. Progress bars show their last state. Wrapped lines keep their indentation. A tool time of a minute or more shows as `2m05s`, and a million tokens as `1.0M`. Hints go away after two seconds (#114, #122).
+
+### Fixed
+
+Runs and sessions:
+
+- **Parked call could run twice** -- After a crash, a parked call that you had allowed could be offered again. The approval is now saved to disk before the call runs. If it cannot be saved, the call does not run and still waits (ADR-031, #120).
+- **Parked questions** -- A question of a parked run is asked again after a crash. In control mode, SIGTERM before the parked call has started leaves it parked (ADR-031, ADR-032, #122).
+- **Error reply that never ends** -- gohome reads the text of an error reply for at most 10 seconds. Before, a headless run could wait for ever (#116).
+- **Messages lost or sent twice around a cancel** -- A message that waits at "Deny and stop" goes back into the editor. A late cancel no longer removes the message of a run that had just finished, or returns one that the model already got. When a cancelled message cannot be removed from the session file, a notice says so (ADR-029, #115, #121, #122).
+- **Going to the background** -- A message that was just sent is no longer lost. One that a subagent has not read yet is printed, or logged (#122).
+- **Damaged session files** -- A line cut off by a full disk or a power loss no longer swallows the next message, and such a session is no longer deleted as blank. A damaged line with your message leaves a placeholder (#115, #122).
+- **Empty replies** -- They are saved as `[Empty reply]`, and blank text is no longer sent to the API (#114, #115).
+- **Subagents** -- A subagent that crashes ends properly, with an error for the main agent. A subagent file that cannot be written gives a notice (#122, #125).
+- **sudo password in headless mode** -- It is given only to commands that use `sudo`, and forgotten after sudo rejects it (ADR-008, #115, #122).
+- **Ctrl+C in headless mode** -- It stops the running command first. A second signal after half a second ends gohome (#114).
+
+Safety, tools and files:
+
+- **`web_fetch` rule matched another host** -- A rule for `istanbul.com` also allowed `İstanbul.com`, which is a different host (#115).
+- **Skill folder spelled another way** -- A write into `.gohome` or a skill folder asks also when the path names the same folder in another way (#115).
+- **Allow rule that could not be saved** -- A notice names the file and the cause. `whitelist.json` is saved in one step, with a `whitelist.json.lock` file next to it (#115, #122).
+- **`edit` and `write`** -- `edit` keeps CRLF line ends, and both keep the setuid, setgid and sticky bits (#115, #122).
+- **Windows: timeout and cancel** -- They also stop the programs that the command started (#122).
+- **Images** -- A pasted image over 20 MB is refused at the paste. A saved copy that was cut off is written again (#122).
+
+TUI:
+
+- **Slow TUI on long replies** -- Text with `]:` in it, such as Python code, made the TUI draw the whole reply again on every update (#116).
+- **Screen frozen by a slow disk** -- `/model`, a cancel and the preview of an edit no longer wait for a disk or network mount that does not answer (ADR-024, ADR-035, #121, #122).
+- **Crashes in `/config`** -- When unsaved changes were discarded on the last row, and when the save dialog scrolled (#115, #123).
+- **Ctrl+C could quit instead of deny** -- This happened at a prompt when the server used the ID of an earlier parked call again (#123).
+- **Edit preview** -- The diff uses the shell folder, also after a `cd` in the same reply (ADR-035, #122).
+- **Context warning** -- It always matches the current size and model (#115).
+- **Links** -- A link with bold or code inside stays a link on every line when it wraps (#123).
+- **Low windows** -- `/model`, `/resume`, `/tokens`, `/config` and the setup wizard fit in a low window (#114, #122).
+- **Clipboard** -- `Ctrl+Y` gives up after 5 seconds when the clipboard does not answer (#115, #122).
+
 ## v1.0.0-dev6
 
 Sixth 1.0 development release. Covers #103 to #111: a settings editor in the TUI, background runs with a viewer, a control mode for other programs, questions from the model, redesigned prompts, and Docker images.
