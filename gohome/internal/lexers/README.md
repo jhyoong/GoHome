@@ -7,8 +7,7 @@ it in place of chroma's package for syntax highlighting.
 Why: chroma embeds its 279 XML lexer files uncompressed (about 2 MB). This copy
 stores each one as `embedded/<name>.xml.gz` and reads them through `gzipfs.go`,
 which makes the binary about 1.5 MB smaller and keeps every language. Startup
-takes about 6 ms more. See review item A-S5 in
-`docs/reviews/2026-12-15-simplify-binary-size-review.md`.
+takes about 6 ms more.
 
 Changes to the copied files, all made by `update.sh`: the `//go:embed` line and
 its variable name in `lexers.go`, and the field names that `go vet -fix` adds to

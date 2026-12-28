@@ -7,11 +7,11 @@ Manual checks: `docs/MANUAL_TESTING.md`.
 - W1: multi-line paste on Windows Terminal. Pending, run by the user.
 - W10: scan a release build with Windows Defender. Pending, run by the user.
 - CT14: sudo with a password in control mode on macOS. Pending, run by the user.
-- FL2 to FL19 (section 13): the checks that are left from the follow-up list. Pending, run by the user.
+- FL2 to FL18 (section 13): the checks that are left from the follow-up list. Pending, run by the user.
 - Check the four test strings in iTerm2 (`docs/MANUAL_TESTING.md` section 3; pending, run by the user).
 - Manual check of the mouse selection hint in iTerm2, Windows Terminal and VS Code. Pending, run by the user. Also check AltGr typing and Shift+Enter on Windows Terminal.
 - Windows manual checks W7 to W9 in `docs/MANUAL_TESTING.md`: edit or write a file held open by another program, `$EDITOR` with a path with spaces, and `--cwd` and `--session` in PowerShell. Pending, run by the user.
-- B-P2: manual check K8 in `docs/MANUAL_TESTING.md`, that Up on a tall entry moves the view one line. The live test of simplify pass 2 could not reach this case; only the unit test covers it (`docs/reviews/2026-12-15-simplify-pass-2-live-test.md`).
+- B-P2: manual check K8 in `docs/MANUAL_TESTING.md`, that Up on a tall entry moves the view one line. The live test of simplify pass 2 could not reach this case; only the unit test covers it.
 - BG22 and BG23 in `docs/MANUAL_TESTING.md`: a full disk and a disk that does not answer. Pending, run by the user.
 
 ## Before the next release

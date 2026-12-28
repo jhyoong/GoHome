@@ -125,7 +125,7 @@ GitHub Actions workflow (`.github/workflows/gohome-ci.yml`):
 
 - `go vet`, `golangci-lint` and `go test` on ubuntu/macos/windows. Tests run with `-race` on ubuntu and macos.
 - A checks job: `go mod tidy -diff`, `go vet -tags e2e` (the e2e tests must compile), `govulncheck`, and the generated docs check.
-- Cross-builds for linux/amd64, darwin/arm64 and darwin/amd64, and a native build for windows/amd64, with a 22 MB binary size guard (`.github/scripts/size-guard.sh`). The Windows binary is about 1 MB below it (2026-12-27), so a new dependency needs a decision first. Ways to save are in `docs/reviews/2026-12-15-simplify-binary-size-review.md`.
+- Cross-builds for linux/amd64, darwin/arm64 and darwin/amd64, and a native build for windows/amd64, with a 22 MB binary size guard (`.github/scripts/size-guard.sh`). The Windows binary is about 1 MB below it (2026-12-27), so a new dependency needs a decision first. Ways to save are in an old review: `git show v1.0.0-dev6:docs/reviews/2026-12-15-simplify-binary-size-review.md`.
 
 The Linux binary is built with cgo, so that the system looks up host names. Without cgo, `.local` names of local LLM servers are not found.
 

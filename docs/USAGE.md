@@ -56,7 +56,7 @@ gohome takes flags only. An extra argument prints the usage and exits with code 
 | `Shift+Tab` | Toggle AUTO mode (same as `/auto`) |
 | `Ctrl+D` | Pop last queued pending message (in the `/resume` browser: delete the selected session) |
 | `PgUp` / `PgDn` | Scroll viewport |
-| `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With `fd` installed, hidden and ignored files are left out; without it, only `.git` is. A prompt from the history or a message that comes back to the editor does not open it |
+| `@` | Open the file search popup: type a query after `@` at the end of the text. The query is a part of a file name or of a path in the project, such as `@parser` or `@internal/tui`; matches in the file name come first. `Enter` and `Tab` wait while the list is still from an older query. With [`fd`](https://github.com/sharkdp/fd) installed, hidden and ignored files are left out; without it, only `.git` is. The program must be named `fd`; on Debian and Ubuntu, link `fdfind` to that name. A prompt from the history or a message that comes back to the editor does not open it |
 | `/` | Open slash command with inline autocomplete |
 | `Tab` | Complete a slash command (the first match), or confirm the file search selection. In the sudo password dialog: show the full command |
 | `v` | Show the full command, all arguments and the full change in an approval prompt, or less of it |

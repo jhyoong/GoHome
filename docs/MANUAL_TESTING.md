@@ -118,7 +118,7 @@ Paste the four test strings into an empty editor.
 | P4 | At the approval prompt, press `4` (Deny and tell it what to do instead), then paste. | The text goes into the steer field only. |
 | P5 | Open `/resume`, paste part of a session name. Repeat with `/model` and `/config`. | The paste goes into the filter and the list is filtered. |
 | P6 | Paste `@gohome` into the editor (if the project has a `gohome` folder). | File search opens with results. |
-| P7 | Install `fd`. In a project with a `.gitignore`, type `@` and a folder with a part of a file name, such as `@internal/tui/ch`. Then type `@` and the name of a folder above the project. | The first query lists the files along that path, without hidden and ignored files. The second one lists only files of the project with that name in their path, or none. |
+| P7 | Install `fd` (https://github.com/sharkdp/fd). On Debian and Ubuntu, link `fdfind` to `fd`, as its README says. In a project with a `.gitignore`, type `@` and a folder with a part of a file name, such as `@internal/tui/ch`. Then type `@` and the name of a folder above the project. | The first query lists the files along that path, without hidden and ignored files. The second one lists only files of the project with that name in their path, or none. |
 
 ## 5. Keys and timeline (any terminal)
 
@@ -316,7 +316,7 @@ Session commands, with the `session_id` of the `ready` line:
 
 ### sudo with a password (macOS)
 
-Tested on Linux only (`docs/reviews/2026-12-24-feat-headless-control-live-test.md`). It needs your own password.
+Tested on Linux only. It needs your own password.
 
 | # | Type | Expected |
 |---|---|---|
@@ -357,7 +357,7 @@ Everything here has automated tests, except where the row says so. What is left 
 | FL16 | sudo with a password | The same with `--control`. | The next `approval_request` has `needs_sudo_password` `true`, and the right `sudo_password` works. | |
 | FL17 | Live model, `contextWindow` 32000 | Ask for a file of 100 KB. | The result ends with `[Cut: ...]`, and the model goes on with `offset`. | |
 | FL18 | Live model, `contextWindow` 32000 | Load a skill of over 20 KB. | The model reads the rest of `SKILL.md` before it starts. | |
-| FL19 | SearXNG | `GOHOME_E2E_SEARXNG=<local url> go test -tags e2e ./gohome/test/e2e/ -run TestE2EWebSearchSearXNG` | Pass. | |
+| FL19 | SearXNG | `GOHOME_E2E_SEARXNG=<local url> go test -tags e2e ./gohome/test/e2e/ -run TestE2EWebSearchSearXNG` | Pass. | Pass (2026-12-28), on both wires. |
 
 ## Results
 
